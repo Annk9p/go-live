@@ -52,7 +52,7 @@ function MyPage() {
           <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name}</h1>
           <p className="ox-muted">{me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น Host จึงไม่มีตารางไลฟ์ส่วนตัว"}</p>
         </div>
-        <Link href="/schedule/team" className="ox-btn ox-btn--secondary">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>
+        <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>
       </div>
 
       {!me.isHost ? (
@@ -81,7 +81,7 @@ function MyPage() {
             </div>
           </div>
 
-          <section className="ox-card ls-today" aria-labelledby="today-h">
+          <section className="ox-card ls-today ls-hide-sm" aria-labelledby="today-h">
             <div className="ls-today__head"><h2 id="today-h">ตารางวันนี้</h2><span className="ox-muted">{fmtLong(now!.today)}</span></div>
             {view.todayList.length === 0 ? (
               <p className="ox-muted ls-today__empty">วันนี้ไม่มีไลฟ์ — ดูวันถัดไปได้ที่ “สัปดาห์นี้” ด้านล่าง</p>
@@ -114,7 +114,7 @@ function MyPage() {
             )}
           </section>
 
-          <section className="ox-card ls-upcoming" aria-labelledby="up-h">
+          <section className="ox-card ls-upcoming ls-hide-sm" aria-labelledby="up-h">
             <div className="ls-today__head"><h2 id="up-h">สัปดาห์นี้</h2><span className="ox-muted ox-xs">6 วันถัดไป · กดเพื่อดูตารางวันนั้น</span></div>
             <ul>
               {view.upcoming.map((d) => (
@@ -131,7 +131,7 @@ function MyPage() {
           </section>
 
           <section id="board" className="ox-stack" aria-labelledby="board-h" style={{ scrollMarginTop: 90 }}>
-            <h2 id="board-h" className="ls-section-h">ตารางทั้งหมดของฉัน</h2>
+            <h2 id="board-h" className="ls-section-h"><span className="ls-hide-sm">ตารางทั้งหมดของฉัน</span><span className="ls-show-sm">ปฏิทินไลฟ์ของฉัน</span></h2>
             <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
           </section>
         </>

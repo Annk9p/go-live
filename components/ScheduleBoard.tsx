@@ -1,12 +1,12 @@
 "use client";
 // หน้าตารางไลฟ์ (ใช้ร่วมกันทุกหน้า): ตัวกรอง → แจ้งเตือน Conflict → Matrix View / Calendar View (วัน/สัปดาห์/เดือน)
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { PLATFORMS, STATUS_LABEL, type Member, type PlatformCode, type Schedule, type Shop } from "@/lib/types";
 import {
   addDays, addMonths, daysInMonth, durationMinutes, fmtD, fmtDY, fmtHours, fmtLong, fmtMonthName, fmtTs, fmtWd,
-  nowBangkokMinutes, startOfWeek, todayBangkok, toMinutes, absInterval,
+  nowBangkokMinutes, startOfWeek, todayBangkok, toMinutes, absInterval, dayIndex,
 } from "@/lib/time";
 import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
@@ -95,7 +95,9 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   }, [pool]);
 
   /* ---------- ช่วงวันที่ของมุมมองปัจจุบัน ---------- */
-  const mode: CalMode = shown === "matrix" ? "day" : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
+  // มือถือ + Calendar = ปฏิทินแบบแอป (แถบสัปดาห์ / ตารางเดือน แล้วรายการของวันที่เลือก)
+  const mobileCal = isMobile && shown === "calendar";
+  const mode: CalMode = mobileCal ? (cal === "month" ? "month" : "week") : shown === "matrix" ? "day" : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
   const range = useMemo(() => {
     if (mode === "day") return { start: date, days: 1 };
     if (mode === "week") return { start: startOfWeek(date), days: 7 };
@@ -185,7 +187,8 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         {filtered && <Button variant="ghost" size="sm" onClick={resetFilters}>ล้างตัวกรอง</Button>}
         <span className="ox-xs ox-muted" style={{ marginLeft: "auto" }}>{label}</span>
       </div>
-      {/* ตัวกรอง — เปลี่ยนแล้วตารางเปลี่ยนทันที */}
+      {/* ตัวกรอง — เปลี่ยนแล้วตารางเปลี่ยนทันที · มือถือแสดงเป็นแผ่นเลื่อนขึ้นจากด้านล่าง */}
+      {filtersOpen && <div className="ls-sheet-mask" onClick={() => setFiltersOpen(false)} aria-hidden />}
       <div id={`filters-${pageKey}`} className={`ox-filter-bar ls-filter-bar${filtersOpen ? " is-open" : ""}`} role="group" aria-label="ตัวกรอง">
         {show.platform && (
           <label className="ls-filter-field"><span className="ox-label">Platform</span>
@@ -226,12 +229,13 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         {filtered && <Button variant="ghost" size="sm" onClick={resetFilters}>ล้างตัวกรอง</Button>}
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta">เวลา Asia/Bangkok</span>
+        <Button variant="primary" className="ls-sheet-done" onClick={() => setFiltersOpen(false)}>ดูผลลัพธ์ ({inRange.length} ไลฟ์)</Button>
       </div>
 
       {/* สรุปของช่วงที่แสดง — แยกระดับข้อมูลสรุปออกจากตาราง */}
       <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
         <div><dt>ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
-        <div><dt>ชั่วโมง</dt><dd className="ox-num">{fmtHours(totalMin)}</dd></div>
+        <div><dt>ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
         <div><dt>Host</dt><dd className="ox-num">{stats.hosts}</dd></div>
         <div><dt>ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
         <div className={conflictPairs.length ? "is-danger" : undefined}><dt>Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>
@@ -247,28 +251,33 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           { value: "list", label: <span className="ox-row" style={{ gap: 4 }}><List size={14} />รายการ</span> },
         ]} />
         {shown === "calendar" && (
-          <Segment<CalMode> label="ช่วงปฏิทิน" value={cal} onChange={setCal} options={[
-            { value: "day", label: "วัน" }, { value: "week", label: "สัปดาห์" }, { value: "month", label: "เดือน" },
+          <Segment<CalMode> label="ช่วงปฏิทิน" value={mobileCal ? mode : cal} onChange={setCal} options={[
+            ...(mobileCal ? [] : [{ value: "day" as CalMode, label: "วัน" }]), { value: "week", label: "สัปดาห์" }, { value: "month", label: "เดือน" },
           ]} />
         )}
         {shown === "list" && (
           <Segment<CalMode> label="ช่วงรายการ" value={mode} onChange={setCal} options={[{ value: "day", label: "วัน" }, { value: "week", label: "สัปดาห์" }]} />
         )}
-        <span className="ls-date-nav">
-          <Button variant="secondary" size="sm" icon aria-label="ก่อนหน้า" onClick={() => step(-1)}><ChevronLeft size={16} /></Button>
-          <Button variant="secondary" size="sm" onClick={() => setDate(today)}>วันนี้</Button>
-          <Button variant="secondary" size="sm" icon aria-label="ถัดไป" onClick={() => step(1)}><ChevronRight size={16} /></Button>
-        </span>
-        <span className="ls-date-label">{label}</span>
+        {!mobileCal && <>
+          <span className="ls-date-nav">
+            <Button variant="secondary" size="sm" icon aria-label="ก่อนหน้า" onClick={() => step(-1)}><ChevronLeft size={16} /></Button>
+            <Button variant="secondary" size="sm" onClick={() => setDate(today)}>วันนี้</Button>
+            <Button variant="secondary" size="sm" icon aria-label="ถัดไป" onClick={() => step(1)}><ChevronRight size={16} /></Button>
+          </span>
+          <span className="ls-date-label">{label}</span>
+        </>}
         {shown === "matrix" && <span className="ox-xs ox-muted ls-hide-md">{matrixHosts.length} Host</span>}
         <span className="ox-filter-bar__spacer" style={{ flex: 1 }} />
-        <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!inRange.length}><Download size={14} />ส่งออก CSV</Button>
+        <Button variant="ghost" size="sm" className="ls-hide-sm" onClick={exportCsv} disabled={!inRange.length}><Download size={14} />ส่งออก CSV</Button>
       </div>
 
       {pageRows.length === 0 ? (
         <EmptyState title="ยังไม่มีตารางไลฟ์ในหน้านี้" action={emptyAction}>เมื่อผู้ดูแลระบบนำเข้าข้อมูลจาก Google Sheets ตารางจะแสดงที่นี่</EmptyState>
       ) : shown === "matrix" ? (
         <MatrixView date={date} rows={byDate.get(date) ?? []} hosts={membersById} columnsHosts={matrixHosts} fromH={fromH} toH={toH} settings={db.settings} onOpen={setOpen} conflictIds={conflicts.byId} today={today} />
+      ) : mobileCal ? (
+        <MobileCalendar date={date} onDate={setDate} mode={mode === "month" ? "month" : "week"} byDate={byDate} today={today}
+          onOpen={setOpen} conflictIds={conflicts.byId} hosts={membersById} />
       ) : shown === "list" || (isMobile && mode === "week") ? (
         <AgendaView dates={rangeDates} byDate={byDate} onOpen={setOpen} conflictIds={conflicts.byId} today={today} hosts={membersById}
           emptyText={`ไม่มีรายการไลฟ์${mode === "day" ? "ในวันนี้" : "ในสัปดาห์นี้"}ตามตัวกรองที่เลือก`} />
@@ -330,6 +339,68 @@ function MatrixView({ date, rows, hosts, columnsHosts, fromH, toH, settings, onO
       <TimeGrid columns={columns} minCol={168} {...hourRange(rows, fromH, toH, settings)} onOpen={onOpen} conflictIds={conflictIds} hosts={hosts} today={today}
         hideHostInEvent allowEmpty emptyText="" cornerLabel="เวลา" />
     </>
+  );
+}
+
+/* ---------- ปฏิทินบนมือถือ: แถบสัปดาห์ / ตารางเดือน (มีจุดบอกวันที่มีไลฟ์) + รายการของวันที่เลือก ---------- */
+const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
+function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds, hosts }: {
+  date: string; onDate: (d: string) => void; mode: "week" | "month"; byDate: Map<string, Schedule[]>; today: string;
+  onOpen: (id: string) => void; conflictIds: Map<string, string[]>; hosts: Map<string, Member>;
+}) {
+  const month = date.slice(0, 7);
+  const days = useMemo(() => {
+    if (mode === "week") { const s = startOfWeek(date); return Array.from({ length: 7 }, (_, i) => addDays(s, i)); }
+    const s = startOfWeek(`${month}-01`);
+    const weeks = Math.ceil((daysInMonth(month) + (dayIndex(`${month}-01`) - dayIndex(s))) / 7);
+    return Array.from({ length: weeks * 7 }, (_, i) => addDays(s, i));
+  }, [mode, date, month]);
+  const step = (dir: 1 | -1) => {
+    if (mode === "week") return onDate(addDays(date, 7 * dir));
+    const m = addMonths(month, dir);
+    onDate(today.startsWith(m) ? today : `${m}-01`);
+  };
+  // ปัดซ้าย/ขวาเพื่อเลื่อนสัปดาห์หรือเดือน
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const list = byDate.get(date) ?? [];
+  return (
+    <div className="ls-mcal">
+      <div className="ls-mcal__head">
+        <button type="button" className="ls-mcal__nav" aria-label={mode === "week" ? "สัปดาห์ก่อน" : "เดือนก่อน"} onClick={() => step(-1)}><ChevronLeft size={20} /></button>
+        <strong>{fmtMonthName(month)}</strong>
+        <button type="button" className="ls-mcal__nav" aria-label={mode === "week" ? "สัปดาห์ถัดไป" : "เดือนถัดไป"} onClick={() => step(1)}><ChevronRight size={20} /></button>
+        <button type="button" className="ls-mcal__today" onClick={() => onDate(today)} disabled={date === today}>วันนี้</button>
+      </div>
+      <div className={`ls-mcal__grid is-${mode}`}
+        onTouchStart={(e) => { touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+        onTouchEnd={(e) => {
+          const t = touch.current; touch.current = null;
+          if (!t) return;
+          const dx = e.changedTouches[0].clientX - t.x, dy = e.changedTouches[0].clientY - t.y;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+        }}>
+        {WD.map((w) => <span key={w} className="ls-mcal__wd">{w}</span>)}
+        {days.map((d) => {
+          const items = (byDate.get(d) ?? []).filter((s) => s.status !== "CANCELLED");
+          const pf = new Set(items.map((s) => s.platform));
+          const conflict = items.some((s) => conflictIds.has(s.id));
+          const out = mode === "month" && !d.startsWith(month);
+          return (
+            <button key={d} type="button" onClick={() => onDate(d)} aria-pressed={d === date} aria-label={`${fmtLong(d)} · ${items.length} ไลฟ์${conflict ? " · มีเวลาซ้อน" : ""}`}
+              className={`ls-mcal__day${d === date ? " is-selected" : ""}${d === today ? " is-today" : ""}${out ? " is-out" : ""}${conflict ? " is-conflict" : ""}`}>
+              <span className="ls-mcal__num ox-num">{Number(d.slice(8))}</span>
+              <span className="ls-mcal__dots" aria-hidden>
+                {pf.has("SHOPEE") && <i className="pf-SHOPEE" />}
+                {pf.has("TIKTOK") && <i className="pf-TIKTOK" />}
+              </span>
+              {mode === "week" && <span className="ls-mcal__count ox-num">{items.length ? `${items.length} ไลฟ์` : "—"}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <AgendaView dates={[date]} byDate={byDate} onOpen={onOpen} conflictIds={conflictIds} today={today} hosts={hosts}
+        emptyText={`ไม่มีไลฟ์ใน${fmtLong(date)} — แตะวันอื่นที่มีจุดสีเพื่อดูไลฟ์`} />
+    </div>
   );
 }
 

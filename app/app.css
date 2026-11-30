@@ -369,3 +369,94 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
 .ls-app-ico--shopee { background: var(--pf-shopee); }
 .ls-app-ico--tiktok { background: #010101; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12); }
 .ls-pf-badge { gap: 5px; padding: 1px 8px 1px 3px; }
+
+/* ---------- มือถือเป็นหลัก ---------- */
+.ls-tabbar { display: none; }
+@media (max-width: 767px) {
+  /* แถบเมนูล่าง: ใต้นิ้วโป้ง กดง่าย เผื่อพื้นที่ขอบล่างของ iPhone */
+  .ls-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; background: color-mix(in srgb, var(--omnix-surface) 94%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--omnix-border); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .ls-tabbar__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; background: transparent; font: inherit; font-size: 11px; font-weight: 500; color: var(--omnix-fg-muted); text-decoration: none !important; border-radius: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .ls-tabbar__item .ls-app-ico { opacity: .55; }
+  .ls-tabbar__item.is-active { color: var(--omnix-accent); }
+  .ls-tabbar__item.is-active .ls-app-ico { opacity: 1; box-shadow: 0 0 0 2px var(--omnix-surface), 0 0 0 3.5px var(--omnix-accent); }
+  .ls-tabbar__item:active { background: var(--omnix-surface-2); }
+  .ls-main-inner { padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+  .ls-burger { display: none !important; }
+  .ls-mask.is-open { bottom: 0; }
+  .ls-sidebar { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  /* ปุ่ม/ช่องกรอกสูงพอให้กดด้วยนิ้ว */
+  .ox-btn, .ox-control { min-height: 44px; }
+  .ox-btn--sm { min-height: 40px; }
+  .ox-segment button { min-height: 38px; padding-left: 14px; padding-right: 14px; }
+}
+
+/* ---------- ปฏิทินบนมือถือ ---------- */
+.ls-mcal { display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-mcal__head { display: flex; align-items: center; gap: 4px; }
+.ls-mcal__head strong { font-size: 17px; flex: 0 1 auto; padding: 0 4px; }
+.ls-mcal__nav { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--omnix-fg); cursor: pointer; }
+.ls-mcal__nav:active { background: var(--omnix-surface-2); }
+.ls-mcal__today { margin-left: auto; min-height: 36px; padding: 0 14px; border: 1px solid var(--omnix-border); border-radius: var(--omnix-radius-full); background: var(--omnix-surface); color: var(--omnix-accent); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.ls-mcal__today:disabled { color: var(--omnix-fg-muted); opacity: .6; }
+.ls-mcal__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; background: var(--omnix-surface); border: 1px solid var(--omnix-border); border-radius: var(--omnix-radius-xl); padding: 8px 6px; touch-action: pan-y; }
+.ls-mcal__wd { text-align: center; font-size: 11px; color: var(--omnix-fg-muted); padding-bottom: 2px; }
+.ls-mcal__day { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; border: 0; border-radius: 12px; background: transparent; color: var(--omnix-fg); font: inherit; cursor: pointer; min-height: 52px; -webkit-tap-highlight-color: transparent; }
+.ls-mcal__grid.is-week .ls-mcal__day { min-height: 76px; }
+.ls-mcal__num { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; font-size: 15px; font-weight: 500; }
+.ls-mcal__day.is-today .ls-mcal__num { color: var(--omnix-accent); box-shadow: inset 0 0 0 1.5px var(--omnix-accent); }
+.ls-mcal__day.is-selected .ls-mcal__num { background: var(--omnix-accent); color: #fff; box-shadow: none; }
+.ls-mcal__day.is-out { opacity: .35; }
+.ls-mcal__day:active { background: var(--omnix-surface-2); }
+.ls-mcal__dots { display: flex; gap: 3px; height: 6px; }
+.ls-mcal__dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--pf); }
+.ls-mcal__day.is-conflict .ls-mcal__dots::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--omnix-danger-fg); }
+.ls-mcal__count { font-size: 10px; color: var(--omnix-fg-muted); }
+.ls-mcal .ls-agenda__day { top: 60px; }
+
+/* ---------- ตัวกรองแบบแผ่นเลื่อนขึ้น (มือถือ) ---------- */
+.ls-sheet-mask, .ls-sheet-done { display: none; }
+@media (max-width: 767px) {
+  .ls-sheet-mask { display: block; position: fixed; inset: 0; background: rgb(15 23 42 / .4); z-index: 60; }
+  .ls-filter-bar.is-open { display: flex !important; position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; flex-direction: column; align-items: stretch; gap: var(--omnix-space-3); margin: 0; border-radius: 18px 18px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 85vh; overflow-y: auto; animation: ls-sheet-up .18s ease-out; }
+  .ls-filter-bar.is-open::before { content: "ตัวกรอง"; font-weight: 600; font-size: 16px; }
+  .ls-filter-bar.is-open .ox-filter-bar__spacer, .ls-filter-bar.is-open .ox-filter-bar__meta { display: none; }
+  .ls-filter-bar.is-open .ls-sheet-done { display: inline-flex; justify-content: center; width: 100%; min-height: 48px; }
+  .ls-filter-bar .ls-filter-field .ox-label { width: 72px; }
+  /* แถบสรุป: แถวเดียว 5 ช่อง */
+  .ls-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .ls-summary > div { padding: 8px 6px !important; border-bottom: 0 !important; text-align: center; min-width: 0; }
+  .ls-summary dd { font-size: 16px !important; }
+  .ls-toolbar { gap: 8px; }
+}
+@keyframes ls-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+
+.ls-show-sm { display: none; }
+@media (max-width: 767px) {
+  .ls-show-sm { display: inline; }
+  /* ตารางไลฟ์ของฉัน: KPI 3 ช่องแถวเดียว กะทัดรัด */
+  .ls-hello { gap: 0; }
+  .ls-hello p { font-size: 13px; }
+  .ls-hello-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .ls-hello-kpis .ox-kpi { padding: 12px !important; grid-column: auto !important; }
+  .ls-hello-kpis .ox-kpi__label { font-size: 11px; }
+  .ls-hello-kpis .ox-kpi__value { font-size: 22px !important; margin: 2px 0 !important; }
+  .ls-hello-kpis .ox-kpi__delta { font-size: 11px; line-height: 1.35; }
+}
+
+/* เปิดแบบแอปเต็มจอ (Add to Home Screen): เว้นพื้นที่รอยบาก/แถบสถานะด้านบน */
+.ls-header { padding-top: env(safe-area-inset-top); height: calc(76px + env(safe-area-inset-top)); }
+@media (max-width: 1023px) { .ls-header { height: calc(60px + env(safe-area-inset-top)); } }
+.ls-sidebar__top { padding-top: env(safe-area-inset-top); height: calc(76px + env(safe-area-inset-top)); }
+@media (max-width: 767px) {
+  /* การ์ดสถานะใน Sidebar แบบย่อ ให้เหลือพื้นที่เมนูมากขึ้น */
+  .ls-ws-card { margin: 8px 12px; padding: 10px 12px; }
+  .ls-ws-card__title, .ls-ws-card__k { display: none; }
+  .ls-ws-card__me { margin-top: 6px; }
+  /* กันการซูมอัตโนมัติของ iPhone ตอนแตะช่องกรอก (ตัวอักษร ≥ 16px) */
+  input.ox-control, select.ox-control, textarea.ox-control { font-size: 16px; }
+}
+@media (max-width: 767px) {
+  /* ชื่อหน้าแสดงใน Header แล้ว — ไม่ต้องซ้ำในเนื้อหา */
+  .ox-page-head .ox-page-title { display: none; }
+  .ox-page-head { gap: 8px; }
+}

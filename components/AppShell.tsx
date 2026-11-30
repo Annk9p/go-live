@@ -47,8 +47,37 @@ function Shell({ children }: { children: ReactNode }) {
           <div className="ox-main__inner ls-main-inner">{children}</div>
         </main>
       </div>
+      <Suspense fallback={null}><BottomNav menuOpen={open} onMenu={() => setOpen((v) => !v)} /></Suspense>
       <AutoSync />
     </div>
+  );
+}
+
+/* ================= แถบเมนูล่าง (มือถือ) ================= */
+/** มือถือเป็นหลัก: เมนูที่ใช้บ่อยอยู่ใต้นิ้วโป้ง · "เมนู" เปิดรายการทั้งหมด (ร้าน, ข้อมูลทีม, จัดการระบบ) */
+function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
+  const pathname = usePathname();
+  const shopId = useSearchParams().get("id");
+  const { shopsById } = useStore();
+  const shopPf = pathname === "/shop" && shopId ? shopsById.get(shopId)?.platform : undefined;
+  const items: { href: string; label: string; icon: ReactNode; active: boolean }[] = [
+    { href: "/schedule/me", label: "ของฉัน", icon: <User size={22} />, active: pathname === "/schedule/me" },
+    { href: "/schedule/team", label: "ทีม", icon: <Calendar size={22} />, active: pathname === "/schedule/team" },
+    { href: "/platform/shopee", label: "Shopee", icon: <PlatformMark platform="SHOPEE" size={22} />, active: pathname === "/platform/shopee" || shopPf === "SHOPEE" },
+    { href: "/platform/tiktok", label: "TikTok", icon: <PlatformMark platform="TIKTOK" size={22} />, active: pathname === "/platform/tiktok" || shopPf === "TIKTOK" },
+  ];
+  const otherActive = !menuOpen && !items.some((i) => i.active);
+  return (
+    <nav className="ls-tabbar" aria-label="เมนูหลัก (มือถือ)">
+      {items.map((i) => (
+        <Link key={i.href} href={i.href} className={`ls-tabbar__item${i.active && !menuOpen ? " is-active" : ""}`} aria-current={i.active ? "page" : undefined}>
+          {i.icon}<span>{i.label}</span>
+        </Link>
+      ))}
+      <button type="button" className={`ls-tabbar__item${menuOpen || otherActive ? " is-active" : ""}`} aria-expanded={menuOpen} onClick={onMenu}>
+        <Menu size={22} /><span>เมนู</span>
+      </button>
+    </nav>
   );
 }
 
