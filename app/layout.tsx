@@ -3,7 +3,9 @@ import { AppShell } from "@/components/AppShell";
 import "./omnix-ds.css";
 import "./app.css";
 
-// ฟอนต์: ใช้ฟอนต์ระบบแบบ iOS (-apple-system / SF Pro + ฟอนต์ไทยของระบบ) — ไม่โหลดเว็บฟอนต์ใด ๆ · ตั้งค่าที่ app/app.css (Typography)
+// ฟอนต์หลักของแอป (ชุดเดียวกับ OMNIX): Inter (อังกฤษ/ตัวเลข) + IBM Plex Sans Thai (ไทย ไม่มีหัว) + Noto Sans Thai (สำรอง)
+// โหลดในเบราว์เซอร์จาก Google Fonts (ไม่ดาวน์โหลดตอน build) → ทุกเครื่องเห็นตัวอักษรเหมือนกัน · ขนาด/น้ำหนักตั้งที่ app/app.css (Typography)
+const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap";
 
 export const metadata: Metadata = {
   title: "GO LIVE",
@@ -23,6 +25,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="th" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* eslint-disable-next-line @next/next/no-page-custom-font */}
+        <link rel="stylesheet" href={FONTS} />
+      </head>
       <body>
         <AppShell>{children}</AppShell>
       </body>

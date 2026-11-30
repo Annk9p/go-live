@@ -661,24 +661,14 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
   .ls-pill-ok svg { flex: 0 0 auto; margin-top: 2px; }
 }
 
-/* ================= Typography (iOS / Apple System Font) =================
+/* ================= Typography =================
    ที่เดียวของระบบตัวอักษรทั้งแอป (Desktop / Tablet / Mobile)
-   - ฟอนต์ระบบ: iPhone/Mac = SF Pro + ฟอนต์ไทยของระบบ · Windows/Android = Noto Sans Thai / Tahoma
-   - ไม่โหลดเว็บฟอนต์ · เนื้อหา Regular 400 · หัวข้อ Bold 700 · ตัวเลขเวลา/สถิติ ตัวเลขกว้างเท่ากัน (tabular)
-   - ระยะตัวอักษรหัวข้อ -0.02em (ภาษาไทยแน่นกว่านี้สระ/วรรณยุกต์จะชิดกันเกินไป)
-   - ภาษาไทย: บน iPhone "-apple-system" จะเลือก Thonburi (ไทยแบบมีหัว) เอง จึงกำหนด "GO LIVE Thai" ให้เฉพาะตัวอักษรไทย (U+0E00–0E7F)
-     ใช้ฟอนต์ไทยไม่มีหัวที่มีในเครื่องอยู่แล้ว: Sukhumvit Set (Apple) → Noto Sans Thai · ไม่มีการดาวน์โหลดฟอนต์ (local เท่านั้น)
-     ภาษาอังกฤษ/ตัวเลขยังเป็น SF Pro ตามเดิม */
-@font-face { font-family: "GO LIVE Thai"; font-weight: 300 400; unicode-range: U+0E00-0E7F;
-  src: local("Sukhumvit Set Text"), local("SukhumvitSet-Text"), local("Noto Sans Thai Regular"), local("NotoSansThai-Regular"), local("Noto Sans Thai"); }
-@font-face { font-family: "GO LIVE Thai"; font-weight: 500; unicode-range: U+0E00-0E7F;
-  src: local("Sukhumvit Set Medium"), local("SukhumvitSet-Medium"), local("Noto Sans Thai Medium"), local("NotoSansThai-Medium"), local("Noto Sans Thai Regular Medium"); }
-@font-face { font-family: "GO LIVE Thai"; font-weight: 600; unicode-range: U+0E00-0E7F;
-  src: local("Sukhumvit Set Semi Bold"), local("SukhumvitSet-SemiBold"), local("Noto Sans Thai SemiBold"), local("NotoSansThai-SemiBold"), local("Noto Sans Thai Regular SemiBold"); }
-@font-face { font-family: "GO LIVE Thai"; font-weight: 700 900; unicode-range: U+0E00-0E7F;
-  src: local("Sukhumvit Set Bold"), local("SukhumvitSet-Bold"), local("Noto Sans Thai Bold"), local("NotoSansThai-Bold"), local("Noto Sans Thai Regular Bold"); }
+   - ฟอนต์หลัก (ชุดเดียวกับ OMNIX): Inter (อังกฤษ/ตัวเลข) + IBM Plex Sans Thai (ไทยไม่มีหัว) + Noto Sans Thai (สำรอง)
+     โหลดจาก Google Fonts ใน app/layout.tsx → iPhone / Android / คอมพิวเตอร์ เห็นตัวอักษรเหมือนกัน
+   - เนื้อหา Regular 400 · หัวข้อ Bold 700 · ตัวเลขเวลา/สถิติ ตัวเลขกว้างเท่ากัน (tabular)
+   - ระยะตัวอักษรหัวข้อ -0.02em (ภาษาไทยแน่นกว่านี้สระ/วรรณยุกต์จะชิดกันเกินไป) */
 :root {
-  --font-sans: "GO LIVE Thai", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Noto Sans Thai", "Tahoma", sans-serif;
+  --font-sans: "Inter", "IBM Plex Sans Thai", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, "Segoe UI", "Tahoma", sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --omnix-font: var(--font-sans);
   --omnix-text-sm: 15px;            /* ขนาดเนื้อหาหลัก */
