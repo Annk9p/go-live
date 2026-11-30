@@ -46,7 +46,7 @@ function MyPage() {
 
   const name = me.nickname || me.name;
   return (
-    <>
+    <div className="ls-me-wrap">
       <div className="ls-hello">
         <div className="ls-hello__text">
           <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></h1>
@@ -135,12 +135,12 @@ function MyPage() {
 
           <section id="board" className="ox-stack" aria-labelledby="board-h" style={{ scrollMarginTop: 90 }}>
             <h2 id="board-h" className="ls-section-h"><span className="ls-hide-sm">ตารางทั้งหมดของฉัน</span><span className="ls-show-sm">ปฏิทินไลฟ์ของฉัน</span></h2>
-            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} hideConflicts initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
+            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} hideConflicts forceMobile initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
           </section>
         </>
       )}
       {detail && <EventModal id={detail} onClose={() => setDetail(null)} onOpen={setDetail} />}
-    </>
+    </div>
   );
 }
 

@@ -34,6 +34,8 @@ export interface BoardProps {
   mobileViews?: View[];
   /** ซ่อนส่วน Conflict (ช่องสรุป + แถบแจ้งเตือน) — การตรวจ Conflict ในระบบยังทำงานตามเดิม */
   hideConflicts?: boolean;
+  /** ใช้หน้าตาแบบมือถือทุกขนาดจอ (ปฏิทินแบบแอป + แถบมุมมองเดียว) */
+  forceMobile?: boolean;
 }
 
 /** จอเล็ก (< 768px) ใช้มุมมองรายการแทนตารางกว้าง */
@@ -50,7 +52,7 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();
@@ -64,7 +66,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const [fromH, setFromH] = useState(0);
   const [toH, setToH] = useState(24);
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
-  const isMobile = useIsMobile();
+  const isMobile = useIsMobile() || forceMobile;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // จอเล็ก: Matrix (หลายคอลัมน์) แสดงเป็นรายการแทน
   const shown: View = isMobile && (view === "matrix" || !mobileViews.includes(view)) ? (mobileViews.includes("calendar") && view !== "matrix" ? "calendar" : "list") : view;
