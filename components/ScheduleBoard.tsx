@@ -32,6 +32,8 @@ export interface BoardProps {
   defaultView?: View;
   /** มุมมองที่ให้เลือกบนมือถือ (แถบเดียวรวมมุมมอง + ช่วงเวลา) */
   mobileViews?: View[];
+  /** ซ่อนส่วน Conflict (ช่องสรุป + แถบแจ้งเตือน) — การตรวจ Conflict ในระบบยังทำงานตามเดิม */
+  hideConflicts?: boolean;
 }
 
 /** จอเล็ก (< 768px) ใช้มุมมองรายการแทนตารางกว้าง */
@@ -48,7 +50,7 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"] }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();
@@ -246,10 +248,10 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
         <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>
         <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
-        <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>
+        {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
       </dl>
 
-      {conflictPairs.length > 0 && <ConflictAlert pairs={conflictPairs} onOpen={setOpen} />}
+      {!hideConflicts && conflictPairs.length > 0 && <ConflictAlert pairs={conflictPairs} onOpen={setOpen} />}
 
       {/* แถบเครื่องมือ: สลับมุมมอง + เลื่อนวันที่ */}
       <div className="ls-toolbar">
@@ -485,7 +487,7 @@ function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyTex
                       <span className="ls-agenda__time ox-num"><strong>{s.startTime}</strong><span>{s.endTime}</span></span>
                       <span className="ls-agenda__main">
                         <span className="ls-agenda__title">{shopsById.get(s.shopId)?.name ?? s.shopName}</span>
-                        <span className="ls-agenda__meta"><PlatformBadge platform={s.platform} /><HostDot color={h?.color ?? "var(--omnix-fg-muted)"} />{h?.nickname || h?.name || s.hostName}<span>· {fmtHours(durationMinutes(s))}</span></span>
+                        <span className="ls-agenda__meta"><PlatformBadge platform={s.platform} /><span className="ls-agenda__host"><HostDot color={h?.color ?? "var(--omnix-fg-muted)"} />{h?.nickname || h?.name || s.hostName}<span className="ox-muted">· {fmtHours(durationMinutes(s))}</span></span></span>
                       </span>
                       <span className="ls-agenda__side">
                         {conflict && <span className="ox-badge ox-badge--danger"><ErrorIcon size={12} />ซ้อน</span>}

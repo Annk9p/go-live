@@ -135,7 +135,7 @@ function MyPage() {
 
           <section id="board" className="ox-stack" aria-labelledby="board-h" style={{ scrollMarginTop: 90 }}>
             <h2 id="board-h" className="ls-section-h"><span className="ls-hide-sm">ตารางทั้งหมดของฉัน</span><span className="ls-show-sm">ปฏิทินไลฟ์ของฉัน</span></h2>
-            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
+            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} hideConflicts initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
           </section>
         </>
       )}

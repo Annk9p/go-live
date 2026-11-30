@@ -716,3 +716,18 @@ h3, h4 { font-weight: var(--fw-semibold); letter-spacing: var(--track-head); }
   .ls-mcal__count { font-size: 11px; }
   .ls-tabbar__item { font-size: 11.5px; }
 }
+
+@media (max-width: 767px) {
+  /* แถบสรุป: จำนวนช่องตามที่แสดงจริง (4 หรือ 5) */
+  .ls-summary { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  /* แถบเครื่องมือ: แถบมุมมองเต็มความกว้าง แล้ว ‹ วันนี้ › + ช่วงวันที่ อยู่แถวถัดไป (ไม่บีบซ้อนกัน) */
+  .ls-toolbar { flex-wrap: wrap !important; row-gap: 10px; }
+  .ls-toolbar > .ls-mbar { flex: 1 0 100%; }
+  .ls-toolbar .ls-date-nav { flex: 0 0 auto; }
+  .ls-toolbar .ls-date-label { flex: 1 1 0; min-width: 0; font-size: 15px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ls-toolbar .ls-date-nav .ox-btn { min-height: 40px; }
+}
+@media (max-width: 767px) { .ls-toolbar > .ox-filter-bar__spacer { display: none; } }
+
+/* ชื่อ Host + จุดสี + ระยะเวลา อยู่ด้วยกันเสมอ (ไม่แยกบรรทัด) */
+.ls-agenda__host { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
