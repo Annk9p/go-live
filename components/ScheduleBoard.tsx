@@ -12,7 +12,7 @@ import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
 import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
 import { MonthOverview } from "./MonthOverview";
-import { ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Table, Calendar, List, Filter, Grid } from "./icons";
+import { BarChart, Calendar, CalendarWeek, ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Filter, Grid, Group, List, Store, Table, Time, Video } from "./icons";
 
 type View = "overview" | "matrix" | "calendar" | "list";
 type CalMode = "day" | "week" | "month";
@@ -30,6 +30,8 @@ export interface BoardProps {
   initialOpen?: string;
   /** มุมมองเริ่มต้นของหน้านี้ (ผู้ใช้สลับเองแล้วระบบจำไว้ต่อหน้า) */
   defaultView?: View;
+  /** มุมมองที่ให้เลือกบนมือถือ (แถบเดียวรวมมุมมอง + ช่วงเวลา) */
+  mobileViews?: View[];
 }
 
 /** จอเล็ก (< 768px) ใช้มุมมองรายการแทนตารางกว้าง */
@@ -46,7 +48,7 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix" }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"] }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();
@@ -63,7 +65,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const isMobile = useIsMobile();
   const [filtersOpen, setFiltersOpen] = useState(false);
   // จอเล็ก: Matrix (หลายคอลัมน์) แสดงเป็นรายการแทน
-  const shown: View = isMobile && view === "matrix" ? "list" : view;
+  const shown: View = isMobile && (view === "matrix" || !mobileViews.includes(view)) ? (mobileViews.includes("calendar") && view !== "matrix" ? "calendar" : "list") : view;
 
   // จำรูปแบบการแสดงผลของแต่ละหน้า (ไม่จำตัวกรอง — เปิดหน้าใหม่ได้ค่าเริ่มต้นตามสเปกเสมอ)
   useEffect(() => {
@@ -191,7 +193,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           <Filter size={14} />ตัวกรอง{activeFilters ? ` (${activeFilters})` : ""}
         </Button>
         {filtered && <Button variant="ghost" size="sm" onClick={resetFilters}>ล้างตัวกรอง</Button>}
-        <span className="ox-xs ox-muted" style={{ marginLeft: "auto" }}>{label}</span>
+        <span className="ls-range-label"><Calendar size={16} />{label}</span>
       </div>
       {/* ตัวกรอง — เปลี่ยนแล้วตารางเปลี่ยนทันที · มือถือแสดงเป็นแผ่นเลื่อนขึ้นจากด้านล่าง */}
       {filtersOpen && <div className="ls-sheet-mask" onClick={() => setFiltersOpen(false)} aria-hidden />}
@@ -240,17 +242,20 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
       {/* สรุปของช่วงที่แสดง — แยกระดับข้อมูลสรุปออกจากตาราง */}
       <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
-        <div><dt>ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
-        <div><dt>ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
-        <div><dt>Host</dt><dd className="ox-num">{stats.hosts}</dd></div>
-        <div><dt>ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
-        <div className={conflictPairs.length ? "is-danger" : undefined}><dt>Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>
+        <div><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
+        <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
+        <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>
+        <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
+        <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>
       </dl>
 
       {conflictPairs.length > 0 && <ConflictAlert pairs={conflictPairs} onOpen={setOpen} />}
 
       {/* แถบเครื่องมือ: สลับมุมมอง + เลื่อนวันที่ */}
       <div className="ls-toolbar">
+        {isMobile ? (
+          <MobileViewBar views={mobileViews} shown={shown} onView={setView} mode={mode} onMode={setCal} />
+        ) : <>
         <Segment<View> label="รูปแบบการแสดงผล" value={shown} onChange={setView} options={[
           { value: "overview", label: <span className="ox-row" style={{ gap: 4 }}><Grid size={14} />ภาพรวมเดือน</span> },
           ...(isMobile ? [] : [{ value: "matrix" as View, label: <span className="ox-row" style={{ gap: 4 }}><Table size={14} />Matrix</span> }]),
@@ -265,6 +270,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         {shown === "list" && (
           <Segment<CalMode> label="ช่วงรายการ" value={mode} onChange={setCal} options={[{ value: "day", label: "วัน" }, { value: "week", label: "สัปดาห์" }]} />
         )}
+        </>}
         {!mobileCal && <>
           <span className="ls-date-nav">
             <Button variant="secondary" size="sm" icon aria-label="ก่อนหน้า" onClick={() => step(-1)}><ChevronLeft size={16} /></Button>
@@ -364,8 +370,33 @@ function MatrixView({ date, rows, hosts, columnsHosts, fromH, toH, settings, onO
   );
 }
 
+/* ---------- มือถือ: แถบเดียวรวม "มุมมอง" + "ช่วงเวลา" (Active = Live Red) ---------- */
+function MobileViewBar({ views, shown, onView, mode, onMode }: { views: View[]; shown: View; onView: (v: View) => void; mode: CalMode; onMode: (m: CalMode) => void }) {
+  const V: Record<View, { label: string; icon: ReactNode }> = {
+    overview: { label: "ภาพรวม", icon: <Grid size={18} /> },
+    calendar: { label: "Calendar", icon: <Calendar size={18} /> },
+    list: { label: "รายการ", icon: <List size={18} /> },
+    matrix: { label: "Matrix", icon: <Table size={18} /> },
+  };
+  const modes: { value: CalMode; label: string; icon: ReactNode }[] =
+    shown === "calendar" ? [{ value: "week", label: "สัปดาห์", icon: <CalendarWeek size={18} /> }, { value: "month", label: "เดือน", icon: <BarChart size={18} /> }]
+    : shown === "list" ? [{ value: "day", label: "วัน", icon: <Calendar size={18} /> }, { value: "week", label: "สัปดาห์", icon: <CalendarWeek size={18} /> }]
+    : [];
+  return (
+    <div className="ls-mbar" role="toolbar" aria-label="รูปแบบการแสดงผล">
+      {views.map((v) => (
+        <button key={v} type="button" className={`ls-mbar__btn${shown === v ? " is-active" : ""}`} aria-pressed={shown === v} onClick={() => onView(v)}>{V[v].icon}{V[v].label}</button>
+      ))}
+      {modes.length > 0 && <span className="ls-mbar__sep" aria-hidden />}
+      {modes.map((m) => (
+        <button key={m.value} type="button" className={`ls-mbar__btn is-mode${mode === m.value ? " is-current" : ""}`} aria-pressed={mode === m.value} onClick={() => onMode(m.value)}>{m.icon}{m.label}</button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- ปฏิทินบนมือถือ: แถบสัปดาห์ / ตารางเดือน (มีจุดบอกวันที่มีไลฟ์) + รายการของวันที่เลือก ---------- */
-const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
+const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
 function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds, hosts }: {
   date: string; onDate: (d: string) => void; mode: "week" | "month"; byDate: Map<string, Schedule[]>; today: string;
   onOpen: (id: string) => void; conflictIds: Map<string, string[]>; hosts: Map<string, Member>;
@@ -441,7 +472,7 @@ function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyTex
         return (
           <section key={d} className="ls-agenda__group" aria-label={fmtLong(d)}>
             <h3 className={`ls-agenda__day${d === today ? " is-today" : ""}`}>
-              <span>{fmtLong(d)}</span>{d === today && <span className="ox-badge ox-badge--accent">วันนี้</span>}
+              <Calendar size={20} className="ls-agenda__ico" /><span>{d === today ? "วันนี้" : ""}{fmtLong(d)}</span>
               <span className="ox-xs ox-muted ox-num" style={{ marginLeft: "auto", fontWeight: 400 }}>{list.length} ไลฟ์ · {fmtHours(min)}</span>
             </h3>
             <ul className="ls-agenda__list">

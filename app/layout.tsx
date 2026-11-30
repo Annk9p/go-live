@@ -4,7 +4,7 @@ import "./omnix-ds.css";
 import "./app.css";
 
 // ฟอนต์โหลดจาก Google Fonts ในเบราว์เซอร์ (ไม่ดาวน์โหลดตอน build — next/font ทำให้ build บน GitHub ล้มเหลวเป็นครั้งคราว)
-const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Noto+Sans+Thai:wght@400;500;600&display=swap";
+const FONTS = "https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap";
 
 export const metadata: Metadata = {
   title: "GO LIVE",

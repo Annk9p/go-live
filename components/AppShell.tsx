@@ -61,10 +61,10 @@ function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void
   const { shopsById } = useStore();
   const shopPf = pathname === "/shop" && shopId ? shopsById.get(shopId)?.platform : undefined;
   const items: { href: string; label: string; icon: ReactNode; active: boolean }[] = [
-    { href: "/schedule/me", label: "ของฉัน", icon: <User size={22} />, active: pathname === "/schedule/me" },
-    { href: "/schedule/team", label: "ทีม", icon: <Calendar size={22} />, active: pathname === "/schedule/team" },
-    { href: "/platform/shopee", label: "Shopee", icon: <PlatformMark platform="SHOPEE" size={22} />, active: pathname === "/platform/shopee" || shopPf === "SHOPEE" },
-    { href: "/platform/tiktok", label: "TikTok", icon: <PlatformMark platform="TIKTOK" size={22} />, active: pathname === "/platform/tiktok" || shopPf === "TIKTOK" },
+    { href: "/schedule/me", label: "ของฉัน", icon: <User size={24} />, active: pathname === "/schedule/me" },
+    { href: "/schedule/team", label: "ทีม", icon: <Group size={24} />, active: pathname === "/schedule/team" },
+    { href: "/platform/shopee", label: "Shopee", icon: <PlatformMark platform="SHOPEE" size={26} />, active: pathname === "/platform/shopee" || shopPf === "SHOPEE" },
+    { href: "/platform/tiktok", label: "TikTok", icon: <PlatformMark platform="TIKTOK" size={26} />, active: pathname === "/platform/tiktok" || shopPf === "TIKTOK" },
   ];
   const otherActive = !menuOpen && !items.some((i) => i.active);
   return (
@@ -75,7 +75,7 @@ function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void
         </Link>
       ))}
       <button type="button" className={`ls-tabbar__item${menuOpen || otherActive ? " is-active" : ""}`} aria-expanded={menuOpen} onClick={onMenu}>
-        <Menu size={22} /><span>เมนู</span>
+        <Menu size={24} /><span>เมนู</span>
       </button>
     </nav>
   );
@@ -261,6 +261,9 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
       <Button variant="ghost" icon className="ls-burger" aria-label={open ? "ปิดเมนู" : "เปิดเมนู"} aria-expanded={open} onClick={onMenu}>
         <Menu size={20} />
       </Button>
+      {/* มือถือ: โลโก้แอปแทนเมนู ☰ (เมนูอยู่ที่แถบล่าง) */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <Link href="/schedule/me" className="ls-header__logo" aria-label="GO LIVE — ตารางไลฟ์ของฉัน"><img src={appIcon.src} width={40} height={40} alt="" /></Link>
       <div className="ls-header__title">
         <div className="ls-header__h">{title.label}</div>
         <nav aria-label="Breadcrumb" className="ls-header__sub">

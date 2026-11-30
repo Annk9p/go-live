@@ -247,7 +247,7 @@
 @media (min-width: 1024px) { .ls-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ฟอนต์จาก next/font (แทนชื่อฟอนต์ใน token ด้วยตัวแปรที่ next/font สร้าง) */
-:root { --omnix-font: "Inter", "IBM Plex Sans Thai", "Noto Sans Thai", "Noto Sans SC", system-ui, sans-serif; }
+:root { --omnix-font: "Prompt", "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, sans-serif; }
 .ls-nowrap th, .ls-nowrap td { white-space: nowrap; }
 
 /* KPI 5 ช่อง (Dashboard ตาม Brief) */
@@ -516,3 +516,142 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
 .ls-mo__wrap { overflow: visible; }
 .ls-mo__head { top: calc(76px + env(safe-area-inset-top)); }
 @media (max-width: 1023px) { .ls-mo__head { top: calc(60px + env(safe-area-inset-top)); } }
+
+/* ========== GO LIVE Design Direction (Mobile-first) ==========
+   Deep Navy #0F2545 · Live Red #E1122D · Soft Red #FFE5E7 · BG #F5F7FA · Surface #FFF · Border #E5E7EB
+   สีแดงใช้กับ Active / Primary / วันที่เลือก เท่านั้น */
+:root:not([data-theme="dark"]):not(.dark) {
+  --omnix-bg: #f5f7fa;
+  --omnix-fg: #0f2545;
+  --omnix-fg-muted: #64748b;
+  --omnix-border: #e5e7eb;
+  --omnix-accent: #e1122d;
+  --omnix-accent-soft: #ffe5e7;
+  --ls-live: #e1122d;
+}
+:root[data-theme="dark"], :root.dark { --omnix-accent: #ff5a6e; --omnix-accent-soft: #3a1520; --ls-live: #ff5a6e; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.light):not([data-theme="dark"]) { --omnix-accent: #ff5a6e; --omnix-accent-soft: #3a1520; --ls-live: #ff5a6e; }
+}
+
+.ls-header__logo { display: none; }
+@media (max-width: 767px) {
+  /* Header กระชับ: โลโก้ · ชื่อหน้า/หัวข้อย่อย · กระดิ่ง · Avatar · มุมล่างโค้ง */
+  .ls-header { height: calc(64px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; border-bottom: 0; border-radius: 0 0 20px 20px; background: var(--omnix-surface); box-shadow: 0 6px 20px -12px rgb(15 37 69 / .18); gap: 10px; }
+  .ls-header__logo { display: inline-flex; flex: 0 0 auto; }
+  .ls-header__logo img { width: 40px; height: 40px; border-radius: 11px; }
+  .ls-header__h { font-size: 17px; font-weight: 600; }
+  .ls-header__sub { font-size: 12px; }
+  .ls-header .ls-avatar--lg { width: 42px; height: 42px; font-size: 16px; }
+  .ls-bell svg { width: 24px; height: 24px; }
+  .ls-mo__head { top: calc(64px + env(safe-area-inset-top)); }
+  .ls-agenda__day { top: calc(64px + env(safe-area-inset-top)); }
+
+  /* แถบเมนูล่าง: Active = Live Red บนพื้น Soft Red */
+  .ls-tabbar { padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--omnix-surface); box-shadow: 0 -6px 20px -14px rgb(15 37 69 / .25); }
+  .ls-tabbar__item { min-height: 56px; font-size: 12px; color: var(--omnix-fg); border-radius: 16px; gap: 3px; }
+  .ls-tabbar__item .ls-app-ico { opacity: 1; }
+  .ls-tabbar__item.is-active { color: var(--omnix-accent); background: var(--omnix-accent-soft); font-weight: 600; }
+  .ls-tabbar__item.is-active .ls-app-ico { box-shadow: none; }
+}
+
+/* ---------- ตารางไลฟ์ของฉัน: Greeting + Summary Cards ---------- */
+.ls-hello { position: relative; align-items: center; }
+.ls-hello__text { min-width: 0; }
+.ls-hello__art { display: none; }
+.ls-kpi-ico { color: var(--omnix-fg-muted); flex: 0 0 auto; }
+.ls-kpi-ico.is-live { color: var(--omnix-accent); }
+.ls-hello-kpis .ox-kpi__label { display: flex; align-items: center; gap: 6px; }
+.ls-hello-kpis .ox-kpi.is-highlight { border-color: color-mix(in srgb, var(--omnix-accent) 55%, transparent); background: color-mix(in srgb, var(--omnix-accent-soft) 55%, var(--omnix-surface)); }
+.ls-pill-ok { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--omnix-radius-full); background: var(--omnix-success-bg); color: var(--omnix-success-fg); font-weight: 500; white-space: nowrap; }
+.ls-next-shop { display: flex; align-items: center; gap: 5px; }
+.ls-section-h { display: flex; align-items: center; gap: 10px; }
+.ls-section-h::before { content: ""; width: 4px; height: 22px; border-radius: 2px; background: var(--omnix-accent); }
+@media (max-width: 767px) {
+  /* Hero: พื้นชมพูอ่อนเต็มความกว้าง + ภาพประกอบด้านขวา */
+  .ls-hello { margin: -16px -16px 0; padding: 22px 16px 8px; background: radial-gradient(120% 90% at 85% 10%, #ffe5e7 0%, rgb(255 229 231 / .55) 45%, transparent 75%); flex-wrap: nowrap; }
+  :root.dark .ls-hello, :root[data-theme="dark"] .ls-hello { background: radial-gradient(120% 90% at 85% 10%, #3a1520 0%, transparent 70%); }
+  .ls-hello__h { font-size: 24px !important; font-weight: 700; line-height: 1.25; }
+  .ls-hello__art { display: block; width: 112px; height: 96px; flex: 0 0 auto; margin-left: auto; }
+  .ls-hello-kpis .ox-kpi { border-radius: 16px; padding: 12px 10px !important; }
+  .ls-hello-kpis .ox-kpi__label { font-size: 12px; gap: 4px; }
+  .ls-hello-kpis .ox-kpi__value { font-size: 24px !important; font-weight: 700; }
+  .ls-hello-kpis .ox-kpi__delta { font-size: 11px; }
+  .ls-pill-ok { padding: 2px 6px; font-size: 10.5px; }
+  .ls-next-shop { align-items: flex-start; }
+  .ls-section-h { font-size: 19px !important; font-weight: 700; margin-top: 6px; }
+}
+@media (max-width: 380px) { .ls-hello__art { width: 88px; height: 76px; } .ls-hello__h { font-size: 21px !important; } }
+
+/* ---------- ปฏิทินไลฟ์ของฉัน (มือถือ) ---------- */
+.ls-range-label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 13px; color: var(--omnix-fg-muted); }
+.ls-summary dt svg { display: none; }
+.ls-agenda__ico { color: var(--omnix-accent); flex: 0 0 auto; }
+.ls-mbar { display: flex; align-items: stretch; gap: 2px; width: 100%; padding: 4px; background: var(--omnix-surface-2); border-radius: 14px; overflow-x: auto; scrollbar-width: none; }
+.ls-mbar::-webkit-scrollbar { display: none; }
+.ls-mbar__btn { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: var(--omnix-fg); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.ls-mbar__btn svg { color: var(--omnix-fg-muted); }
+.ls-mbar__btn.is-active { background: var(--omnix-accent); color: #fff; box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--omnix-accent) 70%, transparent); }
+.ls-mbar__btn.is-active svg { color: #fff; }
+.ls-mbar__btn.is-mode.is-current { background: var(--omnix-surface); color: var(--omnix-accent); box-shadow: 0 1px 2px rgb(15 37 69 / .08); }
+.ls-mbar__btn.is-mode.is-current svg { color: var(--omnix-accent); }
+.ls-mbar__sep { width: 1px; margin: 8px 2px; background: var(--omnix-border); flex: 0 0 auto; }
+@media (max-width: 767px) {
+  /* แถวตัวกรอง: ปุ่มกลมยาว + ช่วงวันที่พร้อมไอคอน */
+  .ls-filter-toggle .ox-btn { border-radius: var(--omnix-radius-full); padding: 0 18px; min-height: 44px; font-size: 15px; background: var(--omnix-surface); }
+  .ls-range-label { font-size: 14px; color: var(--omnix-fg); }
+  .ls-range-label svg { color: var(--omnix-fg-muted); }
+  /* KPI สรุป: พื้น Soft Red + ไอคอนแดงด้านบน */
+  .ls-summary { background: color-mix(in srgb, var(--omnix-accent-soft) 60%, var(--omnix-surface)); border-color: color-mix(in srgb, var(--omnix-accent) 18%, var(--omnix-border)); border-radius: 18px; padding: 6px 0; }
+  .ls-summary > div { border-right-color: color-mix(in srgb, var(--omnix-accent) 14%, var(--omnix-border)) !important; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .ls-summary dt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--omnix-fg); }
+  .ls-summary dt svg { display: block; color: var(--omnix-accent); }
+  .ls-summary dd { font-size: 20px !important; font-weight: 700; }
+  .ls-toolbar { flex-wrap: nowrap; }
+
+  /* ปฏิทิน: เดือนอยู่กลาง · วันนี้ = ปุ่มขอบแดง · วันที่เลือก = วงกลม Live Red */
+  .ls-mcal__head { position: relative; justify-content: center; gap: 18px; min-height: 48px; }
+  .ls-mcal__head strong { font-size: 18px; font-weight: 600; }
+  .ls-mcal__today { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0; min-height: 40px; padding: 0 18px; border: 0; background: var(--omnix-accent-soft); color: var(--omnix-accent); font-size: 15px; font-weight: 600; }
+  .ls-mcal__today:disabled { opacity: 1; color: var(--omnix-accent); }
+  .ls-mcal__grid { border-radius: 18px; padding: 12px 4px; box-shadow: 0 4px 16px -12px rgb(15 37 69 / .2); }
+  .ls-mcal__wd { font-size: 12px; padding-bottom: 6px; }
+  .ls-mcal__num { width: 38px; height: 38px; font-size: 17px; font-weight: 500; }
+  .ls-mcal__day.is-selected .ls-mcal__num { font-weight: 700; box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--omnix-accent) 80%, transparent); }
+  .ls-mcal__dots i { width: 7px; height: 7px; }
+  .ls-mcal__count { font-size: 11px; }
+  .ls-mcal__grid.is-week .ls-mcal__day { min-height: 84px; }
+
+  /* หัวข้อวัน + การ์ดไลฟ์ */
+  .ls-agenda__day { font-size: 16px; font-weight: 600; gap: 8px; padding: 8px 0; }
+  .ls-agenda__day.is-today { color: var(--omnix-fg); }
+  .ls-agenda__list { border-radius: 16px; gap: 0; }
+  .ls-agenda__item { padding: 12px 14px 12px 12px; gap: 14px; box-shadow: inset 4px 0 0 var(--pf); }
+  .ls-agenda__time { width: auto; min-width: 64px; padding: 8px 10px; border-radius: 12px; background: var(--omnix-surface-2); text-align: center; }
+  .ls-agenda__time strong { font-size: 17px; }
+  .ls-agenda__time span { font-size: 14px; }
+  .ls-agenda__title { font-size: 17px; }
+  .ls-agenda__meta { font-size: 14px; gap: 8px; }
+  .ls-agenda__meta .ls-pf-badge { font-size: 13px; padding: 2px 10px 2px 4px; }
+  .ls-agenda__side .ox-badge { font-size: 13px; padding: 4px 12px; }
+}
+@media (max-width: 380px) {
+  .ls-mbar__btn { padding: 0 9px; font-size: 13px; gap: 4px; }
+  .ls-mcal__num { width: 34px; height: 34px; font-size: 16px; }
+  .ls-agenda__time { min-width: 56px; padding: 6px 8px; }
+}
+.ls-unit { font-size: .58em; font-weight: 600; margin-left: 2px; }
+@media (max-width: 767px) {
+  .ls-hello__h { font-size: 23px !important; }
+  .ls-hello__art { width: 100px; height: 86px; }
+  /* แถบมุมมอง 4 ปุ่มพอดีจอ */
+  .ls-mbar { gap: 0; overflow: hidden; }
+  .ls-mbar__btn { flex: 1 1 0; min-width: 0; padding: 0 4px; gap: 4px; font-size: 14px; }
+  .ls-mbar__btn svg { width: 17px; height: 17px; flex: 0 0 auto; }
+  .ls-mbar__sep { display: none; }
+  /* หัวปฏิทิน: ‹ เดือน › ............ [วันนี้] */
+  .ls-mcal__head { justify-content: flex-start; gap: 4px; }
+  .ls-mcal__head strong { flex: 1; text-align: center; padding: 0; }
+  .ls-mcal__today { position: static; transform: none; margin-left: 8px; }
+}
+@media (max-width: 380px) { .ls-mbar__btn { font-size: 12.5px; gap: 3px; } .ls-mbar__btn svg { width: 15px; height: 15px; } }

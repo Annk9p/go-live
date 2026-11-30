@@ -5,8 +5,8 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { ScheduleBoard, EventModal } from "@/components/ScheduleBoard";
-import { EmptyState, PlatformBadge } from "@/components/ui";
-import { ChevronRight, Error as ErrorIcon } from "@/components/icons";
+import { EmptyState, PlatformBadge, PlatformMark } from "@/components/ui";
+import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon, Time, Video } from "@/components/icons";
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
 import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 
@@ -48,10 +48,11 @@ function MyPage() {
   return (
     <>
       <div className="ls-hello">
-        <div>
-          <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name}</h1>
+        <div className="ls-hello__text">
+          <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></h1>
           <p className="ox-muted">{me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น Host จึงไม่มีตารางไลฟ์ส่วนตัว"}</p>
         </div>
+        <LiveIllustration />
         <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>
       </div>
 
@@ -62,21 +63,23 @@ function MyPage() {
       ) : (
         <>
           <div className="ls-hello-kpis">
-            <div className="ox-kpi">
-              <div className="ox-kpi__label">ไลฟ์วันนี้</div>
+            <div className={`ox-kpi${view.todayLive ? " is-highlight" : ""}`}>
+              <div className="ox-kpi__label"><Video size={18} className="ls-kpi-ico is-live" />ไลฟ์วันนี้</div>
               <div className="ox-kpi__value">{view.todayLive}</div>
-              <div className="ox-kpi__delta is-up">{view.todayLive ? `เสร็จแล้ว ${view.doneToday} · เหลือ ${view.todayLive - view.doneToday}` : "ไม่มีไลฟ์วันนี้"}</div>
+              <div className="ox-kpi__delta">{view.todayLive
+                ? <span className="ls-pill-ok"><CheckCircle size={14} />เสร็จแล้ว {view.doneToday} · เหลือ {view.todayLive - view.doneToday}</span>
+                : "ไม่มีไลฟ์วันนี้"}</div>
             </div>
             <div className="ox-kpi">
-              <div className="ox-kpi__label">ชั่วโมงไลฟ์</div>
-              <div className="ox-kpi__value ox-num" title={fmtHours(view.weekMin)}>{(view.weekMin / 60).toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ชม.</div>
+              <div className="ox-kpi__label"><Time size={18} className="ls-kpi-ico" />ชั่วโมงไลฟ์</div>
+              <div className="ox-kpi__value ox-num" title={fmtHours(view.weekMin)}>{(view.weekMin / 60).toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}<small className="ls-unit"> ชม.</small></div>
               <div className="ox-kpi__delta">สัปดาห์นี้ (จ.–อา.)</div>
             </div>
             <div className="ox-kpi">
-              <div className="ox-kpi__label">{view.next && absInterval(view.next)[0] <= view.nowAbs ? "กำลังไลฟ์" : "ไลฟ์ถัดไป"}</div>
+              <div className="ox-kpi__label"><CalendarIco size={18} className="ls-kpi-ico" />{view.next && absInterval(view.next)[0] <= view.nowAbs ? "กำลังไลฟ์" : "ไลฟ์ถัดไป"}</div>
               <div className="ox-kpi__value">{view.next ? view.next.startTime : "—"}</div>
-              <div className="ox-kpi__delta">
-                {view.next ? <>{view.next.date !== now!.today && `${fmtD(view.next.date)} · `}{pfName(view.next.platform)} · {shopsById.get(view.next.shopId)?.name ?? view.next.shopName}</> : "ไม่มีไลฟ์ที่กำลังจะถึง"}
+              <div className="ox-kpi__delta ls-next-shop">
+                {view.next ? <><PlatformMark platform={view.next.platform} size={16} /><span>{view.next.date !== now!.today && `${fmtD(view.next.date)} · `}{pfName(view.next.platform)} · {shopsById.get(view.next.shopId)?.name ?? view.next.shopName}</span></> : "ไม่มีไลฟ์ที่กำลังจะถึง"}
               </div>
             </div>
           </div>
@@ -132,12 +135,29 @@ function MyPage() {
 
           <section id="board" className="ox-stack" aria-labelledby="board-h" style={{ scrollMarginTop: 90 }}>
             <h2 id="board-h" className="ls-section-h"><span className="ls-hide-sm">ตารางทั้งหมดของฉัน</span><span className="ls-show-sm">ปฏิทินไลฟ์ของฉัน</span></h2>
-            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
+            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
           </section>
         </>
       )}
       {detail && <EventModal id={detail} onClose={() => setDetail(null)} onOpen={setDetail} />}
     </>
+  );
+}
+
+/** ภาพประกอบเล็ก ๆ (ปฏิทิน + ปุ่มเล่น) สื่อถึงการไลฟ์ — ตกแต่งเท่านั้น ไม่แย่งความสำคัญจากข้อมูล */
+function LiveIllustration() {
+  return (
+    <svg className="ls-hello__art" viewBox="0 0 140 120" aria-hidden focusable="false">
+      <path d="M14 46l14-6M10 62h14" stroke="#e1122d" strokeWidth="6" strokeLinecap="round" opacity=".75" />
+      <g transform="rotate(8 86 64)">
+        <rect x="44" y="24" width="84" height="80" rx="16" fill="#fff" />
+        <rect x="44" y="24" width="84" height="80" rx="16" fill="none" stroke="#f3c6cb" strokeWidth="2" />
+        <path d="M44 40a16 16 0 0 1 16-16h52a16 16 0 0 1 16 16v8H44z" fill="#e1122d" />
+        <rect x="64" y="14" width="8" height="20" rx="4" fill="#c4c9d2" />
+        <rect x="100" y="14" width="8" height="20" rx="4" fill="#c4c9d2" />
+        <path d="M80 62v24l20-12z" fill="#e1122d" stroke="#e1122d" strokeWidth="6" strokeLinejoin="round" />
+      </g>
+    </svg>
   );
 }
 
