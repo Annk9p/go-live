@@ -303,7 +303,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
             </div>
           )}
           <MonthOverview month={date.slice(0, 7)} pool={pool} shops={overviewShops} shopFilter={shop} hostFilter={host} hosts={membersById}
-            fromH={fromH} toH={toH} today={today} onOpen={setOpen} />
+            fromH={fromH} toH={toH} today={today} onOpen={setOpen} conflictIds={conflicts.byId} />
         </>
       ) : mobileCal ? (
         <MobileCalendar date={date} onDate={setDate} mode={mode === "month" ? "month" : "week"} byDate={byDate} today={today}

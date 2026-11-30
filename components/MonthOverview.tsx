@@ -1,30 +1,30 @@
 "use client";
-// ภาพรวมทั้งเดือน (วัน × ชั่วโมง) — ไว้หาช่วงเวลาที่ยังว่าง
-// ช่องทึบ = มีไลฟ์ครบ · ช่องอ่อน = ว่างบางร้าน · ช่องเปล่า = ว่าง · แตะวันเพื่อดูช่วงว่างของแต่ละร้าน
-import { useEffect, useMemo, useRef, useState } from "react";
+// ภาพรวมทั้งเดือน — อ่านแบบเดียวกับชีตของทีม: 1 ตาราง = 1 ร้าน · วันที่เรียงแนวนอนด้านบน · เวลาเรียงแนวตั้งด้านซ้าย
+// ช่องที่มีไลฟ์ = พื้นขาว + ชื่อ Host (ตัวเข้ม) · ช่องว่าง = เขียวอ่อน · วันที่/เวลา Sticky เลื่อนดูได้ทั้งเดือน
+// Conflict (ระบบเดิม): ชื่อที่ซ้อนเวลาแสดงเป็นสีแดง · แตะชื่อเพื่อเปิดรายละเอียด
+import { useEffect, useMemo, useRef } from "react";
 import type { Member, Schedule, Shop } from "@/lib/types";
-import { absInterval, addDays, dayIndex, daysInMonth, fmtLong, fromDayIndex } from "@/lib/time";
-import { PlatformBadge, PlatformMark } from "./ui";
+import { absInterval, dayIndex, daysInMonth, fromDayIndex } from "@/lib/time";
+import { PlatformMark } from "./ui";
 
-const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
+const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
 const pad = (n: number) => String(n).padStart(2, "0");
-const hh = (h: number) => `${pad(h)}:00`;
 
-type Lane = { id: string; label: React.ReactNode; platform?: Shop["platform"] };
-type Seg = { from: number; to: number; free: boolean; items: Schedule[] };
+type Lane = { id: string; name: string; platform?: Shop["platform"]; byHost: boolean };
 
-export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, hosts, fromH, toH, today, onOpen }: {
+export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, hosts, fromH, toH, today, onOpen, conflictIds }: {
   month: string; pool: Schedule[]; shops: Shop[]; shopFilter: string; hostFilter: string;
   hosts: Map<string, Member>; fromH: number; toH: number; today: string; onOpen: (id: string) => void;
+  conflictIds?: Map<string, string[]>;
 }) {
   const dates = useMemo(() => Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${pad(i + 1)}`), [month]);
   const hours = useMemo(() => Array.from({ length: Math.max(1, toH - fromH) }, (_, i) => fromH + i), [fromH, toH]);
+  const byHost = hostFilter !== "ALL";
 
-  // ชั่วโมงที่แต่ละ "เลน" มีไลฟ์: key = laneId|date → hour → รายการไลฟ์ (รองรับไลฟ์ข้ามเที่ยงคืน)
+  // ชั่วโมงที่แต่ละตาราง (ร้าน หรือ Host ที่เลือก) มีไลฟ์: key = laneId|date → hour → รายการ (รองรับไลฟ์ข้ามเที่ยงคืน)
   const { cover, laneIds } = useMemo(() => {
     const cover = new Map<string, Map<number, Schedule[]>>();
     const used = new Set<string>();
-    const byHost = hostFilter !== "ALL";
     for (const s of pool) {
       if (s.status === "CANCELLED") continue;
       const [a, b] = absInterval(s);
@@ -39,132 +39,104 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
       }
     }
     return { cover, laneIds: used };
-  }, [pool, month, hostFilter]);
+  }, [pool, month, byHost]);
 
-  // เลนที่นับ: เลือก Host = ตัว Host · เลือกร้าน = ร้านนั้น · ทุกร้าน = ร้านที่มีตารางในเดือนนี้
+  // ตารางที่แสดง: เลือก Host = ตารางของ Host นั้น · เลือกร้าน = ร้านนั้น · ทุกร้าน = ทุกร้านที่มีตารางในเดือนนี้
   const lanes: Lane[] = useMemo(() => {
-    if (hostFilter !== "ALL") { const m = hosts.get(hostFilter); return [{ id: "host", label: m?.name ?? hostFilter }]; }
+    if (byHost) { const m = hosts.get(hostFilter); return [{ id: "host", name: m?.name ?? hostFilter, byHost: true }]; }
     const list = shopFilter !== "ALL" ? shops.filter((s) => s.id === shopFilter) : shops.filter((s) => laneIds.has(s.id));
-    return list.map((s) => ({ id: s.id, platform: s.platform, label: <><PlatformMark platform={s.platform} size={16} />{s.name}</> }));
-  }, [hostFilter, shopFilter, shops, hosts, laneIds]);
-  const idle = hostFilter === "ALL" && shopFilter === "ALL" ? shops.filter((s) => s.active && !laneIds.has(s.id)) : [];
-  const platforms = new Set(lanes.map((l) => l.platform));
-  const cellColor = platforms.size === 1 && lanes[0]?.platform ? `var(--pf-${lanes[0].platform === "SHOPEE" ? "shopee" : "tiktok"})` : "var(--omnix-accent)";
+    return list.map((s) => ({ id: s.id, name: s.name, platform: s.platform, byHost: false }));
+  }, [byHost, hostFilter, shopFilter, shops, hosts, laneIds]);
+  const idle = !byHost && shopFilter === "ALL" ? shops.filter((s) => s.active && !laneIds.has(s.id)) : [];
 
-  const count = (date: string, h: number) => lanes.reduce((n, l) => n + (cover.get(`${l.id}|${date}`)?.has(h) ? 1 : 0), 0);
-  const N = lanes.length;
-  const multi = N > 1;
-
-  // สถิติทั้งเดือน
-  const stats = useMemo(() => {
-    let allFree = 0, someFree = 0;
-    const freeDaysByHour = new Map<number, number>();
-    for (const d of dates) for (const h of hours) {
-      const c = count(d, h);
-      if (c === 0) allFree++;
-      if (c < N) { someFree++; freeDaysByHour.set(h, (freeDaysByHour.get(h) ?? 0) + 1); }
-    }
-    return { allFree, someFree, freeDaysByHour };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dates, hours, lanes, cover]);
-
-  const [sel, setSel] = useState<string | null>(null);
-  useEffect(() => { setSel(today.startsWith(month) ? today : null); }, [month, today]);
-  const detailRef = useRef<HTMLDivElement>(null);
-  const pick = (d: string) => { setSel(d); requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })); };
-
-  if (!N) {
+  if (!lanes.length) {
     return <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีตารางในเดือนนี้</div><div className="ox-muted ox-xs">ทุกช่วงเวลายังว่าง — เพิ่มตารางในชีตแล้วรอรอบซิงก์</div></div>;
   }
 
-  const segsOf = (laneId: string, date: string): Seg[] => {
-    const m = cover.get(`${laneId}|${date}`);
-    const out: Seg[] = [];
-    for (const h of hours) {
-      const items = m?.get(h) ?? [];
-      const free = items.length === 0;
-      const key = items.map((s) => s.id).sort().join();
-      const last = out[out.length - 1];
-      if (last && last.free === free && last.to === h && (free || last.items.map((s) => s.id).sort().join() === key)) last.to = h + 1;
-      else out.push({ from: h, to: h + 1, free, items });
-    }
-    return out;
-  };
-
   return (
-    <div className="ls-mo">
-      <div className="ls-mo__legend">
-        <span><i className="is-full" style={{ ["--cell" as string]: cellColor }} />{multi ? `มีไลฟ์ครบ ${N} ร้าน` : "มีไลฟ์"}</span>
-        {multi && <span><i className="is-part" style={{ ["--cell" as string]: cellColor }} />ว่างบางร้าน</span>}
-        <span><i className="is-free" />{multi ? "ว่างทุกร้าน" : "ว่าง"}</span>
-        <span className="ls-mo__stat ox-num">ว่าง {multi ? `บางร้าน ${stats.someFree} · ทุกร้าน ${stats.allFree}` : stats.allFree} ชม. ทั้งเดือน</span>
+    <div className="ls-mo2">
+      <div className="ls-mo2__legend">
+        <span><i className="is-live" />มีไลฟ์ (ชื่อ Host)</span>
+        <span><i className="is-free" />ว่าง</span>
+        <span><i className="is-conflict" />เวลาซ้อน (Conflict)</span>
+        <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
       </div>
       {idle.length > 0 && (
-        <div className="ox-alert ox-alert--info ls-mo__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ox-row" style={{ display: "inline-flex", gap: 4, marginRight: 8 }}><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
+        <div className="ox-alert ox-alert--info ls-mo2__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ls-mo2__idle-shop"><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
       )}
-
-      <div className="ls-mo__wrap">
-        <div className="ls-mo__grid" style={{ ["--cols" as string]: `48px repeat(${hours.length}, minmax(0, 1fr))` }} role="grid" aria-label="ภาพรวมทั้งเดือน วัน × ชั่วโมง">
-          <div className="ls-mo__line ls-mo__head" role="row">
-            <span className="ls-mo__corner">วัน/ชม.</span>
-            {hours.map((h) => <span key={h} className={`ls-mo__hour${h % 3 === 0 ? " is-major" : ""}`}>{pad(h)}</span>)}
-          </div>
-          {dates.map((d) => {
-            const wd = (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;
-            const free = hours.filter((h) => count(d, h) === 0).length;
-            return (
-              <button key={d} type="button" role="row" onClick={() => pick(d)} aria-pressed={sel === d}
-                aria-label={`${fmtLong(d)} · ว่าง${multi ? "ทุกร้าน" : ""} ${free} ชม.`}
-                className={`ls-mo__line ls-mo__row${sel === d ? " is-selected" : ""}${d === today ? " is-today" : ""}${wd >= 5 ? " is-weekend" : ""}`}>
-                <span className="ls-mo__day"><b className="ox-num">{Number(d.slice(8))}</b><small>{WD[wd]}</small></span>
-                {hours.map((h) => {
-                  const c = count(d, h);
-                  const state = c === 0 ? "is-free" : c === N ? "is-full" : "is-part";
-                  return <span key={h} className={`ls-mo__cell ${state}`} style={{ ["--cell" as string]: cellColor }} title={`${Number(d.slice(8))} · ${pad(h)}:00–${pad(h + 1)}:00 · ${c === 0 ? "ว่าง" : multi ? `มีไลฟ์ ${c}/${N} ร้าน` : "มีไลฟ์"}`} />;
-                })}
-              </button>
-            );
-          })}
-          <div className="ls-mo__line ls-mo__footline" role="row">
-            <span className="ls-mo__corner ls-mo__foot-label">ว่าง(วัน)</span>
-            {hours.map((h) => {
-              const v = stats.freeDaysByHour.get(h) ?? 0;
-              return <span key={h} className={`ls-mo__foot ox-num${v >= dates.length * 0.8 ? " is-hi" : ""}`} title={`${pad(h)}:00 ว่าง${multi ? "อย่างน้อย 1 ร้าน" : ""} ${v} วัน`}>{v || ""}</span>;
-            })}
-          </div>
-        </div>
-      </div>
-
-      {sel && (
-        <div className="ls-mo__detail ox-card" ref={detailRef}>
-          <div className="ls-mo__detail-head">
-            <strong>{fmtLong(sel)}</strong>
-            <span className="ls-mo__nav">
-              <button type="button" aria-label="วันก่อน" disabled={!addDays(sel, -1).startsWith(month)} onClick={() => pick(addDays(sel, -1))}>‹</button>
-              <button type="button" aria-label="วันถัดไป" disabled={!addDays(sel, 1).startsWith(month)} onClick={() => pick(addDays(sel, 1))}>›</button>
-            </span>
-          </div>
-          {lanes.map((l) => {
-            const segs = segsOf(l.id, sel);
-            const freeH = segs.filter((s) => s.free).reduce((a, s) => a + s.to - s.from, 0);
-            return (
-              <div key={l.id} className="ls-mo__lane">
-                <div className="ls-mo__lane-head"><span className="ox-row" style={{ gap: 6 }}>{l.label}</span><span className={`ox-xs ox-num ${freeH ? "ls-free-text" : "ox-muted"}`}>{freeH ? `ว่าง ${freeH} ชม.` : "ไม่มีช่วงว่าง"}</span></div>
-                <div className="ls-mo__segs">
-                  {segs.map((s) => s.free ? (
-                    <span key={s.from} className="ls-mo__seg is-free ox-num">{hh(s.from)}–{hh(s.to)} ว่าง</span>
-                  ) : (
-                    <button key={s.from} type="button" className={`ls-mo__seg pf-${s.items[0].platform}`} onClick={() => onOpen(s.items[0].id)}>
-                      <span className="ox-num">{hh(s.from)}–{hh(s.to)}</span> {s.items.map((x) => hosts.get(x.hostId)?.nickname ?? x.hostName).filter((v, i, a) => a.indexOf(v) === i).join(", ")}
-                      {lanes.length === 1 && l.id === "host" && <> · {s.items[0].shopName} <PlatformBadge platform={s.items[0].platform} /></>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      {lanes.map((l) => (
+        <LaneTable key={l.id} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} />
+      ))}
     </div>
+  );
+}
+
+function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictIds }: {
+  lane: Lane; dates: string[]; hours: number[]; cover: Map<string, Map<number, Schedule[]>>; hosts: Map<string, Member>;
+  today: string; onOpen: (id: string) => void; conflictIds?: Map<string, string[]>;
+}) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const freeHours = dates.reduce((n, d) => n + hours.filter((h) => !cover.get(`${lane.id}|${d}`)?.has(h)).length, 0);
+  // เปิดมาแล้วเลื่อนให้เห็นวันนี้ (ถ้าอยู่ในเดือนที่ดู)
+  useEffect(() => {
+    if (!scroller.current) return;
+    const el = scroller.current.querySelector<HTMLElement>("th.is-today");
+    scroller.current.scrollLeft = el ? Math.max(0, el.offsetLeft - 64 - 2 * el.offsetWidth) : 0;
+    scroller.current.scrollTop = 0;
+  }, [dates]);
+
+  return (
+    <section className={`ls-mo2__block${lane.platform ? ` pf-${lane.platform}` : ""}`} aria-label={`ตาราง ${lane.name}`}>
+      <div className="ls-mo2__title">
+        {lane.platform && <PlatformMark platform={lane.platform} size={20} />}
+        <strong>{lane.name}</strong>
+        <span className="ox-muted ox-num">ว่าง {freeHours.toLocaleString("th-TH")} ชม. ในเดือนนี้</span>
+      </div>
+      <div className="ls-mo2__scroll" ref={scroller}>
+        <table className="ls-mo2__table">
+          <thead>
+            <tr>
+              <th className="ls-mo2__corner" scope="col">เวลา</th>
+              {dates.map((d) => {
+                const wd = (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;
+                return (
+                  <th key={d} scope="col" className={`ls-mo2__date${d === today ? " is-today" : ""}${wd >= 5 ? " is-weekend" : ""}`}>
+                    <small>{WD[wd]}</small><b className="ox-num">{Number(d.slice(8))}</b>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {hours.map((h) => (
+              <tr key={h}>
+                <th scope="row" className="ls-mo2__time ox-num">{pad(h)}:00</th>
+                {dates.map((d) => {
+                  const items = cover.get(`${lane.id}|${d}`)?.get(h) ?? [];
+                  if (!items.length) return <td key={d} className={`ls-mo2__cell is-free${d === today ? " is-today" : ""}`} aria-label={`${Number(d.slice(8))} ${pad(h)}:00 ว่าง`} />;
+                  // ชื่อไม่ซ้ำในช่อง (Host เดียวกันหลายรายการ = แสดงครั้งเดียว)
+                  const seen = new Set<string>();
+                  const uniq = items.filter((s) => { const k = lane.byHost ? s.shopId : s.hostId; if (seen.has(k)) return false; seen.add(k); return true; });
+                  return (
+                    <td key={d} className={`ls-mo2__cell is-live${d === today ? " is-today" : ""}`}>
+                      {uniq.map((s) => {
+                        const label = lane.byHost ? s.shopName : hosts.get(s.hostId)?.nickname || hosts.get(s.hostId)?.name || s.hostName;
+                        const conflict = conflictIds?.has(s.id);
+                        return (
+                          <button key={s.id} type="button" className={`ls-mo2__name${conflict ? " is-conflict" : ""}`} onClick={() => onOpen(s.id)}
+                            title={`${s.startTime}–${s.endTime} · ${s.shopName} · ${hosts.get(s.hostId)?.name ?? s.hostName}${conflict ? " · เวลาซ้อน" : ""}`}>
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
