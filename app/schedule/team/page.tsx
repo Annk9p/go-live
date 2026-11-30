@@ -13,7 +13,7 @@ function TeamBoard() {
   return (
     <>
       <PageHead title="ตารางไลฟ์ทีม" desc={restricted ? "แสดงตารางของทีมเฉพาะร้านที่คุณมีตารางไลฟ์ (ตามสิทธิ์ที่ผู้ดูแลกำหนด)" : "ตารางของทุกคน ทุก Platform และทุก Shop"} />
-      <ScheduleBoard key={`${host}-${date}-${open}`} pageKey="team" base={base} shopOptions={shops} initialHost={host} initialDate={date} initialOpen={open} show={{ platform: true, shop: true, host: true }} />
+      <ScheduleBoard key={`${host}-${date}-${open}`} pageKey="team" base={base} defaultView="overview" shopOptions={shops} initialHost={host} initialDate={date} initialOpen={open} show={{ platform: true, shop: true, host: true }} />
     </>
   );
 }

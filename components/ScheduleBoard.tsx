@@ -10,10 +10,11 @@ import {
 } from "@/lib/time";
 import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
-import { Button, EmptyState, HostDot, Modal, PlatformBadge, Segment } from "./ui";
-import { ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Table, Calendar, List, Filter } from "./icons";
+import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
+import { MonthOverview } from "./MonthOverview";
+import { ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Table, Calendar, List, Filter, Grid } from "./icons";
 
-type View = "matrix" | "calendar" | "list";
+type View = "overview" | "matrix" | "calendar" | "list";
 type CalMode = "day" | "week" | "month";
 
 export interface BoardProps {
@@ -66,10 +67,10 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
   // จำรูปแบบการแสดงผลของแต่ละหน้า (ไม่จำตัวกรอง — เปิดหน้าใหม่ได้ค่าเริ่มต้นตามสเปกเสมอ)
   useEffect(() => {
-    const v = storage.get<{ view: View; cal: CalMode }>(`live-schedule:view2:${pageKey}`);
+    const v = storage.get<{ view: View; cal: CalMode }>(`live-schedule:view3:${pageKey}`);
     if (v) { setView(v.view); setCal(v.cal); }
   }, [pageKey]);
-  useEffect(() => { storage.set(`live-schedule:view2:${pageKey}`, { view, cal }); }, [pageKey, view, cal]);
+  useEffect(() => { storage.set(`live-schedule:view3:${pageKey}`, { view, cal }); }, [pageKey, view, cal]);
 
   /* ---------- กรองข้อมูล ---------- */
   const pageRows = useMemo(() => schedules.filter(base), [schedules, base]);
@@ -97,7 +98,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   /* ---------- ช่วงวันที่ของมุมมองปัจจุบัน ---------- */
   // มือถือ + Calendar = ปฏิทินแบบแอป (แถบสัปดาห์ / ตารางเดือน แล้วรายการของวันที่เลือก)
   const mobileCal = isMobile && shown === "calendar";
-  const mode: CalMode = mobileCal ? (cal === "month" ? "month" : "week") : shown === "matrix" ? "day" : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
+  const mode: CalMode = shown === "overview" ? "month" : mobileCal ? (cal === "month" ? "month" : "week") : shown === "matrix" ? "day" : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
   const range = useMemo(() => {
     if (mode === "day") return { start: date, days: 1 };
     if (mode === "week") return { start: startOfWeek(date), days: 7 };
@@ -139,6 +140,11 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       .filter((m) => m.isHost && (ids.has(m.id) || (hostScope === "all" && m.active)))
       .sort((a, b) => a.name.localeCompare(b.name, "th"));
   }, [pageRows, db.members, hostScope]);
+  // ร้านที่นับในภาพรวมเดือน: ร้านของหน้านี้ (หรือร้านที่มีตารางในหน้านี้) ตาม Platform ที่กรอง
+  const overviewShops = useMemo(() => {
+    const ids = new Set(pageRows.map((s) => s.shopId));
+    return (shopOptions ?? db.shops.filter((x) => ids.has(x.id))).filter((x) => (platform === "ALL" || x.platform === platform) && (x.active || ids.has(x.id)));
+  }, [shopOptions, db.shops, pageRows, platform]);
   // คอลัมน์ของ Matrix: Host = ทั้งหมด → ทุก Host ในขอบเขตหน้า · เลือก Host → คนเดียว
   const matrixHosts = useMemo(() => {
     if (host !== "ALL") { const m = membersById.get(host); return m ? [m] : []; }
@@ -246,6 +252,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       {/* แถบเครื่องมือ: สลับมุมมอง + เลื่อนวันที่ */}
       <div className="ls-toolbar">
         <Segment<View> label="รูปแบบการแสดงผล" value={shown} onChange={setView} options={[
+          { value: "overview", label: <span className="ox-row" style={{ gap: 4 }}><Grid size={14} />ภาพรวมเดือน</span> },
           ...(isMobile ? [] : [{ value: "matrix" as View, label: <span className="ox-row" style={{ gap: 4 }}><Table size={14} />Matrix</span> }]),
           { value: "calendar", label: <span className="ox-row" style={{ gap: 4 }}><Calendar size={14} />Calendar</span> },
           { value: "list", label: <span className="ox-row" style={{ gap: 4 }}><List size={14} />รายการ</span> },
@@ -275,6 +282,21 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         <EmptyState title="ยังไม่มีตารางไลฟ์ในหน้านี้" action={emptyAction}>เมื่อผู้ดูแลระบบนำเข้าข้อมูลจาก Google Sheets ตารางจะแสดงที่นี่</EmptyState>
       ) : shown === "matrix" ? (
         <MatrixView date={date} rows={byDate.get(date) ?? []} hosts={membersById} columnsHosts={matrixHosts} fromH={fromH} toH={toH} settings={db.settings} onOpen={setOpen} conflictIds={conflicts.byId} today={today} />
+      ) : shown === "overview" ? (
+        <>
+          {show.shop && overviewShops.length > 1 && (
+            <div className="ls-chips" role="group" aria-label="เลือกร้าน">
+              <button type="button" className={`ox-chip${shop === "ALL" ? " is-active" : ""}`} onClick={() => setShop("ALL")}>ทุกร้าน</button>
+              {overviewShops.map((x) => (
+                <button key={x.id} type="button" className={`ox-chip${shop === x.id ? " is-active" : ""}`} onClick={() => setShop(x.id)}>
+                  <PlatformMark platform={x.platform} size={14} />{x.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <MonthOverview month={date.slice(0, 7)} pool={pool} shops={overviewShops} shopFilter={shop} hostFilter={host} hosts={membersById}
+            fromH={fromH} toH={toH} today={today} onOpen={setOpen} />
+        </>
       ) : mobileCal ? (
         <MobileCalendar date={date} onDate={setDate} mode={mode === "month" ? "month" : "week"} byDate={byDate} today={today}
           onOpen={setOpen} conflictIds={conflicts.byId} hosts={membersById} />

@@ -16,7 +16,7 @@ export function PlatformBoard({ slug }: { slug: string }) {
   return (
     <>
       <PageHead title={<span className="ox-row">ตาราง {p.name} รวม <PlatformBadge platform={p.code} /></span>} desc={`ตารางไลฟ์ของทุกร้านใน ${p.name} (${shops.length} ร้าน) และทุก Host`} />
-      <ScheduleBoard key={p.code} pageKey={`pf-${p.slug}`} base={base} shopOptions={shops} show={{ shop: true, host: true }} />
+      <ScheduleBoard key={p.code} pageKey={`pf-${p.slug}`} base={base} defaultView="overview" shopOptions={shops} show={{ shop: true, host: true }} />
     </>
   );
 }
