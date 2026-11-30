@@ -655,3 +655,8 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
   .ls-mcal__today { position: static; transform: none; margin-left: 8px; }
 }
 @media (max-width: 380px) { .ls-mbar__btn { font-size: 12.5px; gap: 3px; } .ls-mbar__btn svg { width: 15px; height: 15px; } }
+@media (max-width: 767px) {
+  /* "เสร็จแล้ว · เหลือ" ขึ้นบรรทัดใหม่ในการ์ดแคบ แทนการล้นออกนอกการ์ด */
+  .ls-pill-ok { white-space: normal; align-items: flex-start; border-radius: 10px; padding: 3px 8px; line-height: 1.35; max-width: 100%; }
+  .ls-pill-ok svg { flex: 0 0 auto; margin-top: 2px; }
+}
