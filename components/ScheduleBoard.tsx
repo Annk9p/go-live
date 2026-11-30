@@ -12,6 +12,8 @@ import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
 import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
 import { MonthOverview } from "./MonthOverview";
+import { ReportBadge, ReportForm, ReportSection } from "./LiveReport";
+import { needsReport } from "@/lib/live-report";
 import { BarChart, Calendar, CalendarWeek, ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Filter, Grid, Group, List, Store, Table, Time, Video } from "./icons";
 
 type View = "overview" | "matrix" | "calendar" | "list";
@@ -36,6 +38,8 @@ export interface BoardProps {
   hideConflicts?: boolean;
   /** ใช้หน้าตาแบบมือถือทุกขนาดจอ (ปฏิทินแบบแอป + แถบมุมมองเดียว) */
   forceMobile?: boolean;
+  /** ซ่อนช่องสรุป Host (เช่น หน้าตารางไลฟ์ของฉัน ที่มี Host คนเดียวเสมอ) */
+  hideHostStat?: boolean;
 }
 
 /** จอเล็ก (< 768px) ใช้มุมมองรายการแทนตารางกว้าง */
@@ -52,7 +56,7 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();
@@ -248,7 +252,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
         <div><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
         <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
-        <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>
+        {!hideHostStat && <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>}
         <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
         {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
       </dl>
@@ -465,8 +469,14 @@ function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds
 function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyText }: {
   dates: string[]; byDate: Map<string, Schedule[]>; onOpen: (id: string) => void; conflictIds: Map<string, string[]>; today: string; hosts: Map<string, Member>; emptyText: string;
 }) {
-  const { shopsById } = useStore();
+  const { shopsById, reportsState } = useStore();
   const days = dates.filter((d) => (byDate.get(d) ?? []).length > 0);
+  // รอบที่จบแล้วแต่ยังไม่บันทึกยอด (แสดงเมื่อโหลดบันทึกสำเร็จเท่านั้น)
+  const pendingIds = useMemo(() => {
+    if (reportsState !== "ready") return new Set<string>();
+    const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
+    return new Set(days.flatMap((d) => byDate.get(d)!).filter((s) => needsReport(s, nowAbs)).map((s) => s.id));
+  }, [reportsState, days, byDate, today]);
   if (!days.length) return <EmptyState title="ไม่มีรายการในช่วงนี้">{emptyText}</EmptyState>;
   return (
     <div className="ls-agenda">
@@ -493,7 +503,7 @@ function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyTex
                       </span>
                       <span className="ls-agenda__side">
                         {conflict && <span className="ox-badge ox-badge--danger"><ErrorIcon size={12} />ซ้อน</span>}
-                        <StatusBadge s={s} />
+                        {s.report || pendingIds.has(s.id) ? <ReportBadge s={s} pending={pendingIds.has(s.id)} /> : <StatusBadge s={s} />}
                       </span>
                     </button>
                   </li>
@@ -655,24 +665,34 @@ function ConflictAlert({ pairs, onOpen }: { pairs: [Schedule, Schedule][]; onOpe
   );
 }
 
-export function EventModal({ id, onClose, onOpen }: { id: string; onClose: () => void; onOpen: (id: string) => void }) {
+export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; onClose: () => void; onOpen: (id: string) => void; startEditing?: boolean }) {
   const { schedulesById, shopsById, membersById, conflicts, isAdmin } = useStore();
+  const [editing, setEditing] = useState(!!startEditing);
+  useEffect(() => setEditing(!!startEditing), [id, startEditing]);
   const s = schedulesById.get(id);
   if (!s) return null;
   const host = membersById.get(s.hostId);
   const shop = shopsById.get(s.shopId);
   const others = (conflicts.byId.get(s.id) ?? []).map((x) => schedulesById.get(x)!).filter(Boolean);
   return (
-    <Modal title="รายละเอียดการไลฟ์" onClose={onClose} foot={<Button variant="secondary" onClick={onClose}>ปิด</Button>}>
+    <Modal title={editing ? "บันทึกผลการไลฟ์" : "รายละเอียดการไลฟ์"} onClose={onClose} foot={editing ? undefined : <Button variant="secondary" onClick={onClose}>ปิด</Button>}>
+      {editing ? (
+        <>
+          <div className="ls-rform__ctx"><PlatformBadge platform={s.platform} /><strong>{shopsById.get(s.shopId)?.name ?? s.shopName}</strong><span className="ox-muted ox-num">{fmtD(s.date)} · {s.startTime}–{s.endTime}</span></div>
+          <ReportForm s={s} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        </>
+      ) : <>
       <div className="ox-row"><PlatformBadge platform={s.platform} /><span className="ox-badge">{STATUS_LABEL[s.status]}</span>{s.isDemo && <span className="ox-badge ox-badge--warning">ข้อมูลตัวอย่าง</span>}</div>
       <dl className="ls-kv">
         <dt>วันที่</dt><dd>{fmtLong(s.date)}</dd>
         <dt>เวลา</dt><dd className="ox-num">{s.startTime} – {s.endTime} ({fmtHours(durationMinutes(s))}){toMinutes(s.endTime) <= toMinutes(s.startTime) ? " · ข้ามเที่ยงคืน" : ""}</dd>
-        <dt>Shop</dt><dd>{shop?.name ?? s.shopName} <span className="ox-muted ls-mono">({s.shopId})</span></dd>
-        <dt>Host</dt><dd className="ox-row">{host && <HostDot color={host.color} />}{host?.name ?? s.hostName} <span className="ox-muted ls-mono">({s.hostId})</span></dd>
+        <dt>Shop</dt><dd>{shop?.name ?? s.shopName} {isAdmin && <span className="ox-muted ls-mono">({s.shopId})</span>}</dd>
+        <dt>Host</dt><dd className="ox-row">{host && <HostDot color={host.color} />}{host?.name ?? s.hostName}{s.origHostId ? <span className="ox-muted">(ไลฟ์แทน {membersById.get(s.origHostId)?.name ?? s.origHostName})</span> : isAdmin && <span className="ox-muted ls-mono">({s.hostId})</span>}</dd>
+        {isAdmin && <>
         <dt>Schedule ID</dt><dd className="ls-mono">{s.id}</dd>
         <dt>Source / Import Ref.</dt><dd className="ls-mono">{s.source}{s.importRef ? ` · ${s.importRef}` : ""}</dd>
         <dt>Updated At</dt><dd>{fmtTs(s.updatedAt)} (Asia/Bangkok)</dd>
+        </>}
       </dl>
       {others.length > 0 && (
         <div className="ox-alert ox-alert--danger" style={{ flexDirection: "column", gap: 4 }}>
@@ -684,7 +704,9 @@ export function EventModal({ id, onClose, onOpen }: { id: string; onClose: () =>
           ))}
         </div>
       )}
-      <p className="ox-xs ox-muted">{isAdmin ? "แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”" : "ข้อมูลอ่านอย่างเดียว — ติดต่อผู้ดูแลระบบหากต้องการแก้ไข"}</p>
+      <ReportSection s={s} onEdit={() => setEditing(true)} />
+      <p className="ox-xs ox-muted">{isAdmin ? "แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”" : "ตารางไลฟ์แก้ได้ที่ Google Sheets ต้นทาง — ติดต่อผู้ดูแลระบบหากต้องการเปลี่ยน"}</p>
+      </>}
     </Modal>
   );
 }

@@ -10,6 +10,8 @@ import { detectConflicts, type ConflictResult } from "./conflicts";
 import { diffScope, inScope, replaceScope, type RowError } from "./import";
 import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
+import { applyReports, reportWindowStart, type LiveReport } from "./live-report";
+import { backend, backendMode } from "./backend";
 
 const KEY = "live-schedule:db";
 const uid = (p: string) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -35,6 +37,11 @@ export interface Store {
   conflicts: ConflictResult;
   schedulesById: Map<string, Schedule>;
   hasDemo: boolean;
+  /** บันทึกผลรอบไลฟ์จาก Supabase (รวมเข้า db.schedules แล้วในฟิลด์ report) */
+  reportsState: "loading" | "ready" | "error" | "off";
+  refreshReports(): Promise<void>;
+  putReport(r: LiveReport): void;
+  dropReport(scheduleId: string): void;
   /* actions */
   switchUser(id: string): void;
   saveShop(shop: Pick<Shop, "platform" | "name"> & Partial<Shop>): Shop;
@@ -73,6 +80,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })();
     return () => { alive = false; };
   }, []);
+
+  // ---------- บันทึกผลรอบไลฟ์ ----------
+  const [reports, setReports] = useState<Map<string, LiveReport>>(() => new Map());
+  const [reportsState, setReportsState] = useState<Store["reportsState"]>(backendMode === "off" ? "off" : "loading");
+  const refreshReports = useCallback(async () => {
+    const d = ref.current;
+    if (!d || backendMode === "off") return;
+    const list = await backend.listReports(reportWindowStart(d.schedules, todayBangkok()));
+    if (list) { setReports(new Map(list.map((r) => [r.scheduleId, r]))); setReportsState("ready"); }
+    else setReportsState("error");
+  }, []);
+  const putReport = useCallback((r: LiveReport) => setReports((m) => new Map(m).set(r.scheduleId, r)), []);
+  const dropReport = useCallback((id: string) => setReports((m) => { const n = new Map(m); n.delete(id); return n; }), []);
+  const loaded = db !== null;
+  useEffect(() => {
+    if (!loaded || backendMode === "off") return;
+    void refreshReports();
+    const t = setInterval(() => { if (document.visibilityState === "visible") void refreshReports(); }, 120_000);
+    const onFocus = () => void refreshReports();
+    window.addEventListener("focus", onFocus);
+    return () => { clearInterval(t); window.removeEventListener("focus", onFocus); };
+  }, [loaded, refreshReports]);
 
   const commit = useCallback((next: Db) => {
     ref.current = next;
@@ -228,7 +257,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
   }), [commit]);
 
+  // ตารางที่แสดงผล = ตารางจากชีต + บันทึกผล (ยกเลิก / ส่งต่อ) · ไม่บันทึกส่วนนี้ลงเครื่อง
+  const view = useMemo(() => (db ? { ...db, schedules: applyReports(db.schedules, reports) } : null), [db, reports]);
+
   const derived = useMemo(() => {
+    const db = view;
     if (!db) return null;
     const shopsById = new Map(db.shops.map((s) => [s.id, s]));
     const membersById = new Map(db.members.map((m) => [m.id, m]));
@@ -241,10 +274,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       conflicts: detectConflicts(db.schedules),
       hasDemo: db.schedules.some((s) => s.isDemo) || db.shops.some((s) => s.isDemo),
     };
-  }, [db]);
+  }, [view]);
 
-  if (!db || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db, ...derived, ...actions }}>{children}</Ctx.Provider>;
+  if (!view || !derived) return <BootSkeleton />;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, putReport, dropReport }}>{children}</Ctx.Provider>;
 }
 
 /* ---------- ข้อมูลกลางจาก Google Sheets ---------- */

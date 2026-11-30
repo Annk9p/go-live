@@ -8,6 +8,7 @@ import { ScheduleBoard, EventModal } from "@/components/ScheduleBoard";
 import { EmptyState, PlatformBadge, PlatformMark } from "@/components/ui";
 import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon, Time, Video } from "@/components/icons";
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
+import { needsReport } from "@/lib/live-report";
 import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -19,13 +20,14 @@ function greeting(min: number) {
 }
 
 function MyPage() {
-  const { me, db, shopsById, conflicts } = useStore();
+  const { me, db, shopsById, conflicts, reportsState } = useStore();
   const q = useSearchParams();
   const date = q.get("date") ?? undefined, open = q.get("open") ?? undefined;
   const base = useCallback((s: Schedule) => s.hostId === me.id, [me.id]);
   const [now, setNow] = useState<{ today: string; min: number } | null>(null);
   useEffect(() => { const f = () => setNow({ today: todayBangkok(), min: nowBangkokMinutes() }); f(); const id = setInterval(f, 60_000); return () => clearInterval(id); }, []);
   const [detail, setDetail] = useState<string | null>(null);
+  const [editFirst, setEditFirst] = useState(false);
 
   const mine = useMemo(() => db.schedules.filter((s) => s.hostId === me.id).sort((a, b) => absInterval(a)[0] - absInterval(b)[0]), [db.schedules, me.id]);
   const view = useMemo(() => {
@@ -41,8 +43,11 @@ function MyPage() {
       return { date: d, count: l.length, minutes: l.reduce((a, s) => a + durationMinutes(s), 0) };
     });
     const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs).length;
-    return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekMin, next, upcoming };
-  }, [mine, now]);
+    // รอบที่จบแล้วใน 7 วันล่าสุดแต่ยังไม่บันทึกยอด (เรียงล่าสุดก่อน)
+    const weekAgo = addDays(now.today, -7);
+    const pending = reportsState === "ready" ? mine.filter((s) => s.date >= weekAgo && needsReport(s, nowAbs)).reverse() : [];
+    return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekMin, next, upcoming, pending };
+  }, [mine, now, reportsState]);
 
   const name = me.nickname || me.name;
   return (
@@ -83,6 +88,15 @@ function MyPage() {
               </div>
             </div>
           </div>
+
+          {view.pending.length > 0 && (
+            <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
+              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย (7 วันล่าสุด)</span>
+              <button type="button" className="ox-btn ox-btn--primary ox-btn--sm" onClick={() => { setEditFirst(true); setDetail(view.pending[0].id); }}>
+                บันทึกรอบ {fmtD(view.pending[0].date)} {view.pending[0].startTime}
+              </button>
+            </div>
+          )}
 
           <section className="ox-card ls-today ls-hide-sm" aria-labelledby="today-h">
             <div className="ls-today__head"><h2 id="today-h">ตารางวันนี้</h2><span className="ox-muted">{fmtLong(now!.today)}</span></div>
@@ -135,11 +149,11 @@ function MyPage() {
 
           <section id="board" className="ox-stack" aria-labelledby="board-h" style={{ scrollMarginTop: 90 }}>
             <h2 id="board-h" className="ls-section-h"><span className="ls-hide-sm">ตารางทั้งหมดของฉัน</span><span className="ls-show-sm">ปฏิทินไลฟ์ของฉัน</span></h2>
-            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} hideConflicts forceMobile initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
+            <ScheduleBoard key={`me-${me.id}-${date}-${open}`} pageKey="me" base={base} hostScope="page" defaultView="calendar" mobileViews={["calendar", "list"]} hideConflicts hideHostStat forceMobile initialDate={date} initialOpen={open} show={{ platform: true, shop: true }} />
           </section>
         </>
       )}
-      {detail && <EventModal id={detail} onClose={() => setDetail(null)} onOpen={setDetail} />}
+      {detail && <EventModal id={detail} startEditing={editFirst} onClose={() => { setDetail(null); setEditFirst(false); }} onOpen={(id) => { setEditFirst(false); setDetail(id); }} />}
     </div>
   );
 }

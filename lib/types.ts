@@ -2,6 +2,8 @@
 // ไม่มี Brand ในโครงสร้าง · Platform มีเพียง Shopee และ TikTok ในเวอร์ชันนี้
 // ชนิดข้อมูลชุดนี้ตรงกับ prisma/schema.prisma (Phase 2)
 
+import type { LiveReport } from "./live-report.ts";
+
 export type PlatformCode = "SHOPEE" | "TIKTOK";
 
 export interface Platform {
@@ -67,6 +69,11 @@ export interface Schedule {
   importRef: string | null;
   updatedAt: string; // ISO
   isDemo?: boolean;
+  /** บันทึกผลรอบไลฟ์ (จาก Supabase) — รวมเข้ามาตอนแสดงผล ไม่เก็บในเครื่อง */
+  report?: LiveReport;
+  /** Host เจ้าของรอบตามชีต เมื่อรอบถูกส่งต่อให้คนอื่นไลฟ์แทน */
+  origHostId?: string;
+  origHostName?: string;
 }
 
 export interface ImportScope {

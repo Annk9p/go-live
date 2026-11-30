@@ -1,11 +1,13 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Member, Role } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction } from "@/components/ui";
 import { Edit, Plus, Search } from "@/components/icons";
 import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
+import { backend, backendMode, type PinStatus } from "@/lib/backend";
+import { SetPinModal } from "@/components/LiveReport";
 
 // สีประจำตัว Host (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
@@ -18,6 +20,21 @@ function MembersInner() {
   const { db, saveMember, me } = useStore();
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Member> | null>(null);
+  // PIN สำหรับบันทึกยอดขาย (เก็บที่ Supabase เห็นแค่ว่าตั้งแล้วหรือยัง)
+  const [pins, setPins] = useState<Map<string, PinStatus> | null>(null);
+  const [pinFor, setPinFor] = useState<Member | null>(null);
+  const loadPins = useCallback(async () => { const r = await backend.pinStatus(); setPins(r ? new Map(r.map((p) => [p.host_id, p])) : null); }, []);
+  useEffect(() => { void loadPins(); }, [loadPins]);
+  const pinCell = (m: Member) => {
+    if (backendMode === "off" || (!m.isHost && m.role !== "ADMIN")) return <span className="ox-muted">—</span>;
+    const p = pins?.get(m.id);
+    return (
+      <Button size="sm" variant="ghost" onClick={() => setPinFor(m)} aria-label={`ตั้ง PIN ให้ ${m.name}`}>
+        {p?.locked ? <span className="ox-badge ox-badge--danger">ล็อก</span> : p ? <span className="ox-badge ox-badge--success">ตั้งแล้ว</span> : pins ? <span className="ox-badge ox-badge--warning">ยังไม่ตั้ง</span> : null}
+        {p ? "รีเซ็ต" : "ตั้ง PIN"}
+      </Button>
+    );
+  };
   const [q, setQ] = useState("");
   const [role, setRole] = useState<"ALL" | Role>("ALL");
   const month = todayBangkok().slice(0, 7);
@@ -49,9 +66,9 @@ function MembersInner() {
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>สิทธิ์</th><th>Host</th><th>สถานะ</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
+          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>สิทธิ์</th><th>Host</th><th>สถานะ</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th>PIN บันทึกยอด</th><th style={{ width: 1 }} /></tr></thead>
           <tbody>
-            {list.length === 0 && <tr><td colSpan={8} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
+            {list.length === 0 && <tr><td colSpan={9} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
             {list.map((m) => (
               <tr key={m.id}>
                 <td>
@@ -69,12 +86,14 @@ function MembersInner() {
                 <td>{m.active ? <span className="ox-badge ox-badge--success">ใช้งาน</span> : <span className="ox-badge">ปิดใช้งาน</span>}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
+                <td>{pinCell(m)}</td>
                 <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {pinFor && <SetPinModal host={pinFor} onClose={() => setPinFor(null)} onDone={() => { setPinFor(null); void loadPins(); }} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }} />}
     </>
   );
