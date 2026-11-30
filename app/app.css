@@ -247,7 +247,7 @@
 @media (min-width: 1024px) { .ls-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ฟอนต์จาก next/font (แทนชื่อฟอนต์ใน token ด้วยตัวแปรที่ next/font สร้าง) */
-:root { --omnix-font: "Prompt", "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, sans-serif; }
+/* ฟอนต์: ดูหัวข้อ "Typography (iOS)" ท้ายไฟล์ — กำหนดที่เดียวทั้งแอป */
 .ls-nowrap th, .ls-nowrap td { white-space: nowrap; }
 
 /* KPI 5 ช่อง (Dashboard ตาม Brief) */
@@ -659,4 +659,59 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
   /* "เสร็จแล้ว · เหลือ" ขึ้นบรรทัดใหม่ในการ์ดแคบ แทนการล้นออกนอกการ์ด */
   .ls-pill-ok { white-space: normal; align-items: flex-start; border-radius: 10px; padding: 3px 8px; line-height: 1.35; max-width: 100%; }
   .ls-pill-ok svg { flex: 0 0 auto; margin-top: 2px; }
+}
+
+/* ================= Typography (iOS / Apple System Font) =================
+   ที่เดียวของระบบตัวอักษรทั้งแอป (Desktop / Tablet / Mobile)
+   - ฟอนต์ระบบ: iPhone/Mac = SF Pro + ฟอนต์ไทยของระบบ · Windows/Android = Noto Sans Thai / Tahoma
+   - ไม่โหลดเว็บฟอนต์ · เนื้อหา Regular 400 · หัวข้อ Bold 700 · ตัวเลขเวลา/สถิติ ตัวเลขกว้างเท่ากัน (tabular)
+   - ระยะตัวอักษรหัวข้อ -0.02em (ภาษาไทยแน่นกว่านี้สระ/วรรณยุกต์จะชิดกันเกินไป) */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "Noto Sans Thai", "Tahoma", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --omnix-font: var(--font-sans);
+  --omnix-text-sm: 15px;            /* ขนาดเนื้อหาหลัก */
+  --omnix-text-xs: 12.5px;          /* ป้าย / ข้อความรอง */
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --track-body: -0.01em; --track-head: -0.02em; --track-num: -0.02em;
+}
+html, body, .ox-app {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  letter-spacing: var(--track-body);
+}
+body { font-size: var(--omnix-text-sm); line-height: 1.55; font-weight: var(--fw-regular); }
+button, input, select, textarea, .ox-btn, .ox-control { font-family: inherit; letter-spacing: inherit; }
+code, pre, kbd, .ls-mono { font-family: var(--font-mono); letter-spacing: 0; }
+
+/* หัวข้อ: Bold แต่ไม่หนาเกิน */
+h1, .ox-page-title, .ls-hello__h { font-weight: var(--fw-bold); letter-spacing: var(--track-head); line-height: 1.2; }
+.ox-page-title { font-size: clamp(26px, 6vw, 32px); }
+h2, .ls-section-h, .ox-section-title h2, .ls-today__head h2 { font-weight: var(--fw-bold); letter-spacing: var(--track-head); line-height: 1.3; }
+h3, h4 { font-weight: var(--fw-semibold); letter-spacing: var(--track-head); }
+.ls-header__h { font-weight: var(--fw-bold); letter-spacing: var(--track-head); }
+.ls-brand__name { letter-spacing: .02em !important; }
+
+/* ป้าย / Label: Medium-Semibold อ่านชัดบนพื้นสี */
+.ox-badge, .ox-chip, .ls-pf-badge, .ls-pill-ok { font-weight: var(--fw-semibold); letter-spacing: 0; }
+.ox-label, .ox-kpi__label, .ox-table th { font-weight: var(--fw-medium); letter-spacing: 0; }
+.ox-btn { font-weight: var(--fw-semibold); }
+
+/* ตัวเลขเวลา + ยอดสถิติ: ตัวเลขกว้างเท่ากัน หนา อ่านเร็ว */
+.ox-num, .ox-kpi__value, .ls-summary dd, .ls-stat__v, .ls-mcal__num, .ls-agenda__time, .ls-timeline__time, .ls-ev__time, .ls-mo__hour, .ls-mo__foot, .ls-grid__hour {
+  font-variant-numeric: tabular-nums;
+}
+.ox-kpi__value, .ls-summary dd, .ls-stat__v { font-weight: var(--fw-bold); letter-spacing: var(--track-num); }
+.ls-agenda__time strong, .ls-timeline__time, .ls-mcal__day.is-selected .ls-mcal__num { font-weight: var(--fw-bold); letter-spacing: var(--track-num); }
+.ls-ev__title, .ls-agenda__title, .ls-timeline__title { font-weight: var(--fw-semibold); }
+
+/* ข้อความรองบนมือถือไม่ต่ำกว่า 11px */
+@media (max-width: 767px) {
+  .ls-hello__h { font-size: 26px !important; line-height: 1.25; }
+  .ls-section-h { font-size: 19px !important; }
+  .ls-header__h { font-size: 17px; }
+  .ls-mcal__count { font-size: 11px; }
+  .ls-tabbar__item { font-size: 11.5px; }
 }
