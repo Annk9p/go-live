@@ -27,9 +27,41 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * ใส่ป้ายหัวคอลัมน์ (data-label) ให้ทุกช่องของตาราง .ox-table--data อัตโนมัติ
+ * เพื่อให้บนมือถือแสดงแต่ละแถวเป็นการ์ด (CSS อ่าน attr(data-label)) โดยไม่ต้องแก้ทุกหน้า
+ */
+function useTableCardLabels() {
+  useEffect(() => {
+    const main = document.getElementById("main");
+    if (!main) return;
+    let raf = 0;
+    const label = () => {
+      raf = 0;
+      main.querySelectorAll<HTMLTableElement>("table.ox-table--data").forEach((t) => {
+        const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
+        t.querySelectorAll<HTMLTableRowElement>("tbody tr").forEach((tr) => {
+          let i = 0;
+          for (const td of [...tr.cells]) {
+            const want = td.colSpan > 1 ? "" : heads[i] ?? "";
+            if (td.getAttribute("data-label") !== want) td.setAttribute("data-label", want);
+            i += td.colSpan || 1;
+          }
+        });
+      });
+    };
+    label();
+    // ตาราง/แถวเปลี่ยน (เปลี่ยนหน้า กรอง โหลดข้อมูล) → ใส่ป้ายใหม่ · ฟังเฉพาะ childList จึงไม่วนลูปจาก setAttribute
+    const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(label); });
+    mo.observe(main, { childList: true, subtree: true, characterData: true });
+    return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  useTableCardLabels();
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     if (!open) return;

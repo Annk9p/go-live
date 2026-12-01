@@ -118,7 +118,8 @@
 .ls-menu__check { color: var(--omnix-accent) !important; }
 .ls-menu__note { font-size: 11px; color: var(--omnix-fg-muted); padding: 4px 10px 8px; line-height: 1.45; }
 
-@media (max-width: 1023px) {
+/* Sidebar แบบลิ้นชัก เฉพาะมือถือ (แท็บเล็ตขึ้นไปแสดง Sidebar ค้างไว้) */
+@media (max-width: 767px) {
   .ls-burger { display: inline-flex; }
   .ls-sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: auto; width: 288px; transform: translateX(-100%); transition: transform .18s ease; box-shadow: none; }
   .ls-sidebar.is-open { transform: none; box-shadow: 0 0 40px rgb(0 0 0 / .2); }
@@ -973,3 +974,116 @@ h3, h4 { font-weight: var(--fw-semibold); letter-spacing: var(--track-head); }
 .ls-sales-lock__row .ox-btn { min-height: 44px; }
 @media (max-width: 767px) { .ls-sales-lock .ox-control { font-size: 16px; } .ls-sales__total { font-size: 30px; } }
 .ls-sales__shops li { isolation: isolate; }
+
+
+/* =====================================================================
+   iOS Clean Style · Responsive
+   มือถือ < 768px  : แถบเมนูล่าง · การ์ดเต็มกว้าง · ตารางกลายเป็นการ์ด
+   แท็บเล็ต 768–1099: Sidebar ค้างไว้ (แคบ) · ไม่มีปุ่ม ☰
+   เดสก์ท็อป ≥ 1100 : Sidebar เต็ม · เนื้อหากว้างสุด 1440px
+   ===================================================================== */
+:root:not([data-theme="dark"]):not(.dark) {
+  --omnix-bg: #f5f5f7;
+  --omnix-fg: #1d1d1f;
+  --omnix-fg-muted: #6e6e73;
+  --omnix-border: #e8e8ed;
+  --omnix-surface-2: #f2f2f5;
+  --ls-card-border: rgb(29 29 31 / .06);
+  --ls-card-shadow: 0 2px 10px rgb(29 29 31 / .04);
+  --ls-glass: rgb(255 255 255 / .82);
+}
+:root[data-theme="dark"], :root.dark { --ls-card-border: rgb(255 255 255 / .07); --ls-card-shadow: none; --ls-glass: rgb(22 27 34 / .82); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.light):not([data-theme="dark"]) { --ls-card-border: rgb(255 255 255 / .07); --ls-card-shadow: none; --ls-glass: rgb(22 27 34 / .82); }
+}
+:root { --ls-radius-card: 20px; --ls-radius-ctl: 12px; --omnix-control-h: 40px; }
+@media (pointer: coarse) { :root { --omnix-control-h: 44px; } }
+
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+/* การ์ด: ขาว มุมโค้ง 20 เงาบางมาก ขอบแทบมองไม่เห็น */
+.ox-card, .ox-kpi, .ox-chart, .ox-table-wrap, .ox-filter-bar, .ls-report {
+  border-color: var(--ls-card-border);
+  border-radius: var(--ls-radius-card);
+  box-shadow: var(--ls-card-shadow);
+}
+.ox-empty { border-radius: var(--ls-radius-card); }
+
+/* ช่องกรอก: พื้นเทาอ่อน ไม่มีเส้นขอบ (แบบ iOS) */
+.ox-control { background-color: var(--omnix-surface-2); border-color: transparent; border-radius: var(--ls-radius-ctl); transition: border-color .15s, box-shadow .15s, background-color .15s; }
+.ox-control:hover { background-color: color-mix(in srgb, var(--omnix-surface-2) 85%, var(--omnix-fg) 4%); }
+.ox-control:focus, .ox-control:focus-visible { outline: none; background-color: var(--omnix-surface); border-color: color-mix(in srgb, var(--omnix-accent) 45%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--omnix-accent) 16%, transparent); }
+.ox-control[aria-invalid="true"] { border-color: var(--omnix-danger-fg); }
+
+/* ปุ่ม: มุมโค้ง 12 · กดแล้วยุบเล็กน้อย */
+.ox-btn { border-radius: var(--ls-radius-ctl); transition: background-color .15s, transform .12s, opacity .15s; }
+.ox-btn:active:not(:disabled) { transform: scale(.98); }
+.ox-btn--secondary { background: var(--omnix-surface-2); border-color: transparent; }
+.ox-btn--secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--omnix-surface-2) 85%, var(--omnix-fg) 6%); }
+@media (pointer: coarse) { .ox-btn--sm { min-height: 36px; } }
+
+.ox-badge { white-space: nowrap; border-radius: 999px; }
+.ox-table th { white-space: nowrap; }
+/* Segmented control แบบ iOS: เลื่อนแนวนอนได้เมื่อตัวเลือกยาวเกินจอ (ไม่ดันหน้าให้กว้างเกิน) */
+.ox-segment { max-width: 100%; overflow-x: auto; scrollbar-width: none; border-radius: var(--ls-radius-ctl); padding: 3px; }
+.ox-segment::-webkit-scrollbar { display: none; }
+.ox-segment button { flex: 0 0 auto; white-space: nowrap; border-radius: 9px; }
+.ox-segment button.is-active { box-shadow: 0 1px 3px rgb(0 0 0 / .08), 0 0 0 .5px rgb(0 0 0 / .04); }
+
+/* หัวหน้า + แถบเมนูล่าง: กระจกฝ้า */
+.ls-header { background: var(--ls-glass); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); border-bottom-color: var(--ls-card-border); }
+.ox-page-title, .ls-hello__h, h1 { letter-spacing: -0.02em; }
+
+/* ---------- แท็บเล็ต 768–1099: Sidebar แคบค้างไว้ ---------- */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .ls-sidebar { width: 224px; }
+  .ls-sidebar__top { padding-left: var(--omnix-space-4); }
+  .ls-sidebar .ox-nav-item, .ls-nav-toggle { padding: 9px 10px; }
+  .ls-nav-label { padding: var(--omnix-space-4) 10px var(--omnix-space-2); }
+  .ls-ws-card { margin: 8px 10px; padding: 10px 12px; }
+  .ls-ws-card__title, .ls-ws-card__k { display: none; }
+  .ls-header { padding: 0 var(--omnix-space-5); }
+  .ls-main-inner { padding: var(--omnix-space-5); }
+  .ox-page-head { flex-wrap: wrap; }
+}
+/* ---------- เดสก์ท็อป ≥ 1100 ---------- */
+@media (min-width: 1100px) {
+  .ls-sidebar { width: 260px; }
+  .ls-main-inner { padding: var(--omnix-space-6) var(--omnix-space-8) var(--omnix-space-8); }
+}
+
+/* ---------- มือถือ < 768 ---------- */
+@media (max-width: 767px) {
+  :root { --ls-radius-card: 18px; }
+  .ls-header { background: var(--ls-glass); }
+  .ls-tabbar { background: var(--ls-glass); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); }
+  .ls-main-inner { padding-left: 16px; padding-right: 16px; }
+  .ox-page-head { flex-direction: column; align-items: stretch; gap: var(--omnix-space-3); }
+  .ox-page-head__actions { flex-wrap: wrap; }
+  .ox-page-head__actions .ox-btn { flex: 1 1 auto; justify-content: center; }
+  .ox-filter-bar { padding: var(--omnix-space-3); gap: var(--omnix-space-3); }
+  .ox-filter-bar > * { flex: 1 1 100%; min-width: 0; }
+  .ox-filter-bar .ox-segment { overflow-x: auto; }
+  .ox-control { font-size: 16px; } /* กัน iPhone ซูมเมื่อแตะช่องกรอก */
+
+}
+
+
+
+/* ตารางข้อมูล → การ์ดทีละแถว เมื่อพื้นที่เนื้อหาแคบกว่า 760px (มือถือ + แท็บเล็ตแนวตั้ง)
+   ป้ายหัวคอลัมน์ (data-label) ใส่ให้อัตโนมัติจาก AppShell */
+.ls-main-inner { container: main / inline-size; }
+@container main (max-width: 760px) {
+  .ox-table-wrap:has(> .ox-table--data) { background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
+  .ox-table--data, .ox-table--data tbody { display: block; width: 100%; }
+  .ox-table--data thead { display: none; }
+  .ox-table--data tr { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 14px; padding: 14px 16px; margin-bottom: 10px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); border-radius: var(--ls-radius-card); box-shadow: var(--ls-card-shadow); }
+  .ox-table--data td { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0 !important; border: 0 !important; text-align: left !important; min-width: 0; white-space: normal !important; background: transparent !important; }
+  .ox-table--data td::before { content: attr(data-label); font-size: 12px; font-weight: 500; color: var(--omnix-fg-muted); }
+  .ox-table--data td:first-child { grid-column: 1 / -1; font-size: 15px; font-weight: 600; padding: 0 44px 10px 0 !important; border-bottom: 1px solid var(--omnix-border) !important; }
+  .ox-table--data td:first-child::before, .ox-table--data td[data-label=""]::before, .ox-table--data td:not([data-label])::before { display: none; }
+  .ox-table--data td[data-label=""]:last-child:not(:first-child) { position: absolute; top: 8px; right: 8px; }
+  .ox-table--data td[colspan] { grid-column: 1 / -1; border: 0 !important; padding: 0 !important; }
+  .ox-table--data .ox-bar { max-width: 100%; }
+}
+@container main (max-width: 420px) { .ox-table--data tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
