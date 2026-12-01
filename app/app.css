@@ -1278,3 +1278,109 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .ls-cred-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .ls-cred { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--omnix-surface-2); font-size: 13px; }
 .ls-cred code { font-size: 14px; font-weight: 700; background: var(--omnix-surface); padding: 1px 6px; border-radius: 6px; }
+
+/* =====================================================================
+   ตารางรวม: กล่องตัวกรอง · การ์ด KPI · แถบมุมมอง+เดือน (ตาม Layout อ้างอิง)
+   ===================================================================== */
+/* กล่องตัวกรองข้อมูล */
+.ls-filter-card { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 22px 20px; }
+.ls-filter-card__head { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.ls-filter-card__head svg { color: var(--omnix-fg); }
+.ls-filter-card__row { display: flex; align-items: flex-end; gap: 14px 16px; flex-wrap: wrap; }
+.ls-filter-card .ls-filter-field { flex-direction: column; align-items: stretch; gap: 6px; flex: 1 1 160px; min-width: 0; }
+.ls-filter-card .ls-filter-field .ox-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: var(--omnix-fg-muted); margin: 0; }
+.ls-filter-card .ls-filter-field .ox-control { width: 100%; min-width: 0; height: 44px; background-color: var(--omnix-surface); border: 1px solid var(--omnix-border); }
+.ls-filter-card .ls-filter-field .ox-control:focus { border-color: color-mix(in srgb, var(--omnix-accent) 45%, transparent); }
+.ls-filter-card__sep { align-self: stretch; width: 1px; background: var(--omnix-border); margin: 4px 4px 0; }
+.ls-filter-card__reset { height: 44px; flex: 0 0 auto; color: var(--omnix-fg); }
+.ls-filter-card__reset svg { color: var(--ls-live); }
+@media (min-width: 1100px) { .ls-filter-card .ls-filter-field { flex: 1 1 0; } .ls-filter-card .ls-filter-field:has(.ls-timerange) { flex: 1.2 1 0; } }
+.ls-timerange { display: flex; align-items: center; gap: 6px; }
+.ls-timerange .ox-control { flex: 1; }
+
+/* Shop เลือกได้หลายร้าน */
+.ls-ms { position: relative; }
+.ls-ms__btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; cursor: pointer; font: inherit; color: var(--omnix-fg); padding: 0 12px; }
+.ls-ms__btn svg { flex: 0 0 auto; color: var(--omnix-fg-muted); }
+.ls-ms__panel { position: absolute; z-index: 50; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: min(320px, 90vw); max-height: 360px; overflow: auto; background: var(--omnix-surface); border: 1px solid var(--omnix-border); border-radius: 14px; box-shadow: 0 16px 40px -12px rgb(29 29 31 / .25); padding: 6px; }
+.ls-ms__actions { display: flex; gap: 6px; padding: 4px 4px 8px; border-bottom: 1px solid var(--omnix-border); margin-bottom: 4px; }
+.ls-ms__actions button { flex: 1; border: 0; background: var(--omnix-surface-2); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--omnix-fg); }
+.ls-ms__label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: var(--omnix-fg-muted); padding: 8px 8px 4px; }
+.ls-ms__opt { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.ls-ms__opt:hover { background: var(--omnix-surface-2); }
+.ls-ms__opt input { width: 18px; height: 18px; accent-color: var(--ls-live); }
+
+/* การ์ด KPI แยกกัน อ่านตัวเลขเร็ว */
+.ls-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.ls-kpis.has-conflict { grid-template-columns: 1.25fr 1.15fr 1fr 1fr 1.1fr; }
+.ls-kpis.has-conflict.no-host { grid-template-columns: 1.25fr 1.15fr 1fr 1.1fr; }
+.ls-kpi { display: flex; flex-direction: column; gap: 6px; padding: 18px 22px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); border-radius: var(--ls-radius-card); box-shadow: var(--ls-card-shadow); min-width: 0; }
+.ls-kpi__label { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--omnix-fg); }
+.ls-kpi__label svg { color: var(--omnix-fg); flex: 0 0 auto; }
+.ls-kpi__value { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; color: var(--omnix-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-kpi__delta { font-size: 13px; font-weight: 600; }
+.ls-kpi__delta.is-up { color: #16a34a; }
+.ls-kpi__delta.is-down { color: var(--omnix-danger-fg); }
+.ls-kpi.is-primary { background: linear-gradient(135deg, color-mix(in srgb, var(--omnix-accent-soft) 85%, var(--omnix-surface)), var(--omnix-surface)); border-color: color-mix(in srgb, var(--ls-live) 22%, transparent); }
+.ls-kpi.is-primary .ls-kpi__label svg { color: var(--ls-live); }
+.ls-kpi.is-ok { background: linear-gradient(135deg, var(--omnix-surface), color-mix(in srgb, #22c55e 12%, var(--omnix-surface))); border-color: color-mix(in srgb, #22c55e 25%, transparent); }
+.ls-kpi.is-danger { background: linear-gradient(135deg, var(--omnix-surface), color-mix(in srgb, var(--omnix-danger-fg) 12%, var(--omnix-surface))); border-color: color-mix(in srgb, var(--omnix-danger-fg) 35%, transparent); }
+.ls-kpi.is-danger .ls-kpi__value, .ls-kpi.is-danger .ls-kpi__label svg { color: var(--omnix-danger-fg); }
+@media (max-width: 1099px) {
+  .ls-kpis, .ls-kpis.has-conflict, .ls-kpis.has-conflict.no-host { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ls-kpi { padding: 14px 16px; }
+  .ls-kpi__value { font-size: 26px; }
+}
+
+/* แถบมุมมอง + เดือน อยู่แถวเดียว */
+.ls-toolbar { gap: 12px; }
+.ls-toolbar > .ox-segment { padding: 4px; }
+.ls-toolbar > .ox-segment button { height: 40px; padding: 0 18px; font-size: 15px; }
+.ls-toolbar > .ox-segment:first-child button.is-active { background: var(--ls-live); color: #fff; box-shadow: none; }
+.ls-toolbar > .ox-segment:first-child button.is-active svg { color: #fff; }
+.ls-monthnav { display: inline-flex; align-items: center; gap: 4px; height: 48px; padding: 0 6px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); border-radius: 14px; box-shadow: var(--ls-card-shadow); }
+.ls-monthnav button { width: 38px; height: 38px; border: 0; border-radius: 10px; background: transparent; color: var(--omnix-fg); display: grid; place-items: center; cursor: pointer; }
+.ls-monthnav button:hover { background: var(--omnix-surface-2); }
+.ls-monthnav__label { min-width: 190px; text-align: center; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.ls-today-btn { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--omnix-accent-soft); color: var(--ls-live); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.ls-today-btn:hover { background: color-mix(in srgb, var(--omnix-accent-soft) 80%, var(--ls-live) 10%); }
+.ls-csv-btn { height: 44px; padding: 0 18px; background: var(--omnix-surface) !important; border: 1px solid var(--omnix-border) !important; font-weight: 600; }
+
+/* Header: ปุ่มโปรไฟล์แบบมีชื่อ (เดสก์ท็อป) */
+.ls-profile-pill { gap: 10px; padding: 4px 12px 4px 4px; border: 1px solid var(--ls-card-border); background: var(--omnix-surface); box-shadow: var(--ls-card-shadow); }
+.ls-profile-pill__name { font-weight: 700; font-size: 15px; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-profile-pill__chev { color: var(--omnix-fg-muted); }
+@media (max-width: 1023px) {
+  .ls-profile-pill { padding: 2px; border: 0; box-shadow: none; background: transparent; }
+  .ls-profile-pill__name, .ls-profile-pill__chev { display: none; }
+}
+
+/* มือถือ: กล่องตัวกรองเป็นแผ่นเลื่อนขึ้น (หัวข้อในกล่องแทนป้ายเดิม) */
+@media (max-width: 767px) {
+  .ls-filter-bar.ls-filter-card.is-open::before { content: none; }
+  .ls-filter-card__row { flex-direction: column; align-items: stretch; gap: 12px; }
+  .ls-filter-card .ls-filter-field { flex: 0 0 auto; }
+  .ls-filter-card__sep { display: none; }
+  .ls-filter-card__reset { width: 100%; justify-content: center; }
+  .ls-filter-card.is-open { max-height: 88vh; overflow: auto; }
+  .ls-ms__panel { position: static; width: 100%; max-width: none; box-shadow: none; margin-top: 6px; }
+}
+.ls-month-pick { position: relative; display: flex !important; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; padding: 0 12px; }
+.ls-month-pick svg { color: var(--omnix-fg); flex: 0 0 auto; }
+.ls-month-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.ls-ms__panel { min-width: max(100%, 250px); } .ls-ms__actions button { white-space: nowrap; }
+
+/* ---------- รีเฟรชข้อมูล ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.ls-refresh-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: var(--omnix-fg); cursor: pointer; flex: 0 0 auto; }
+.ls-refresh-btn:hover:not(:disabled) { background: var(--omnix-surface-2); }
+.ls-refresh-btn:disabled { cursor: progress; color: var(--ls-live); }
+.is-spin { animation: ls-spin .8s linear infinite; }
+@keyframes ls-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-spin { animation-duration: 2s; } }
+/* ตัวบอก "ดึงลงเพื่อรีเฟรช" (มือถือ) */
+.ls-ptr { position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 80; width: 44px; height: 44px; margin-top: -44px; border-radius: 50%; display: grid; place-items: center; background: var(--omnix-surface); color: var(--omnix-fg-muted); box-shadow: 0 6px 20px -6px rgb(29 29 31 / .3); pointer-events: none; transition: color .15s; }
+.ls-ptr.is-ready { color: var(--ls-live); }
+/* ปิด "ดึงลงแล้วโหลดหน้าใหม่" ของเบราว์เซอร์ ใช้แบบของแอปแทน (โหลดเฉพาะข้อมูล ไม่โหลดทั้งหน้า) */
+@media (pointer: coarse) { html, body { overscroll-behavior-y: contain; } }
+@media (max-width: 767px) { .ls-refresh-btn { width: 40px; height: 40px; } }

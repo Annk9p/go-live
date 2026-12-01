@@ -2,7 +2,7 @@
 // โครงแอป: Sidebar (โลโก้ + เมนู) ด้านซ้าย · Header (Breadcrumb + การแจ้งเตือน + เมนูโปรไฟล์) · เนื้อหา
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StoreProvider, useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { useNotifications, type NotiTone } from "@/lib/notifications";
@@ -15,7 +15,7 @@ import { AutoSync } from "./AutoSync";
 import appIcon from "@/assets/go-live-icon.png";
 import {
   BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, Cog, Error as ErrorIcon, File, Grid, Group,
-  Import, InfoCircle, Menu, Moon, Shield, Store as StoreIcon, Sun, User, X,
+  Import, InfoCircle, Menu, Moon, Refresh, Shield, Store as StoreIcon, Sun, User, X,
 } from "./icons";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -87,6 +87,7 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
       <Suspense fallback={null}><BottomNav menuOpen={open} onMenu={() => setOpen((v) => !v)} /></Suspense>
       <AutoSync />
+      <PullToRefresh />
     </div>
   );
 }
@@ -318,6 +319,7 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
       {isAdmin
         ? <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title="ดูสถานะการนำเข้าและ Auto Sync">{pill}</Link>
         : <span className={`ls-status is-${status.tone} ls-hide-md`}>{pill}</span>}
+      <RefreshButton />
       <Notifications />
       <ProfileMenu />
     </header>
@@ -402,8 +404,10 @@ function ProfileMenu() {
   }
   return (
     <div className="ls-pop" ref={ref}>
-      <button type="button" className="ls-profile-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`เมนูโปรไฟล์: ${me.name}`}>
+      <button type="button" className="ls-profile-btn ls-profile-pill" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`เมนูโปรไฟล์: ${me.name}`}>
         <Avatar member={me} large />
+        <span className="ls-profile-pill__name">{me.nickname || me.name}</span>
+        <ChevronDown size={16} className="ls-profile-pill__chev" />
       </button>
       {open && (
         <div className="ls-pop__panel ls-menu" role="menu" aria-label="เมนูโปรไฟล์">
@@ -434,6 +438,90 @@ function ProfileMenu() {
           <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", "เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ"); }} />
         </Modal>
       )}
+    </div>
+  );
+}
+
+/* ================= รีเฟรชข้อมูล: ปุ่มใน Header + ดึงลงเพื่อรีเฟรช (มือถือ) ================= */
+let refreshing = false; // กันกดซ้ำ / ดึงซ้ำระหว่างกำลังโหลด
+function useRefreshAction() {
+  const { refreshAll } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async () => {
+    if (refreshing) return;
+    refreshing = true; setBusy(true);
+    const started = Date.now();
+    const ok = await refreshAll();
+    // ให้เห็นการหมุนอย่างน้อยครู่หนึ่ง (รู้ว่ากดติด)
+    await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - started))));
+    refreshing = false; setBusy(false);
+    toast(ok ? "success" : "danger", ok ? "อัปเดตข้อมูลล่าสุดแล้ว" : "โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง");
+  }, [refreshAll, toast]);
+  return { busy, run };
+}
+
+function RefreshButton() {
+  const { busy, run } = useRefreshAction();
+  return (
+    <button type="button" className="ls-refresh-btn" aria-label="รีเฟรชข้อมูล" title="รีเฟรชข้อมูล" disabled={busy} onClick={() => void run()}>
+      <Refresh size={22} className={busy ? "is-spin" : undefined} />
+    </button>
+  );
+}
+
+/** มือถือ: อยู่บนสุดของหน้าแล้วลากลง ≥ 70px แล้วปล่อย = รีเฟรช (ไม่ทำงานถ้ากำลังเลื่อนในตาราง/เปิดหน้าต่างอยู่) */
+function PullToRefresh() {
+  const { busy, run } = useRefreshAction();
+  const [pull, setPull] = useState(0);
+  const startY = useRef<number | null>(null);
+  const pullRef = useRef(0);
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => {
+    if (!matchMedia("(pointer: coarse)").matches) return;
+    const TH = 70;
+    const insideScrolled = (t: EventTarget | null) => {
+      for (let n = t as HTMLElement | null; n && n !== document.body; n = n.parentElement) {
+        if (n.scrollTop > 0 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return true;
+      }
+      return false;
+    };
+    const set = (v: number) => { pullRef.current = v; setPull(v); };
+    const onStart = (e: TouchEvent) => {
+      const blocked = window.scrollY > 0 || refreshing || e.touches.length > 1 || !!document.querySelector(".ox-modal-mask, .ls-sheet-mask, .ls-mask.is-open") || insideScrolled(e.target);
+      startY.current = blocked ? null : e.touches[0].clientY;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (startY.current == null) return;
+      const dy = e.touches[0].clientY - startY.current;
+      if (dy <= 0 || window.scrollY > 0) { if (pullRef.current) set(0); return; }
+      set(Math.min(110, dy * 0.5));
+    };
+    const onEnd = () => {
+      if (startY.current == null) return;
+      startY.current = null;
+      const p = pullRef.current;
+      set(0);
+      if (p >= TH) void runRef.current();
+    };
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", onEnd);
+    return () => {
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", onEnd);
+    };
+  }, []);
+  const shown = busy ? 64 : pull;
+  if (!shown) return null;
+  return (
+    <div className={`ls-ptr${pull >= 70 || busy ? " is-ready" : ""}`} style={{ transform: `translate(-50%, ${shown}px)` }} role="status" aria-live="polite">
+      <Refresh size={22} className={busy ? "is-spin" : undefined} style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }} />
+      <span className="sr-only">{busy ? "กำลังรีเฟรช" : pull >= 70 ? "ปล่อยเพื่อรีเฟรช" : "ดึงลงเพื่อรีเฟรช"}</span>
     </div>
   );
 }

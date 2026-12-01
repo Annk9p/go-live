@@ -40,6 +40,8 @@ export interface Store {
   /** บันทึกผลรอบไลฟ์จาก Supabase (รวมเข้า db.schedules แล้วในฟิลด์ report) */
   reportsState: "loading" | "ready" | "error" | "off";
   refreshReports(): Promise<void>;
+  /** ดึงตารางไลฟ์ล่าสุด + บันทึกผล จากเซิร์ฟเวอร์ (ปุ่มรีเฟรช / ดึงลงเพื่อรีเฟรช) · คืน false ถ้าโหลดไม่สำเร็จ */
+  refreshAll(): Promise<boolean>;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
@@ -121,6 +123,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     setDbState(next);
     storage.set(KEY, next);
   }, []);
+
+  const refreshAll = useCallback(async () => {
+    const pub = await backend.getSchedule();
+    const d = ref.current;
+    if (pub && d) commit(bindUser(applyPublished(d, pub), user));
+    await refreshReports();
+    return !!pub;
+  }, [commit, refreshReports, user]);
 
   const cur = () => ref.current!;
   const actorName = (d: Db) => d.members.find((m) => m.id === d.currentUserId)?.name ?? "unknown";
@@ -288,7 +298,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, putReport, dropReport }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/Host/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

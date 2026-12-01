@@ -14,7 +14,7 @@ import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segmen
 import { MonthOverview } from "./MonthOverview";
 import { ReportBadge, ReportForm, ReportSection } from "./LiveReport";
 import { needsReport } from "@/lib/live-report";
-import { BarChart, Calendar, CalendarWeek, ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Filter, Grid, Group, List, Store, Time, Video } from "./icons";
+import { BarChart, Calendar, CalendarWeek, ChevronDown, ChevronLeft, ChevronRight, Download, Refresh, Error as ErrorIcon, Filter, Grid, Group, List, Store, Time, Video } from "./icons";
 
 type View = "overview" | "calendar" | "list";
 type CalMode = "day" | "week" | "month";
@@ -65,7 +65,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const [cal, setCal] = useState<CalMode>("week");
   const [date, setDate] = useState(initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : today);
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
-  const [shop, setShop] = useState<string>("ALL");
+  const [shops, setShops] = useState<string[]>([]); // ว่าง = ทุกร้าน
   const [host, setHost] = useState<string>(initialHost ?? "ALL");
   const [fromH, setFromH] = useState(0);
   const [toH, setToH] = useState(24);
@@ -89,7 +89,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
     const allDay = fromH === 0 && toH === 24;
     return pageRows.filter((s) => {
       if (platform !== "ALL" && s.platform !== platform) return false;
-      if (shop !== "ALL" && s.shopId !== shop) return false;
+      if (shops.length && !shops.includes(s.shopId)) return false;
       if (host !== "ALL" && s.hostId !== host) return false;
       if (!allDay) {
         const st = toMinutes(s.startTime), en = st + durationMinutes(s);
@@ -97,7 +97,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       }
       return true;
     });
-  }, [pageRows, platform, shop, host, fromH, toH]);
+  }, [pageRows, platform, shops, host, fromH, toH]);
 
   const byDate = useMemo(() => {
     const m = new Map<string, Schedule[]>();
@@ -139,6 +139,15 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   }, [inRange, conflicts, schedulesById]);
 
   const totalMin = inRange.reduce((a, s) => a + (s.status === "CANCELLED" ? 0 : durationMinutes(s)), 0);
+  // ช่วงก่อนหน้า (เดือน/สัปดาห์/วันก่อน) สำหรับ % เปลี่ยนแปลงในการ์ด KPI
+  const prev = useMemo(() => {
+    const dates = mode === "day" ? [addDays(date, -1)]
+      : mode === "week" ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i - 7))
+      : (() => { const m = addMonths(date.slice(0, 7), -1); return Array.from({ length: daysInMonth(m) }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`); })();
+    const live = dates.flatMap((d) => byDate.get(d) ?? []).filter((s) => s.status !== "CANCELLED");
+    return { sessions: live.length, minutes: live.reduce((a, s) => a + durationMinutes(s), 0) };
+  }, [mode, date, byDate]);
+  const prevLabel = mode === "day" ? "จากวันก่อน" : mode === "week" ? "จากสัปดาห์ก่อน" : "จากเดือนก่อน";
 
   /* ---------- ตัวเลือกในตัวกรอง ---------- */
   const shopChoices = useMemo(() => {
@@ -172,9 +181,9 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   }
   const label = mode === "day" ? fmtLong(date) : mode === "week" ? `${fmtD(range.start)} – ${fmtDY(addDays(range.start, 6))}` : fmtMonthName(date.slice(0, 7));
 
-  const resetFilters = () => { setPlatform("ALL"); setShop("ALL"); setHost("ALL"); setFromH(0); setToH(24); };
-  const filtered = platform !== "ALL" || shop !== "ALL" || host !== "ALL" || fromH !== 0 || toH !== 24;
-  const activeFilters = [platform !== "ALL", shop !== "ALL", host !== "ALL", fromH !== 0 || toH !== 24].filter(Boolean).length;
+  const resetFilters = () => { setPlatform("ALL"); setShops([]); setHost("ALL"); setFromH(0); setToH(24); };
+  const filtered = platform !== "ALL" || shops.length > 0 || host !== "ALL" || fromH !== 0 || toH !== 24;
+  const activeFilters = [platform !== "ALL", shops.length > 0, host !== "ALL", fromH !== 0 || toH !== 24].filter(Boolean).length;
 
   function exportCsv() {
     const head = "schedule_id,date,start_time,end_time,platform,shop_id,shop_name,host_id,host_name,status,source,updated_at";
@@ -201,57 +210,67 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       </div>
       {/* ตัวกรอง — เปลี่ยนแล้วตารางเปลี่ยนทันที · มือถือแสดงเป็นแผ่นเลื่อนขึ้นจากด้านล่าง */}
       {filtersOpen && <div className="ls-sheet-mask" onClick={() => setFiltersOpen(false)} aria-hidden />}
-      <div id={`filters-${pageKey}`} className={`ox-filter-bar ls-filter-bar${filtersOpen ? " is-open" : ""}`} role="group" aria-label="ตัวกรอง">
-        {show.platform && (
-          <label className="ls-filter-field"><span className="ox-label">Platform</span>
-            <select className="ox-control" value={platform} onChange={(e) => { setPlatform(e.target.value as PlatformCode | "ALL"); setShop("ALL"); }}>
-              <option value="ALL">ทั้งหมด</option>
-              {PLATFORMS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
-            </select>
+      <div id={`filters-${pageKey}`} className={`ox-filter-bar ls-filter-bar ls-filter-card${filtersOpen ? " is-open" : ""}`} role="group" aria-label="ตัวกรองข้อมูล">
+        <div className="ls-filter-card__head"><Filter size={18} /><strong>ตัวกรองข้อมูล</strong></div>
+        <div className="ls-filter-card__row">
+          {show.platform && (
+            <label className="ls-filter-field"><span className="ox-label">Platform</span>
+              <select className="ox-control" value={platform} onChange={(e) => { const v = e.target.value as PlatformCode | "ALL"; setPlatform(v); setShops((x) => x.filter((id) => v === "ALL" || shopsById.get(id)?.platform === v)); }}>
+                <option value="ALL">ทั้งหมด</option>
+                {PLATFORMS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+              </select>
+            </label>
+          )}
+          {show.shop && (
+            <div className="ls-filter-field"><span className="ox-label">Shop</span>
+              <ShopMultiSelect options={shopChoices} value={shops} onChange={setShops} showPlatform={!!show.platform && platform === "ALL"} />
+            </div>
+          )}
+          {show.host && (
+            <label className="ls-filter-field"><span className="ox-label">Host</span>
+              <select className="ox-control" value={host} onChange={(e) => setHost(e.target.value)}>
+                <option value="ALL">ทั้งหมด</option>
+                {hostChoices.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </label>
+          )}
+          <span className="ls-filter-card__sep" aria-hidden />
+          <label className="ls-filter-field"><span className="ox-label"><Calendar size={14} />{mode === "month" ? "ช่วงวันที่" : "วันที่"}</span>
+            {mode === "month"
+              ? (
+                // แสดงชื่อเดือนภาษาไทย · ช่องเลือกเดือนของเบราว์เซอร์ซ้อนอยู่ด้านบน (โปร่งใส) แตะแล้วเปิดตัวเลือก
+                <span className="ox-control ls-month-pick">
+                  <span>{fmtMonthName(date.slice(0, 7))}</span><Calendar size={18} />
+                  <input type="month" aria-label="เลือกเดือน" value={date.slice(0, 7)} onClick={(e) => { try { e.currentTarget.showPicker?.(); } catch { /* บางเบราว์เซอร์ไม่รองรับ */ } }} onChange={(e) => e.target.value && setDate(`${e.target.value}-01`)} />
+                </span>
+              )
+              : <input type="date" className="ox-control" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />}
           </label>
-        )}
-        {show.shop && (
-          <label className="ls-filter-field"><span className="ox-label">Shop</span>
-            <select className="ox-control" value={shop} onChange={(e) => setShop(e.target.value)}>
-              <option value="ALL">ทั้งหมด</option>
-              {shopChoices.map((s) => <option key={s.id} value={s.id}>{show.platform && platform === "ALL" ? `${s.platform === "SHOPEE" ? "Shopee" : "TikTok"} · ` : ""}{s.name}</option>)}
-            </select>
-          </label>
-        )}
-        {show.host && (
-          <label className="ls-filter-field"><span className="ox-label">Host</span>
-            <select className="ox-control" value={host} onChange={(e) => setHost(e.target.value)}>
-              <option value="ALL">ทั้งหมด</option>
-              {hostChoices.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </label>
-        )}
-        <label className="ls-filter-field"><span className="ox-label">วันที่</span>
-          <input type="date" className="ox-control" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} style={{ minWidth: 150 }} />
-        </label>
-        <span className="ls-filter-field"><span className="ox-label">ช่วงเวลา</span>
-          <select className="ox-control" aria-label="ตั้งแต่" value={fromH} onChange={(e) => { const v = +e.target.value; setFromH(v); if (v >= toH) setToH(Math.min(24, v + 1)); }} style={{ minWidth: 90 }}>
-            {HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
-          </select>
-          <span className="ox-muted">–</span>
-          <select className="ox-control" aria-label="ถึง" value={toH} onChange={(e) => { const v = +e.target.value; setToH(v); if (v <= fromH) setFromH(Math.max(0, v - 1)); }} style={{ minWidth: 90 }}>
-            {HOURS.slice(1).map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>)}
-          </select>
-        </span>
-        {filtered && <Button variant="ghost" size="sm" onClick={resetFilters}>ล้างตัวกรอง</Button>}
-        <span className="ox-filter-bar__spacer" />
-        <span className="ox-filter-bar__meta">เวลา Asia/Bangkok</span>
+          <div className="ls-filter-field"><span className="ox-label"><Time size={14} />ช่วงเวลา</span>
+            <TimeRangeSelect fromH={fromH} toH={toH} onChange={(f, t) => { setFromH(f); setToH(t); }} />
+          </div>
+          <Button variant="secondary" className="ls-filter-card__reset" disabled={!filtered} onClick={resetFilters}><Refresh size={16} />ล้างตัวกรอง</Button>
+        </div>
         <Button variant="primary" className="ls-sheet-done" onClick={() => setFiltersOpen(false)}>ดูผลลัพธ์ ({inRange.length} ไลฟ์)</Button>
       </div>
 
       {/* สรุปของช่วงที่แสดง — แยกระดับข้อมูลสรุปออกจากตาราง */}
-      <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
+      {!isMobile && (
+        <div className={`ls-kpis${hideConflicts ? "" : " has-conflict"}${hideHostStat ? " no-host" : ""}`} aria-label="สรุปช่วงที่แสดง">
+          <KpiCard tone="primary" icon={<Video size={22} />} label="ไลฟ์" value={stats.sessions.toLocaleString("th-TH")} delta={pctChange(stats.sessions, prev.sessions)} deltaLabel={prevLabel} />
+          <KpiCard icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} />
+          {!hideHostStat && <KpiCard icon={<Group size={22} />} label="Host" value={String(stats.hosts)} />}
+          <KpiCard icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} />
+          {!hideConflicts && <KpiCard tone={conflictPairs.length ? "danger" : "ok"} icon={<ErrorIcon size={22} />} label="Conflict" value={String(conflictPairs.length)} />}
+        </div>
+      )}
+      {isMobile && <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
         <div><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
         <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
         {!hideHostStat && <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>}
         <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
         {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
-      </dl>
+      </dl>}
 
       {!hideConflicts && conflictPairs.length > 0 && <ConflictAlert pairs={conflictPairs} onOpen={setOpen} />}
 
@@ -274,7 +293,15 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           <Segment<CalMode> label="ช่วงรายการ" value={mode} onChange={setCal} options={[{ value: "day", label: "วัน" }, { value: "week", label: "สัปดาห์" }]} />
         )}
         </>}
-        {!mobileCal && <>
+        {!mobileCal && !isMobile && <>
+          <span className="ls-monthnav">
+            <button type="button" aria-label="ก่อนหน้า" onClick={() => step(-1)}><ChevronLeft size={18} /></button>
+            <span className="ls-monthnav__label">{label}</span>
+            <button type="button" aria-label="ถัดไป" onClick={() => step(1)}><ChevronRight size={18} /></button>
+          </span>
+          <button type="button" className="ls-today-btn" onClick={() => setDate(today)}>วันนี้</button>
+        </>}
+        {!mobileCal && isMobile && <>
           <span className="ls-date-nav">
             <Button variant="secondary" size="sm" icon aria-label="ก่อนหน้า" onClick={() => step(-1)}><ChevronLeft size={16} /></Button>
             <Button variant="secondary" size="sm" onClick={() => setDate(today)}>วันนี้</Button>
@@ -283,24 +310,14 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           <span className="ls-date-label">{label}</span>
         </>}
         <span className="ox-filter-bar__spacer" style={{ flex: 1 }} />
-        <Button variant="ghost" size="sm" className="ls-hide-sm" onClick={exportCsv} disabled={!inRange.length}><Download size={14} />ส่งออก CSV</Button>
+        <Button variant="secondary" className="ls-hide-sm ls-csv-btn" onClick={exportCsv} disabled={!inRange.length}><Download size={16} />ส่งออก CSV</Button>
       </div>
 
       {pageRows.length === 0 ? (
         <EmptyState title="ยังไม่มีตารางไลฟ์ในหน้านี้" action={emptyAction}>เมื่อผู้ดูแลระบบนำเข้าข้อมูลจาก Google Sheets ตารางจะแสดงที่นี่</EmptyState>
       ) : shown === "overview" ? (
         <>
-          {show.shop && overviewShops.length > 1 && (
-            <div className="ls-chips" role="group" aria-label="เลือกร้าน">
-              <button type="button" className={`ox-chip${shop === "ALL" ? " is-active" : ""}`} onClick={() => setShop("ALL")}>ทุกร้าน</button>
-              {overviewShops.map((x) => (
-                <button key={x.id} type="button" className={`ox-chip${shop === x.id ? " is-active" : ""}`} onClick={() => setShop(x.id)}>
-                  <PlatformMark platform={x.platform} size={14} />{x.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <MonthOverview month={date.slice(0, 7)} pool={pool} shops={overviewShops} shopFilter={shop} hostFilter={host} hosts={membersById}
+          <MonthOverview month={date.slice(0, 7)} pool={pool} shops={overviewShops} shopFilter={shops} hostFilter={host} hosts={membersById}
             fromH={fromH} toH={toH} today={today} onOpen={setOpen} conflictIds={conflicts.byId} />
         </>
       ) : mobileCal ? (
@@ -323,6 +340,103 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
       {open && <EventModal id={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
     </>
+  );
+}
+
+/* ---------- การ์ด KPI ---------- */
+const pctChange = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
+function KpiCard({ icon, label, value, delta, deltaLabel, tone }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: "primary" | "ok" | "danger" }) {
+  const has = delta != null && isFinite(delta);
+  return (
+    <div className={`ls-kpi${tone ? ` is-${tone}` : ""}`}>
+      <div className="ls-kpi__label">{icon}<span>{label}</span></div>
+      <div className="ls-kpi__value ox-num">{value}</div>
+      {has && (
+        <div className={`ls-kpi__delta ${delta! >= 0 ? "is-up" : "is-down"}`}>
+          <span aria-hidden>{delta! >= 0 ? "▲" : "▼"}</span> {delta! >= 0 ? "+" : ""}{Math.round(delta!)}% {deltaLabel}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Shop: เลือกได้หลายร้าน ---------- */
+function ShopMultiSelect({ options, value, onChange, showPlatform }: { options: Shop[]; value: string[]; onChange: (v: string[]) => void; showPlatform: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", out);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const sel = new Set(value);
+  const label = value.length === 0 ? "ทุกร้าน" : value.length === 1 ? options.find((o) => o.id === value[0])?.name ?? "1 ร้าน" : `เลือกแล้ว ${value.length} ร้าน`;
+  const toggle = (id: string) => onChange(sel.has(id) ? value.filter((x) => x !== id) : [...value, id]);
+  const groups = PLATFORMS.map((p) => ({ p, list: options.filter((o) => o.platform === p.code) })).filter((g) => g.list.length);
+  return (
+    <div className="ls-ms" ref={ref}>
+      <button type="button" className="ox-control ls-ms__btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="ls-truncate">{label}</span><ChevronDown size={16} />
+      </button>
+      {open && (
+        <div className="ls-ms__panel" role="listbox" aria-multiselectable="true" aria-label="เลือกร้าน">
+          <div className="ls-ms__actions">
+            <button type="button" onClick={() => onChange([])}>ทุกร้าน</button>
+            <button type="button" onClick={() => onChange(options.map((o) => o.id))}>เลือกทั้งหมด</button>
+          </div>
+          {groups.map((g) => (
+            <div key={g.p.code} className="ls-ms__group">
+              {showPlatform && <div className="ls-ms__label"><PlatformMark platform={g.p.code} size={14} />{g.p.name}</div>}
+              {g.list.map((o) => (
+                <label key={o.id} className="ls-ms__opt" role="option" aria-selected={sel.has(o.id)}>
+                  <input type="checkbox" checked={sel.has(o.id)} onChange={() => toggle(o.id)} />
+                  {!showPlatform && <PlatformMark platform={o.platform} size={14} />}<span>{o.name}</span>
+                </label>
+              ))}
+            </div>
+          ))}
+          {options.length === 0 && <div className="ox-xs ox-muted" style={{ padding: 8 }}>ไม่มีร้านในตัวกรองนี้</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- ช่วงเวลา: ชุดสำเร็จรูป + กำหนดเอง ---------- */
+const TIME_PRESETS = [
+  { f: 0, t: 24, label: "00:00 – 24:00" },
+  { f: 8, t: 18, label: "08:00 – 18:00" },
+  { f: 6, t: 12, label: "06:00 – 12:00" },
+  { f: 12, t: 18, label: "12:00 – 18:00" },
+  { f: 18, t: 24, label: "18:00 – 24:00" },
+  { f: 0, t: 6, label: "00:00 – 06:00" },
+];
+function TimeRangeSelect({ fromH, toH, onChange }: { fromH: number; toH: number; onChange: (f: number, t: number) => void }) {
+  const preset = TIME_PRESETS.findIndex((p) => p.f === fromH && p.t === toH);
+  const [custom, setCustom] = useState(preset < 0);
+  const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  return (
+    <span className="ls-timerange">
+      <select className="ox-control" aria-label="ช่วงเวลา" value={custom ? "custom" : String(preset)} onChange={(e) => {
+        if (e.target.value === "custom") { setCustom(true); return; }
+        setCustom(false); const p = TIME_PRESETS[+e.target.value]; onChange(p.f, p.t);
+      }}>
+        {TIME_PRESETS.map((p, i) => <option key={i} value={i}>{p.label}</option>)}
+        <option value="custom">กำหนดเอง…</option>
+      </select>
+      {custom && <>
+        <select className="ox-control" aria-label="ตั้งแต่" value={fromH} onChange={(e) => { const v = +e.target.value; onChange(v, v >= toH ? Math.min(24, v + 1) : toH); }}>
+          {HOURS.slice(0, 24).map((h) => <option key={h} value={h}>{hh(h)}</option>)}
+        </select>
+        <span className="ox-muted">–</span>
+        <select className="ox-control" aria-label="ถึง" value={toH} onChange={(e) => { const v = +e.target.value; onChange(v <= fromH ? Math.max(0, v - 1) : fromH, v); }}>
+          {HOURS.slice(1).map((h) => <option key={h} value={h}>{hh(h)}</option>)}
+        </select>
+      </>}
+    </span>
   );
 }
 

@@ -16,7 +16,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 type Lane = { id: string; name: string; platform?: Shop["platform"]; byHost: boolean; hostId?: string };
 
 export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, hosts, fromH, toH, today, onOpen, conflictIds }: {
-  month: string; pool: Schedule[]; shops: Shop[]; shopFilter: string; hostFilter: string;
+  month: string; pool: Schedule[]; shops: Shop[]; shopFilter: string[]; hostFilter: string;
   hosts: Map<string, Member>; fromH: number; toH: number; today: string; onOpen: (id: string) => void;
   conflictIds?: Map<string, string[]>;
 }) {
@@ -62,10 +62,10 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   // ตารางที่แสดง: เลือก Host = ตารางของ Host นั้น · เลือกร้าน = ร้านนั้น · ทุกร้าน = ทุกร้านที่มีตารางในเดือนนี้
   const lanes: Lane[] = useMemo(() => {
     if (byHost) { const m = hosts.get(hostFilter); return [{ id: "host", name: m?.name ?? hostFilter, byHost: true, hostId: hostFilter }]; }
-    const list = shopFilter !== "ALL" ? shops.filter((s) => s.id === shopFilter) : shops.filter((s) => laneIds.has(s.id));
+    const list = shopFilter.length ? shops.filter((s) => shopFilter.includes(s.id)) : shops.filter((s) => laneIds.has(s.id));
     return list.map((s) => ({ id: s.id, name: s.name, platform: s.platform, byHost: false }));
   }, [byHost, hostFilter, shopFilter, shops, hosts, laneIds]);
-  const idle = !byHost && shopFilter === "ALL" ? shops.filter((s) => s.active && !laneIds.has(s.id)) : [];
+  const idle = !byHost && shopFilter.length === 0 ? shops.filter((s) => s.active && !laneIds.has(s.id)) : [];
 
   if (!lanes.length) {
     return <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีตารางในเดือนนี้</div><div className="ox-muted ox-xs">ทุกช่วงเวลายังว่าง — เพิ่มตารางในชีตแล้วรอรอบซิงก์</div></div>;
