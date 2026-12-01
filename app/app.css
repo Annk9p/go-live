@@ -1240,3 +1240,7 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 /* แถบคำอธิบาย + ปุ่มย่อขยายอยู่แถวเดียวกัน (คำอธิบายกางแล้วลงบรรทัดใหม่) */
 .ls-mo2__bar { flex-wrap: nowrap; }
 .ls-mo2__legend-wrap { flex: 1 1 auto; }
+
+/* ตารางภาพรวม: เลื่อนแนวตั้งจนสุดตารางแล้ว ให้หน้าเว็บเลื่อนต่อ (scroll chaining)
+   แนวนอนยังกันไว้ ไม่ให้ไปเรียกปัดย้อนกลับของเบราว์เซอร์ */
+.ls-mo2__scroll { overscroll-behavior-y: auto; overscroll-behavior-x: contain; }
