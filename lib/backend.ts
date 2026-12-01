@@ -58,11 +58,12 @@ const devAuth = (host: string, pin: string) => (pin === "1234" ? { ok: true as c
 export const backend = {
   async listReports(fromDate: string): Promise<LiveReport[] | null> {
     if (backendMode === "off") return null;
-    if (backendMode === "local-dev") return Object.values(devAll()).filter((r) => r.date >= fromDate).map(fromRow);
+    // รายการบันทึกแบบไม่มียอดขาย (ยอดขายดูได้เฉพาะเจ้าตัวผ่าน mySales)
+    if (backendMode === "local-dev") return Object.values(devAll()).filter((r) => r.date >= fromDate).map((r) => fromRow({ ...r, sales: null }));
     try {
       const out: LiveReport[] = [];
       for (let offset = 0; offset < 20000; offset += 1000) {
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/live_reports?select=*&date=gte.${fromDate}&order=date.asc,schedule_id.asc`, { headers: { ...headers(), Range: `${offset}-${offset + 999}` }, cache: "no-store" });
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/gl_public_reports`, { method: "POST", headers: { ...headers(), Range: `${offset}-${offset + 999}` }, body: JSON.stringify({ p_from: fromDate }), cache: "no-store" });
         if (!r.ok) return null;
         const rows = (await r.json()) as ReportRow[];
         out.push(...rows.map(fromRow));
@@ -72,6 +73,18 @@ export const backend = {
     } catch {
       return null;
     }
+  },
+
+  /** ยอดขายที่ผู้ใช้คนนี้มีสิทธิ์ดู (Host = รอบที่ตัวเองไลฟ์ · แอดมิน = ทุกรอบ) */
+  async mySales(host: string, pin: string, fromDate: string): Promise<Result<{ is_admin: boolean; rows: { schedule_id: string; sales: number | string }[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const a = devAuth(host, pin);
+      if (!a.ok) return a;
+      const rows = Object.values(devAll()).filter((r) => r.date >= fromDate && r.sales != null && (a.is_admin || r.live_host_id === host)).map((r) => ({ schedule_id: r.schedule_id, sales: r.sales! }));
+      return { ok: true, is_admin: a.is_admin, rows };
+    }
+    return rpc("gl_my_sales", { p_host: host, p_pin: pin, p_from: fromDate });
   },
 
   async verifyPin(host: string, pin: string): Promise<Result<{ is_admin: boolean }>> {

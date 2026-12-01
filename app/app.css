@@ -947,3 +947,29 @@ h3, h4 { font-weight: var(--fw-semibold); letter-spacing: var(--track-head); }
 .ls-me-pending { display: flex; align-items: center; gap: var(--omnix-space-3); flex-wrap: wrap; }
 .ls-me-pending > span { flex: 1 1 220px; }
 .ls-rform__times { grid-template-columns: 1fr 1fr !important; }
+
+/* ---------- ยอดขายของฉัน (เห็นเฉพาะเจ้าตัว) ---------- */
+.ls-sales { padding: var(--omnix-space-4) var(--omnix-space-5); display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-sales__head { display: flex; align-items: center; gap: var(--omnix-space-2); }
+.ls-sales__head h2 { font-size: 17px; }
+.ls-sales__lock { margin-left: auto; background: none; border: 0; color: var(--omnix-fg-muted); text-decoration: underline; cursor: pointer; padding: 6px 0; font: inherit; }
+.ls-sales__month { display: flex; align-items: center; gap: var(--omnix-space-2); font-weight: 600; }
+.ls-sales__month > span { min-width: 120px; text-align: center; }
+.ls-sales__total { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: var(--omnix-fg); }
+.ls-sales__minis { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--omnix-space-2); }
+.ls-sales__minis > div { background: var(--omnix-surface-2); border-radius: var(--omnix-radius-lg); padding: 8px 12px; display: flex; flex-direction: column; min-width: 0; }
+.ls-sales__minis span { font-size: 12px; color: var(--omnix-fg-muted); }
+.ls-sales__minis strong { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-sales__shops { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ls-sales__shops li { position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding-bottom: 8px; }
+.ls-sales__shops li i { position: absolute; left: 0; bottom: 0; height: 4px; border-radius: 4px; background: var(--ls-live); opacity: .75; }
+.ls-sales__shops li::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; border-radius: 4px; background: var(--omnix-surface-2); z-index: -1; }
+.ls-sales__shop { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-sales__empty { margin: 0; }
+.ls-sales__pending { margin: 0; color: var(--omnix-warning-fg); }
+.ls-sales-lock { display: flex; flex-direction: column; gap: var(--omnix-space-2); }
+.ls-sales-lock__text { display: flex; flex-direction: column; gap: 2px; }
+.ls-sales-lock__row { display: flex; gap: var(--omnix-space-2); align-items: center; flex-wrap: wrap; }
+.ls-sales-lock__row .ox-btn { min-height: 44px; }
+@media (max-width: 767px) { .ls-sales-lock .ox-control { font-size: 16px; } .ls-sales__total { font-size: 30px; } }
+.ls-sales__shops li { isolation: isolate; }

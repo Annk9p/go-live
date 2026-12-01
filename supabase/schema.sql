@@ -1,8 +1,9 @@
 -- GO LIVE · บันทึกผลรอบไลฟ์ (ยอดขาย / ไลฟ์ไม่ครบ / ยกเลิก / ส่งต่อ)
 -- วิธีใช้: Supabase → SQL Editor → New query → วางทั้งไฟล์ → Run (รันซ้ำได้ ไม่ลบข้อมูลเดิม)
+-- จากนั้นรัน 002-private-sales.sql ต่อ (ทำให้ยอดขายเห็นได้เฉพาะเจ้าตัว / แอดมิน)
 --
 -- ความปลอดภัย
--- - หน้าเว็บใช้คีย์ anon (เปิดเผยได้): อ่านตาราง live_reports ได้อย่างเดียว เขียนตรงไม่ได้
+-- - หน้าเว็บใช้คีย์ anon/publishable (เปิดเผยได้): อ่านและเขียนตารางตรงไม่ได้ ต้องผ่านฟังก์ชัน gl_* เท่านั้น
 -- - การเขียนทุกครั้งผ่านฟังก์ชัน gl_* ที่ตรวจ PIN ของผู้บันทึก (เก็บแบบ bcrypt hash ในตาราง gl_pins ซึ่ง anon อ่านไม่ได้)
 -- - ใส่ PIN ผิด 5 ครั้งติด → ล็อก 15 นาที
 -- - สิทธิ์: แอดมิน · Host เจ้าของรอบ · คนที่รับไลฟ์แทน (ตามบันทึกล่าสุด)
@@ -58,12 +59,8 @@ alter table public.gl_pins         enable row level security;
 alter table public.live_reports    enable row level security;
 alter table public.live_report_log enable row level security;
 
-revoke all on public.gl_pins, public.live_report_log from anon, authenticated;
-revoke insert, update, delete on public.live_reports from anon, authenticated;
-grant select on public.live_reports to anon, authenticated;
-
-drop policy if exists "anyone can read reports" on public.live_reports;
-create policy "anyone can read reports" on public.live_reports for select to anon, authenticated using (true);
+revoke all on public.gl_pins, public.live_report_log, public.live_reports from anon, authenticated;
+drop policy if exists "anyone can read reports" on public.live_reports;  -- รายการบันทึกอ่านผ่าน gl_public_reports (ไม่มียอดขาย) ใน 002
 
 /* ---------- ตรวจ PIN (ใช้ภายในเท่านั้น) ----------
    คืน jsonb แทนการ raise เพื่อให้ตัวนับครั้งที่ผิดถูกบันทึกจริง (raise จะย้อนการอัปเดตทั้งหมด) */

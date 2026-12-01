@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
-import { absInterval, dayIndex, fmtHours, fmtTs, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { actualMinutes, canRecord, fmtBaht, initialInput, needsReport, ownerOf, REPORT_LABEL, toPayload, validateReport, type LiveReport, type ReportInput, type ReportStatus } from "@/lib/live-report";
 import { backend, backendMode, errorText, savedPin } from "@/lib/backend";
 import { overlaps } from "@/lib/conflicts";
-import { Button, Field, useToast } from "./ui";
-import { CheckCircle, Edit, ErrorCircle, Swap, Time, X } from "./icons";
+import { Button, Field, PlatformMark, useToast } from "./ui";
+import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Swap, Time, X } from "./icons";
 
 const nowAbsMin = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
 
@@ -70,7 +70,7 @@ const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: 
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
 export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
-  const { me, hosts, membersById, putReport, dropReport, db } = useStore();
+  const { me, hosts, membersById, putReport, dropReport, db, unlockSales } = useStore();
   const toast = useToast();
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
@@ -113,6 +113,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
     }
     if (remember) savedPin.set(me.id, pin); else savedPin.clear(me.id);
     putReport((res as { report: LiveReport }).report);
+    void unlockSales(pin, remember); // โหลดยอดของตัวเองใหม่ (รวมรอบที่เพิ่งบันทึก)
     toast("success", v.status === "HANDOVER" ? `ส่งต่อรอบนี้ให้ ${liveName} แล้ว` : "บันทึกผลการไลฟ์แล้ว");
     onDone();
   }
@@ -238,5 +239,96 @@ export function SetPinModal({ host, onClose, onDone }: { host: { id: string; nam
         </div>
       </form>
     </div>
+  );
+}
+
+/** ใส่ PIN เพื่อดูยอดขาย (ยอดขายเป็นข้อมูลส่วนตัว) */
+export function SalesUnlock({ title, desc }: { title: string; desc: string }) {
+  const { me, unlockSales } = useStore();
+  const [pin, setPin] = useState("");
+  const [remember, setRemember] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (!/^\d{4}$/.test(pin)) { setErr("กรอก PIN 4 หลัก"); return; }
+    setBusy(true);
+    const r = await unlockSales(pin, remember);
+    setBusy(false);
+    if (!r.ok) { setErr(errorText(r)); setPin(""); }
+  }
+  return (
+    <form className="ls-sales-lock" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <div className="ls-sales-lock__text"><strong>{title}</strong><span className="ox-muted">{desc}</span></div>
+      <div className="ls-sales-lock__row">
+        <input className="ox-control ox-num ls-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" aria-label={`PIN ของ ${me.nickname || me.name}`} aria-invalid={!!err}
+          value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 4)); setErr(null); }} />
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังตรวจ…" : "ดูยอดขาย"}</Button>
+      </div>
+      <label className="ox-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />จำ PIN บนเครื่องนี้ (ไม่ต้องใส่ทุกครั้ง)</label>
+      {err ? <span className="ox-error">{err}</span> : backendMode === "local-dev" ? <span className="ox-help">โหมดทดสอบในเครื่อง: PIN = 1234</span> : null}
+    </form>
+  );
+}
+
+/** การ์ด "ยอดขายของฉัน" — เห็นเฉพาะเจ้าตัว (ต้องใส่ PIN) */
+export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }) {
+  const { sales, lockSales, shopsById, reportsState } = useStore();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const stat = useMemo(() => {
+    const nowAbs = nowAbsMin();
+    const inMonth = mine.filter((s) => s.date.startsWith(month));
+    const withSales = inMonth.filter((s) => s.report?.sales != null);
+    const total = withSales.reduce((a, s) => a + s.report!.sales!, 0);
+    const ws = startOfWeek(today), we = addDays(ws, 7);
+    const week = mine.filter((s) => s.date >= ws && s.date < we && s.report?.sales != null).reduce((a, s) => a + s.report!.sales!, 0);
+    const shops = new Map<string, { id: string; total: number; count: number; platform: Schedule["platform"]; name: string }>();
+    for (const s of withSales) {
+      const x = shops.get(s.shopId) ?? { id: s.shopId, total: 0, count: 0, platform: s.platform, name: shopsById.get(s.shopId)?.name ?? s.shopName };
+      x.total += s.report!.sales!; x.count++; shops.set(s.shopId, x);
+    }
+    const pending = inMonth.filter((s) => needsReport(s, nowAbs)).length;
+    return { total, count: withSales.length, week, shops: [...shops.values()].sort((a, b) => b.total - a.total), pending };
+  }, [mine, month, today, shopsById]);
+
+  if (reportsState === "off") return null;
+  return (
+    <section className="ox-card ls-sales" aria-labelledby="sales-h">
+      <div className="ls-sales__head">
+        <h2 id="sales-h">ยอดขายของฉัน</h2>
+        <span className="ox-badge" title="คนอื่นในทีมไม่เห็นยอดของคุณ">เห็นเฉพาะคุณ</span>
+        {sales && <button type="button" className="ls-sales__lock ox-xs" onClick={lockSales}>ซ่อนยอด</button>}
+      </div>
+      {!sales ? (
+        <SalesUnlock title="ใส่ PIN เพื่อดูยอดขายของคุณ" desc="ยอดขายเป็นข้อมูลส่วนตัว คนอื่นในทีมมองไม่เห็น" />
+      ) : (
+        <>
+          <div className="ls-sales__month">
+            <Button size="sm" variant="ghost" icon aria-label="เดือนก่อน" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
+            <span>{fmtMonthName(month)}</span>
+            <Button size="sm" variant="ghost" icon aria-label="เดือนถัดไป" disabled={month >= today.slice(0, 7)} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
+          </div>
+          <div className="ls-sales__total ox-num">{fmtBaht(stat.total)}</div>
+          <div className="ls-sales__minis">
+            <div><span>รอบที่บันทึก</span><strong className="ox-num">{stat.count}</strong></div>
+            <div><span>เฉลี่ย/รอบ</span><strong className="ox-num">{stat.count ? fmtBaht(Math.round(stat.total / stat.count)) : "—"}</strong></div>
+            {month === today.slice(0, 7) && <div><span>สัปดาห์นี้</span><strong className="ox-num">{fmtBaht(stat.week)}</strong></div>}
+          </div>
+          {stat.shops.length > 0 && (
+            <ul className="ls-sales__shops">
+              {stat.shops.map((x) => (
+                <li key={x.id}>
+                  <PlatformMark platform={x.platform} size={18} />
+                  <span className="ls-sales__shop">{x.name}<small className="ox-muted"> · {x.count} รอบ</small></span>
+                  <strong className="ox-num">{fmtBaht(x.total)}</strong>
+                  <i style={{ width: `${stat.total ? (x.total / stat.total) * 100 : 0}%` }} aria-hidden />
+                </li>
+              ))}
+            </ul>
+          )}
+          {stat.count === 0 && <p className="ox-muted ls-sales__empty">ยังไม่มียอดที่บันทึกใน{fmtMonthName(month)}</p>}
+          {stat.pending > 0 && <p className="ox-xs ls-sales__pending">ยังไม่บันทึกยอดอีก {stat.pending} รอบในเดือนนี้ — ยอดรวมยังไม่ครบ</p>}
+        </>
+      )}
+    </section>
   );
 }

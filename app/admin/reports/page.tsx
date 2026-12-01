@@ -7,6 +7,8 @@ import { AdminOnly } from "@/components/AdminOnly";
 import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/ui";
 import { Download } from "@/components/icons";
 import { fmtH, fmtN } from "@/components/charts";
+import { SalesUnlock } from "@/components/LiveReport";
+import { fmtBaht } from "@/lib/live-report";
 
 type Dim = "host" | "shop" | "day";
 
@@ -15,17 +17,19 @@ export default function ReportsPage() {
 }
 
 function Reports() {
-  const { db, shopsById, membersById } = useStore();
+  const { db, shopsById, membersById, sales, reportsState } = useStore();
+  const showSales = !!sales?.isAdmin;
   const [month, setMonth] = useState(todayBangkok().slice(0, 7));
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
   const [dim, setDim] = useState<Dim>("host");
 
   const rows = useMemo(() => db.schedules.filter((s) => s.date.startsWith(month) && (platform === "ALL" || s.platform === platform)), [db.schedules, month, platform]);
   const table = useMemo(() => {
-    const m = new Map<string, { key: string; count: number; minutes: number; cancelled: number; shopee: number; tiktok: number }>();
+    const m = new Map<string, { key: string; count: number; minutes: number; cancelled: number; shopee: number; tiktok: number; sales: number; salesN: number }>();
     for (const s of rows) {
       const k = dim === "host" ? s.hostId : dim === "shop" ? s.shopId : s.date;
-      const x = m.get(k) ?? { key: k, count: 0, minutes: 0, cancelled: 0, shopee: 0, tiktok: 0 };
+      const x = m.get(k) ?? { key: k, count: 0, minutes: 0, cancelled: 0, shopee: 0, tiktok: 0, sales: 0, salesN: 0 };
+      if (s.report?.sales != null) { x.sales += s.report.sales; x.salesN++; }
       if (s.status === "CANCELLED") x.cancelled++;
       else { const d = durationMinutes(s); x.count++; x.minutes += d; if (s.platform === "SHOPEE") x.shopee += d; else x.tiktok += d; }
       m.set(k, x);
@@ -37,8 +41,8 @@ function Reports() {
   const label = (k: string) => (dim === "host" ? membersById.get(k)?.name ?? k : dim === "shop" ? (() => { const x = shopsById.get(k); return x ? `${x.name} (${x.platform === "SHOPEE" ? "Shopee" : "TikTok"})` : k; })() : k);
 
   function exportCsv() {
-    const head = [dim === "host" ? "host" : dim === "shop" ? "shop" : "date", "lives", "hours", "shopee_hours", "tiktok_hours", "cancelled"].join(",");
-    const body = table.map((r) => [`"${label(r.key).replace(/"/g, '""')}"`, r.count, (r.minutes / 60).toFixed(2), (r.shopee / 60).toFixed(2), (r.tiktok / 60).toFixed(2), r.cancelled].join(","));
+    const head = [dim === "host" ? "host" : dim === "shop" ? "shop" : "date", "lives", "hours", "shopee_hours", "tiktok_hours", "cancelled", ...(showSales ? ["sales_thb", "sales_recorded"] : [])].join(",");
+    const body = table.map((r) => [`"${label(r.key).replace(/"/g, '""')}"`, r.count, (r.minutes / 60).toFixed(2), (r.shopee / 60).toFixed(2), (r.tiktok / 60).toFixed(2), r.cancelled, ...(showSales ? [r.sales.toFixed(2), r.salesN] : [])].join(","));
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + [head, ...body].join("\n")], { type: "text/csv;charset=utf-8" }));
     a.download = `report-${dim}-${month}-${platform}.csv`;
@@ -61,9 +65,12 @@ function Reports() {
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta ox-num">{fmtN.format(rows.length)} รายการ · {fmtH(total / 60)}</span>
       </div>
+      {!showSales && reportsState !== "off" && (
+        <div className="ox-card ls-sales"><SalesUnlock title="ยอดขายของทีม (เฉพาะแอดมิน)" desc="ใส่ PIN แอดมินเพื่อแสดงคอลัมน์ยอดขาย · Host แต่ละคนเห็นเฉพาะยอดของตัวเองที่หน้า “ตารางไลฟ์ของฉัน”" /></div>
+      )}
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>{dim === "host" ? "Host" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th><th>สัดส่วน</th></tr></thead>
+          <thead><tr><th>{dim === "host" ? "Host" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th>{showSales && <><th className="is-num">ยอดขาย</th><th className="is-num">บันทึกแล้ว</th></>}<th>สัดส่วน</th></tr></thead>
           <tbody>
             {table.map((r) => {
               const p = total ? (r.minutes / total) * 100 : 0;
@@ -75,11 +82,12 @@ function Reports() {
                   <td className="is-num">{fmtN.format(r.count)}</td><td className="is-num">{fmtH(r.minutes / 60)}</td>
                   <td className="is-num">{r.shopee ? fmtH(r.shopee / 60) : "—"}</td><td className="is-num">{r.tiktok ? fmtH(r.tiktok / 60) : "—"}</td>
                   <td className="is-num">{r.cancelled || "—"}</td>
+                  {showSales && <><td className="is-num">{r.salesN ? fmtBaht(r.sales) : "—"}</td><td className="is-num">{r.salesN}/{r.count}</td></>}
                   <td><span className="ox-bar" style={{ width: Math.max(2, p * 1.4) }} /> <span className="ox-num ox-xs">{p.toFixed(1)}%</span></td>
                 </tr>
               );
             })}
-            {table.length === 0 && <tr><td colSpan={7} className="ox-muted">ไม่มีข้อมูลใน {fmtMonthName(month)}</td></tr>}
+            {table.length === 0 && <tr><td colSpan={showSales ? 9 : 7} className="ox-muted">ไม่มีข้อมูลใน {fmtMonthName(month)}</td></tr>}
           </tbody>
         </table>
       </div>

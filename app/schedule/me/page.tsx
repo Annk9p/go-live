@@ -9,6 +9,7 @@ import { EmptyState, PlatformBadge, PlatformMark } from "@/components/ui";
 import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon, Time, Video } from "@/components/icons";
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
 import { needsReport } from "@/lib/live-report";
+import { MySalesCard } from "@/components/LiveReport";
 import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -88,6 +89,8 @@ function MyPage() {
               </div>
             </div>
           </div>
+
+          <MySalesCard mine={mine} today={now!.today} />
 
           {view.pending.length > 0 && (
             <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
