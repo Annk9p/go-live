@@ -1384,3 +1384,4 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 /* ปิด "ดึงลงแล้วโหลดหน้าใหม่" ของเบราว์เซอร์ ใช้แบบของแอปแทน (โหลดเฉพาะข้อมูล ไม่โหลดทั้งหน้า) */
 @media (pointer: coarse) { html, body { overscroll-behavior-y: contain; } }
 @media (max-width: 767px) { .ls-refresh-btn { width: 40px; height: 40px; } }
+.ls-ws-card.is-user { background: var(--omnix-surface-2); } .ls-ws-card.is-user .ls-ws-card__k { margin-top: 0; }

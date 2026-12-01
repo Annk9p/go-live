@@ -225,12 +225,15 @@ function WorkspaceCard() {
   const { db, me, isAdmin, hasDemo } = useStore();
   const sync = db.settings.autoSyncEnabled ? `Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที` : "Auto Sync ปิดอยู่";
   return (
-    <div className="ls-ws-card">
-      <div className="ls-ws-card__title">สถานะพื้นที่ทำงาน</div>
-      <div className="ls-ws-card__line">
-        {db.published ? <>ข้อมูลจริงจาก Google Sheets</> : hasDemo ? <>ข้อมูลตัวอย่าง · โหมดทดลอง</> : <>ข้อมูลจริง · {sync}</>}
-      </div>
-      <div className="ls-ws-card__line">{db.published ? <>ซิงก์ล่าสุด {fmtTs(db.published.generatedAt)}</> : hasDemo ? sync : null}</div>
+    <div className={`ls-ws-card${isAdmin ? "" : " is-user"}`}>
+      {/* สถานะข้อมูล/การซิงก์ แสดงเฉพาะแอดมิน */}
+      {isAdmin && <>
+        <div className="ls-ws-card__title">สถานะพื้นที่ทำงาน</div>
+        <div className="ls-ws-card__line">
+          {db.published ? <>ข้อมูลจริงจาก Google Sheets</> : hasDemo ? <>ข้อมูลตัวอย่าง · โหมดทดลอง</> : <>ข้อมูลจริง · {sync}</>}
+        </div>
+        <div className="ls-ws-card__line">{db.published ? <>ซิงก์ล่าสุด {fmtTs(db.published.generatedAt)}</> : hasDemo ? sync : null}</div>
+      </>}
       <div className="ls-ws-card__k">เข้าสู่ระบบเป็น</div>
       <div className="ls-ws-card__me">
         <Avatar member={me} />
@@ -316,9 +319,7 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
         </nav>
       </div>
       <span className="ls-header__spacer" />
-      {isAdmin
-        ? <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title="ดูสถานะการนำเข้าและ Auto Sync">{pill}</Link>
-        : <span className={`ls-status is-${status.tone} ls-hide-md`}>{pill}</span>}
+      {isAdmin && <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title="ดูสถานะการนำเข้าและ Auto Sync">{pill}</Link>}
       <RefreshButton />
       <Notifications />
       <ProfileMenu />
