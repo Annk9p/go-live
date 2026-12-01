@@ -1,4 +1,4 @@
-// ข้อมูลกลางที่ "เผยแพร่" พร้อมเว็บ (public/data/schedule.json)
+// ข้อมูลกลางจาก Google Sheets (GitHub Actions สร้างแล้วส่งเข้า Supabase · อ่านได้เมื่อล็อกอิน)
 // สร้างโดยสคริปต์ Sync บน GitHub Actions จาก Google Sheets ทุก 30 นาที → ทุกคนที่เปิดเว็บเห็นข้อมูลชุดเดียวกัน
 import type { Member, PlatformCode, Schedule, Shop } from "./types.ts";
 import { fnv, scheduleId } from "./import.ts";

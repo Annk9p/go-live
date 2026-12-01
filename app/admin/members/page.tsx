@@ -3,11 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Member, Role } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
-import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction } from "@/components/ui";
+import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction, useToast } from "@/components/ui";
 import { Edit, Plus, Search } from "@/components/icons";
 import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
-import { backend, backendMode, type PinStatus } from "@/lib/backend";
-import { SetPinModal } from "@/components/LiveReport";
+import { backend, errorText, type Account } from "@/lib/backend";
+import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
 
 // สีประจำตัว Host (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
@@ -20,21 +20,58 @@ function MembersInner() {
   const { db, saveMember, me } = useStore();
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Member> | null>(null);
-  // PIN สำหรับบันทึกยอดขาย (เก็บที่ Supabase เห็นแค่ว่าตั้งแล้วหรือยัง)
-  const [pins, setPins] = useState<Map<string, PinStatus> | null>(null);
-  const [pinFor, setPinFor] = useState<Member | null>(null);
-  const loadPins = useCallback(async () => { const r = await backend.pinStatus(); setPins(r ? new Map(r.map((p) => [p.host_id, p])) : null); }, []);
-  useEffect(() => { void loadPins(); }, [loadPins]);
-  const pinCell = (m: Member) => {
-    if (backendMode === "off" || (!m.isHost && m.role !== "ADMIN")) return <span className="ox-muted">—</span>;
-    const p = pins?.get(m.id);
+  // ---------- บัญชีเข้าสู่ระบบ (เก็บที่ Supabase) ----------
+  const { user } = useStore();
+  const toast = useToast();
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [accErr, setAccErr] = useState<string | null>(null);
+  const [accFor, setAccFor] = useState<Member | null>(null);
+  const [creds, setCreds] = useState<Credential[] | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const loadAccounts = useCallback(async () => {
+    const r = await backend.listUsers();
+    if (r.ok) { setAccounts(r.users); setAccErr(null); } else setAccErr(errorText(r));
+  }, []);
+  useEffect(() => { void loadAccounts(); }, [loadAccounts]);
+  // บัญชี ↔ สมาชิก: Host ผูกด้วย host_id · แอดมินที่ไม่ใช่ Host = แถว "ผู้ดูแลระบบ" (mem_admin)
+  const { accOf, otherAdmins } = useMemo(() => {
+    const accOf = new Map<string, Account>();
+    const noHost = (accounts ?? []).filter((a) => !a.host_id);
+    for (const a of accounts ?? []) if (a.host_id) accOf.set(a.host_id, a);
+    const main = noHost.find((a) => a.username === user.username) ?? noHost[0];
+    if (main) accOf.set("mem_admin", main);
+    return { accOf, otherAdmins: noHost.filter((a) => a !== main) };
+  }, [accounts, user.username]);
+  const taken = useMemo(() => new Set((accounts ?? []).map((a) => a.username)), [accounts]);
+  const missing = db.members.filter((m) => m.isHost && m.active && !m.isDemo && !accOf.has(m.id));
+  async function createAll() {
+    if (!window.confirm(`สร้างบัญชีให้ Host ที่ยังไม่มีบัญชี ${missing.length} คน (ชื่อผู้ใช้จากชื่อเล่น · รหัสผ่านสุ่ม)?`)) return;
+    setBatchBusy(true);
+    const used = new Set(taken), out: Credential[] = [], failed: string[] = [];
+    for (const m of missing) {
+      const username = suggestUsername(m, used), password = genPassword();
+      used.add(username);
+      const r = await backend.saveUser({ username, display_name: m.nickname || m.name, host_id: m.id, role: "EMPLOYEE", active: true, password });
+      if (r.ok) out.push({ name: m.name, username, password }); else failed.push(`${m.name}: ${errorText(r)}`);
+    }
+    setBatchBusy(false);
+    await loadAccounts();
+    if (failed.length) toast("danger", `สร้างไม่สำเร็จ ${failed.length} คน — ${failed[0]}`);
+    if (out.length) setCreds(out);
+  }
+  const accountCell = (m: Member) => {
+    if (!m.isHost && m.id !== "mem_admin") return <span className="ox-muted">—</span>;
+    if (!accounts) return accErr ? <span className="ox-xs ox-muted">โหลดไม่ได้</span> : <span className="ox-skeleton" style={{ display: "inline-block", width: 80, height: 18 }} />;
+    const a = accOf.get(m.id);
+    if (!a) return <Button size="sm" variant="secondary" onClick={() => setAccFor(m)}><Plus size={14} />สร้างบัญชี</Button>;
     return (
-      <Button size="sm" variant="ghost" onClick={() => setPinFor(m)} aria-label={`ตั้ง PIN ให้ ${m.name}`}>
-        {p?.locked ? <span className="ox-badge ox-badge--danger">ล็อก</span> : p ? <span className="ox-badge ox-badge--success">ตั้งแล้ว</span> : pins ? <span className="ox-badge ox-badge--warning">ยังไม่ตั้ง</span> : null}
-        {p ? "รีเซ็ต" : "ตั้ง PIN"}
-      </Button>
+      <button type="button" className="ls-acc" onClick={() => setAccFor(m)} aria-label={`จัดการบัญชี ${a.username}`}>
+        <span className="ls-mono">@{a.username}</span>
+        {!a.active ? <span className="ox-badge">ปิดใช้งาน</span> : a.locked ? <span className="ox-badge ox-badge--danger">ล็อก</span> : a.must_change ? <span className="ox-badge ox-badge--warning">รอตั้งรหัส</span> : <span className="ox-badge ox-badge--success">ใช้งาน</span>}
+      </button>
     );
   };
+  const roleOf = (m: Member): Role | null => accOf.get(m.id)?.role ?? null;
   const [q, setQ] = useState("");
   const [role, setRole] = useState<"ALL" | Role>("ALL");
   const month = todayBangkok().slice(0, 7);
@@ -48,13 +85,14 @@ function MembersInner() {
     }
     return m;
   }, [db.schedules, month]);
-  const list = db.members.filter((m) => (role === "ALL" || m.role === role) && (!q.trim() || `${m.name} ${m.nickname} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const list = db.members.filter((m) => (role === "ALL" || roleOf(m) === role) && (!q.trim() || `${m.name} ${m.nickname} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase())));
   const nextColor = HOST_COLORS.find((c) => !db.members.some((m) => m.color === c)) ?? HOST_COLORS[0];
 
   return (
     <>
-      <PageHead title="จัดการพนักงาน" desc="ตั้งสิทธิ์ Admin / Employee และกำหนดว่าใครเป็น Host พร้อมสีประจำตัว">
-        <Button variant="primary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
+      <PageHead title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว Host">
+        {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ Host ที่ยังไม่มี (${missing.length})`}</Button>}
+        <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
       </PageHead>
       <div className="ox-filter-bar" role="search">
         <label className="ls-search"><Search size={16} /><input className="ox-control" type="search" placeholder="ค้นหาชื่อ ชื่อเล่น หรืออีเมล" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหาพนักงาน" /></label>
@@ -66,9 +104,9 @@ function MembersInner() {
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>สิทธิ์</th><th>Host</th><th>สถานะ</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th>PIN บันทึกยอด</th><th style={{ width: 1 }} /></tr></thead>
+          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>Host</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
           <tbody>
-            {list.length === 0 && <tr><td colSpan={9} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
+            {list.length === 0 && <tr><td colSpan={8} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
             {list.map((m) => (
               <tr key={m.id}>
                 <td>
@@ -81,19 +119,30 @@ function MembersInner() {
                   </div>
                 </td>
                 <td className="ls-hide-sm">{m.email || "—"}</td>
-                <td>{m.role === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : <span className="ox-badge">Employee</span>}</td>
+                <td>{accountCell(m)}</td>
+                <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">Employee</span> : <span className="ox-muted">—</span>}</td>
                 <td>{m.isHost ? <span className="ox-badge" style={{ ["--c" as string]: m.color }}>Host</span> : <span className="ox-muted">—</span>}</td>
-                <td>{m.active ? <span className="ox-badge ox-badge--success">ใช้งาน</span> : <span className="ox-badge">ปิดใช้งาน</span>}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
-                <td>{pinCell(m)}</td>
                 <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {pinFor && <SetPinModal host={pinFor} onClose={() => setPinFor(null)} onDone={() => { setPinFor(null); void loadPins(); }} />}
+      {otherAdmins.length > 0 && (
+        <div className="ox-card ls-other-acc">
+          <strong>บัญชีแอดมินอื่น (ไม่ผูกกับ Host)</strong>
+          <div className="ox-row">{otherAdmins.map((a) => <button key={a.username} type="button" className="ls-acc" onClick={() => setAccFor({ id: `acc:${a.username}`, name: a.display_name, nickname: a.display_name, email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true })}><span className="ls-mono">@{a.username}</span></button>)}</div>
+        </div>
+      )}
+      {accFor && (
+        <AccountModal member={accFor.id.startsWith("acc:") ? { ...accFor, id: "mem_admin" } : accFor}
+          account={accFor.id.startsWith("acc:") ? otherAdmins.find((a) => `acc:${a.username}` === accFor.id) ?? null : accOf.get(accFor.id) ?? null}
+          taken={taken} selfUsername={user.username} onClose={() => setAccFor(null)}
+          onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }} />
+      )}
+      {creds && <CredentialsModal items={creds} onClose={() => setCreds(null)} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }} />}
     </>
   );
@@ -114,11 +163,6 @@ function MemberModal({ m, onClose, onSave }: { m: Partial<Member>; onClose: () =
         <Field label="ชื่อเล่น" htmlFor="m-nick" help="ใช้จับคู่ host_name ได้เช่นกัน"><input id="m-nick" className="ox-control" value={v.nickname} onChange={(e) => set("nickname", e.target.value)} /></Field>
         <Field label="อีเมล (ใช้ Login ใน Phase ถัดไป)" htmlFor="m-email"><input id="m-email" type="email" className="ox-control" value={v.email} onChange={(e) => set("email", e.target.value)} /></Field>
       </div>
-      <Field label="สิทธิ์" htmlFor="m-role" help="Employee ดูข้อมูลได้อย่างเดียว แก้ไข/ลบตารางไม่ได้">
-        <select id="m-role" className="ox-control" value={v.role} onChange={(e) => set("role", e.target.value as Role)}>
-          <option value="EMPLOYEE">Employee</option><option value="ADMIN">Admin</option>
-        </select>
-      </Field>
       <Toggle checked={v.isHost} onChange={(x) => set("isHost", x)} label="เป็น Host (แสดงเป็นคอลัมน์ในตาราง)" />
       {v.isHost && (
         <Field label="สีประจำตัว Host">

@@ -1,9 +1,10 @@
-// เชื่อมต่อ Supabase สำหรับบันทึกผลรอบไลฟ์ — เรียก REST ตรง ๆ ด้วย fetch (ไม่ต้องติดตั้งไลบรารีเพิ่ม)
-// คีย์ anon เปิดเผยได้: อ่านได้อย่างเดียว การเขียนทุกครั้งต้องผ่านฟังก์ชันที่ตรวจ PIN ในฐานข้อมูล (supabase/schema.sql)
+// เชื่อมต่อ Supabase (เรียก REST ตรงด้วย fetch ไม่ต้องติดตั้งไลบรารี)
+// ทุกอย่างต้องล็อกอิน: เข้าสู่ระบบด้วยชื่อผู้ใช้ + รหัสผ่าน → ได้ token → ส่ง token ทุกครั้งที่เรียกฟังก์ชัน gl_* (supabase/003-login.sql)
 import { fromRow, type LiveReport, type ReportRow } from "./live-report";
+import type { PublishedData } from "./published";
 import { storage } from "./storage";
 
-/** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (อ่านอย่างเดียว · เขียนต้องผ่าน PIN)
+/** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
  *  เปลี่ยนได้ด้วย env NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY · ตั้ง NEXT_PUBLIC_SUPABASE_URL=off เพื่อทดสอบแบบออฟไลน์ */
 const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || "https://orkhbtcrlugczsnnsnci.supabase.co").replace(/^off$/, "");
 const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_A-ZUGXXeY3bypHpkNfEtkw_B5ENGGsp";
@@ -11,25 +12,46 @@ const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publi
 export type BackendMode = "supabase" | "local-dev" | "off";
 export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "supabase" : process.env.NODE_ENV !== "production" ? "local-dev" : "off";
 
-export type AuthError = "NO_PIN" | "BAD_PIN" | "LOCKED" | "FORBIDDEN" | "BAD_STATUS" | "BAD_HANDOVER" | "NO_SALES" | "NO_NOTE" | "BAD_NEW_PIN" | "NETWORK" | "OFF";
-export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: AuthError; left?: number; until?: string };
+export type ApiError =
+  | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
+  | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
+  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "NETWORK" | "OFF";
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: ApiError };
 
-export const ERROR_TEXT: Record<AuthError, string> = {
-  NO_PIN: "ยังไม่ได้ตั้ง PIN — ให้แอดมินตั้งให้ที่หน้า “จัดการพนักงาน”",
-  BAD_PIN: "PIN ไม่ถูกต้อง",
-  LOCKED: "ใส่ PIN ผิดหลายครั้ง ระบบล็อกไว้ 15 นาที",
-  FORBIDDEN: "คุณไม่มีสิทธิ์บันทึกรอบนี้ (เฉพาะเจ้าของรอบ คนที่รับไลฟ์แทน หรือแอดมิน)",
+export const ERROR_TEXT: Record<ApiError, string> = {
+  BAD_LOGIN: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง",
+  LOCKED: "ใส่รหัสผิดหลายครั้ง บัญชีถูกล็อก 15 นาที",
+  AUTH: "หมดเวลาการเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่",
+  FORBIDDEN: "คุณไม่มีสิทธิ์ทำรายการนี้",
+  BAD_OLD: "รหัสผ่านเดิมไม่ถูกต้อง",
+  WEAK: "รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร",
+  SAME: "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม",
+  BAD_USERNAME: "ชื่อผู้ใช้ใช้ได้เฉพาะ a–z 0–9 . _ - ยาว 3–32 ตัว",
+  BAD_ROLE: "สิทธิ์ไม่ถูกต้อง",
+  SELF_LOCKOUT: "ปิดใช้งานหรือลดสิทธิ์บัญชีของตัวเองไม่ได้",
+  HOST_TAKEN: "Host คนนี้มีบัญชีอยู่แล้ว",
+  NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
-  BAD_HANDOVER: "เลือกคนรับไลฟ์แทนที่ไม่ใช่เจ้าของรอบ",
   NO_SALES: "กรุณากรอกยอดขาย",
   NO_NOTE: "กรุณาระบุเหตุผล",
-  BAD_NEW_PIN: "PIN ต้องเป็นตัวเลข 4 หลัก",
-  NETWORK: "เชื่อมต่อฐานข้อมูลไม่ได้ ลองใหม่อีกครั้ง",
-  OFF: "ยังไม่ได้เชื่อมต่อฐานข้อมูล Supabase",
+  NETWORK: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง",
+  OFF: "ยังไม่ได้เชื่อมต่อฐานข้อมูล",
 };
-export const errorText = (r: { error: AuthError; left?: number }) => (r.error === "BAD_PIN" && r.left != null ? `${ERROR_TEXT.BAD_PIN} (เหลือ ${r.left} ครั้งก่อนล็อก)` : ERROR_TEXT[r.error]);
+export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? String(r.error);
 
-export interface PinStatus { host_id: string; is_admin: boolean; locked: boolean; updated_at: string }
+export interface AuthUser { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; must_change: boolean }
+export interface Account extends AuthUser { locked: boolean; last_seen: string | null }
+
+/* ---------- token ของการล็อกอิน (เก็บในเครื่อง) ---------- */
+const TOKEN_KEY = "live-schedule:session";
+let token: string | null = storage.get<string>(TOKEN_KEY);
+let onAuthLost: (() => void) | null = null;
+export const session = {
+  get: () => token,
+  set(t: string | null) { token = t; if (t) storage.set(TOKEN_KEY, t); else storage.remove(TOKEN_KEY); },
+  /** เรียกเมื่อเซิร์ฟเวอร์ตอบว่า token หมดอายุ → AuthProvider พากลับหน้าล็อกอิน */
+  onLost(f: (() => void) | null) { onAuthLost = f; },
+};
 
 /* ---------- Supabase ---------- */
 // รองรับทั้งคีย์แบบเก่า (anon JWT "eyJ…") และแบบใหม่ (publishable "sb_publishable_…" ซึ่งไม่ใช่ JWT จึงส่งเฉพาะ apikey)
@@ -39,112 +61,120 @@ const headers = (): Record<string, string> => ({
   "Content-Type": "application/json",
 });
 
-async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T | { ok: false; error: AuthError }> {
+async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<Result<T>> {
   try {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args) });
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: headers(), body: JSON.stringify(args), cache: "no-store" });
     if (!r.ok) return { ok: false, error: "NETWORK" };
-    return (await r.json()) as T;
+    const j = (await r.json()) as Result<T>;
+    if (!j.ok && j.error === "AUTH") { session.set(null); onAuthLost?.(); }
+    return j;
   } catch {
     return { ok: false, error: "NETWORK" };
   }
 }
 
-/* ---------- โหมดทดสอบในเครื่อง (dev เท่านั้น · PIN ทุกคน = 1234 · ข้อมูลอยู่ในเบราว์เซอร์) ---------- */
-const DEV_KEY = "live-schedule:dev-reports";
-const devAll = () => storage.get<Record<string, ReportRow>>(DEV_KEY) ?? {};
-const devAuth = (host: string, pin: string) => (pin === "1234" ? { ok: true as const, is_admin: host === "mem_admin" } : { ok: false as const, error: "BAD_PIN" as const, left: 4 });
+/* ---------- โหมดทดสอบในเครื่อง (dev เท่านั้น · รหัสทุกบัญชี = 1234 · ชื่อผู้ใช้ admin = แอดมิน · ชื่ออื่น = Host "host_<ชื่อ>") ---------- */
+const DEV_REPORTS = "live-schedule:dev-reports";
+const DEV_USERS = "live-schedule:dev-users";
+const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
+const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
+const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
 
-/* ---------- API ที่หน้าเว็บใช้ ---------- */
 export const backend = {
+  async login(username: string, password: string): Promise<Result<{ user: AuthUser }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const u = username.trim().toLowerCase();
+      if (password !== "1234" || !/^[a-z0-9._-]{3,32}$/.test(u)) return { ok: false, error: "BAD_LOGIN" };
+      const all = devUsers();
+      all[u] ??= { username: u, display_name: u, host_id: u === "admin" ? null : `host_${u}`, role: u === "admin" ? "ADMIN" : "EMPLOYEE", active: true, must_change: false };
+      storage.set(DEV_USERS, all);
+      session.set(`dev:${u}`);
+      return { ok: true, user: all[u] };
+    }
+    const r = await rpc<{ token: string; user: AuthUser }>("gl_login", { p_username: username, p_password: password });
+    if (r.ok) session.set((r as { token: string }).token);
+    return r.ok ? { ok: true, user: (r as { user: AuthUser }).user } : r;
+  },
+
+  async me(): Promise<Result<{ user: AuthUser }>> {
+    if (!token) return { ok: false, error: "AUTH" };
+    if (backendMode === "local-dev") { const u = devMe(); return u ? { ok: true, user: u } : { ok: false, error: "AUTH" }; }
+    return rpc("gl_me", { p_token: token });
+  },
+
+  async logout() {
+    if (token && backendMode === "supabase") await rpc("gl_logout", { p_token: token });
+    session.set(null);
+  },
+
+  async changePassword(oldPw: string, newPw: string): Promise<Result> {
+    if (backendMode === "local-dev") return newPw.length < 6 ? { ok: false, error: "WEAK" } : { ok: true };
+    return rpc("gl_change_password", { p_token: token, p_old: oldPw, p_new: newPw });
+  },
+
+  async listUsers(): Promise<Result<{ users: Account[] }>> {
+    if (backendMode === "local-dev") return { ok: true, users: Object.values(devUsers()).map((u) => ({ ...u, locked: false, last_seen: null })) };
+    return rpc("gl_list_users", { p_token: token });
+  },
+
+  async saveUser(u: { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; password?: string | null }): Promise<Result<{ user: AuthUser }>> {
+    if (backendMode === "local-dev") {
+      const all = devUsers();
+      all[u.username] = { ...(all[u.username] ?? { must_change: true }), username: u.username, display_name: u.display_name, host_id: u.host_id, role: u.role, active: u.active } as AuthUser;
+      storage.set(DEV_USERS, all);
+      return { ok: true, user: all[u.username] };
+    }
+    return rpc("gl_save_user", { p_token: token, p_username: u.username, p_display_name: u.display_name, p_host_id: u.host_id, p_role: u.role, p_active: u.active, p_password: u.password ?? null });
+  },
+
+  /** ตารางไลฟ์จากชีต (ต้องล็อกอิน) */
+  async getSchedule(): Promise<PublishedData | null> {
+    if (backendMode === "local-dev") {
+      try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); return r.ok ? ((await r.json()) as PublishedData) : null; } catch { return null; }
+    }
+    const r = await rpc<{ data: PublishedData | null }>("gl_get_schedule", { p_token: token });
+    const d = r.ok ? (r as { data: PublishedData | null }).data : null;
+    return d && d.version === 1 && Array.isArray(d.schedules) ? d : null;
+  },
+
+  /** บันทึกผลรอบไลฟ์ · ยอดขายมาเฉพาะรอบที่ผู้ใช้มีสิทธิ์เห็น (ของตัวเอง / แอดมินเห็นทั้งหมด) */
   async listReports(fromDate: string): Promise<LiveReport[] | null> {
     if (backendMode === "off") return null;
-    // รายการบันทึกแบบไม่มียอดขาย (ยอดขายดูได้เฉพาะเจ้าตัวผ่าน mySales)
-    if (backendMode === "local-dev") return Object.values(devAll()).filter((r) => r.date >= fromDate).map((r) => fromRow({ ...r, sales: null }));
-    try {
-      const out: LiveReport[] = [];
-      for (let offset = 0; offset < 20000; offset += 1000) {
-        const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/gl_public_reports`, { method: "POST", headers: { ...headers(), Range: `${offset}-${offset + 999}` }, body: JSON.stringify({ p_from: fromDate }), cache: "no-store" });
-        if (!r.ok) return null;
-        const rows = (await r.json()) as ReportRow[];
-        out.push(...rows.map(fromRow));
-        if (rows.length < 1000) break;
-      }
-      return out;
-    } catch {
-      return null;
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      return Object.values(devReports()).filter((r) => r.date >= fromDate).map((r) => fromRow(me?.role === "ADMIN" || r.live_host_id === me?.host_id ? r : { ...r, sales: null }));
     }
+    const r = await rpc<{ rows: ReportRow[] }>("gl_reports", { p_token: token, p_from: fromDate });
+    return r.ok ? (r as { rows: ReportRow[] }).rows.map(fromRow) : null;
   },
 
-  /** ยอดขายที่ผู้ใช้คนนี้มีสิทธิ์ดู (Host = รอบที่ตัวเองไลฟ์ · แอดมิน = ทุกรอบ) */
-  async mySales(host: string, pin: string, fromDate: string): Promise<Result<{ is_admin: boolean; rows: { schedule_id: string; sales: number | string }[] }>> {
+  async saveReport(payload: Record<string, unknown>): Promise<Result<{ report: LiveReport }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      const a = devAuth(host, pin);
-      if (!a.ok) return a;
-      const rows = Object.values(devAll()).filter((r) => r.date >= fromDate && r.sales != null && (a.is_admin || r.live_host_id === host)).map((r) => ({ schedule_id: r.schedule_id, sales: r.sales! }));
-      return { ok: true, is_admin: a.is_admin, rows };
-    }
-    return rpc("gl_my_sales", { p_host: host, p_pin: pin, p_from: fromDate });
-  },
-
-  async verifyPin(host: string, pin: string): Promise<Result<{ is_admin: boolean }>> {
-    if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (backendMode === "local-dev") return devAuth(host, pin);
-    return rpc("gl_verify_pin", { p_host: host, p_pin: pin });
-  },
-
-  async saveReport(recorder: { id: string; name: string }, pin: string, payload: Record<string, unknown>): Promise<Result<{ report: LiveReport }>> {
-    if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (backendMode === "local-dev") {
-      const a = devAuth(recorder.id, pin);
-      if (!a.ok) return a;
-      const all = devAll();
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = devReports();
       const ex = all[payload.schedule_id as string];
       const owner = ex?.host_id ?? (payload.host_id as string);
-      if (!(a.is_admin || recorder.id === owner || (ex && recorder.id === ex.live_host_id))) return { ok: false, error: "FORBIDDEN" };
+      if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id))) return { ok: false, error: "FORBIDDEN" };
       const live = (payload.live_host_id as string) || ex?.live_host_id || owner;
-      const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: recorder.id, recorded_by_name: recorder.name, updated_at: new Date().toISOString() };
-      storage.set(DEV_KEY, { ...all, [row.schedule_id]: row });
+      const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, updated_at: new Date().toISOString() };
+      storage.set(DEV_REPORTS, { ...all, [row.schedule_id]: row });
       return { ok: true, report: fromRow(row) };
     }
-    const r = await rpc<Result<{ report: ReportRow }>>("gl_save_report", { p_recorder: recorder.id, p_recorder_name: recorder.name, p_pin: pin, p_report: payload });
+    const r = await rpc<{ report: ReportRow }>("gl_report_save", { p_token: token, p_report: payload });
     return r.ok ? { ok: true, report: fromRow((r as { report: ReportRow }).report) } : r;
   },
 
-  async clearReport(recorder: string, pin: string, scheduleId: string): Promise<Result> {
+  async clearReport(scheduleId: string): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      const a = devAuth(recorder, pin);
-      if (!a.ok) return a;
-      const all = devAll();
-      const ex = all[scheduleId];
-      if (ex && !(a.is_admin || recorder === ex.host_id || recorder === ex.live_host_id)) return { ok: false, error: "FORBIDDEN" };
+      const all = devReports();
       delete all[scheduleId];
-      storage.set(DEV_KEY, all);
+      storage.set(DEV_REPORTS, all);
       return { ok: true };
     }
-    return rpc("gl_clear_report", { p_recorder: recorder, p_pin: pin, p_schedule_id: scheduleId });
+    return rpc("gl_report_clear", { p_token: token, p_schedule_id: scheduleId });
   },
-
-  async setPin(actor: string, actorPin: string, host: string, newPin: string): Promise<Result> {
-    if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (!/^\d{4}$/.test(newPin)) return { ok: false, error: "BAD_NEW_PIN" };
-    if (backendMode === "local-dev") { const a = devAuth(actor, actorPin); return a.ok ? { ok: true } : a; }
-    return rpc("gl_set_pin", { p_actor: actor, p_actor_pin: actorPin, p_host: host, p_new_pin: newPin });
-  },
-
-  async pinStatus(): Promise<PinStatus[] | null> {
-    if (backendMode === "off") return null;
-    if (backendMode === "local-dev") return [];
-    const r = await rpc<PinStatus[]>("gl_pin_status", {});
-    return Array.isArray(r) ? r : null;
-  },
-};
-
-/* ---------- จำ PIN ไว้บนเครื่องนี้ (เลือกได้ตอนกรอก) ---------- */
-const PIN_KEY = (host: string) => `live-schedule:pin:${host}`;
-export const savedPin = {
-  get: (host: string) => storage.get<string>(PIN_KEY(host)),
-  set: (host: string, pin: string) => storage.set(PIN_KEY(host), pin),
-  clear: (host: string) => storage.remove(PIN_KEY(host)),
 };

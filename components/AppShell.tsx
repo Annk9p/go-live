@@ -9,21 +9,27 @@ import { useNotifications, type NotiTone } from "@/lib/notifications";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
 import { fmtLong, fmtTs, todayBangkok } from "@/lib/time";
-import { Avatar, Button, PlatformMark, ToastProvider } from "./ui";
+import { Avatar, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
+import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
 import appIcon from "@/assets/go-live-icon.png";
 import {
-  BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, ChevronRight, Cog, Error as ErrorIcon, File, Grid, Group,
-  Import, InfoCircle, Menu, Moon, Shield, Store as StoreIcon, Sun, Swap, User, X,
+  BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, Cog, Error as ErrorIcon, File, Grid, Group,
+  Import, InfoCircle, Menu, Moon, Shield, Store as StoreIcon, Sun, User, X,
 } from "./icons";
 
 export function AppShell({ children }: { children: ReactNode }) {
+  // ต้องล็อกอินก่อนเห็นข้อมูลใด ๆ · เปลี่ยนบัญชี = สร้าง Store ใหม่ทั้งหมด (key)
   return (
-    <StoreProvider>
-      <ToastProvider>
-        <Shell>{children}</Shell>
-      </ToastProvider>
-    </StoreProvider>
+    <ToastProvider>
+      <AuthProvider>
+        {(user) => (
+          <StoreProvider key={user.username} user={user}>
+            <Shell>{children}</Shell>
+          </StoreProvider>
+        )}
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 
@@ -380,14 +386,15 @@ function Notifications() {
 
 function ProfileMenu() {
   const { open, setOpen, ref } = usePopover();
-  const { db, me, isAdmin, switchUser } = useStore();
+  const { me, isAdmin } = useStore();
+  const { user, logout } = useAuth();
+  const toast = useToast();
   const [dark, setDark] = useState<boolean | null>(null);
-  const [switching, setSwitching] = useState(false);
+  const [changing, setChanging] = useState(false);
   useEffect(() => {
     const saved = storage.get<"light" | "dark">("live-schedule:theme");
     apply(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
   }, []);
-  useEffect(() => { if (!open) setSwitching(false); }, [open]);
   function apply(isDark: boolean) {
     document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
     document.documentElement.classList.toggle("dark", isDark);
@@ -404,44 +411,28 @@ function ProfileMenu() {
             <Avatar member={me} large />
             <div style={{ minWidth: 0 }}>
               <div className="ls-truncate" style={{ fontWeight: 600 }}>{me.name}</div>
-              <div className="ox-xs ox-muted ls-truncate">{me.email || "—"}</div>
+              <div className="ox-xs ox-muted ls-truncate">@{user.username}</div>
               <div className="ox-row" style={{ gap: 4, marginTop: 4 }}>
                 <span className={`ox-badge${isAdmin ? " ox-badge--accent" : ""}`}>{isAdmin ? "Admin" : "Employee"}</span>
                 {me.isHost && <span className="ox-badge" style={{ ["--c" as string]: me.color }}>Host</span>}
               </div>
             </div>
           </div>
-          {!switching ? (
-            <>
-              <div className="ls-menu__sep" />
-              <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />ตารางไลฟ์ของฉัน</Link>
-              <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />สรุปผลงานของฉัน</Link>
-              <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
-                {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? "ใช้ธีมสว่าง" : "ใช้ธีมมืด"}
-              </button>
-              <div className="ls-menu__sep" />
-              <button role="menuitem" type="button" className="ls-menu__item" onClick={() => setSwitching(true)}>
-                <Swap size={16} />สลับผู้ใช้ (ทดสอบสิทธิ์)<ChevronRight size={16} style={{ marginLeft: "auto" }} />
-              </button>
-              <p className="ls-menu__note">ระบบ Login จริงจะเปิดใช้ใน Phase 3 — ตอนนี้ใช้สลับผู้ใช้เพื่อทดสอบสิทธิ์ Admin / Employee</p>
-            </>
-          ) : (
-            <>
-              <div className="ls-menu__sep" />
-              <div className="ls-menu__label">เข้าสู่ระบบเป็น</div>
-              <div className="ls-menu__scroll">
-                {db.members.filter((m) => m.active).map((m) => (
-                  <button key={m.id} role="menuitemradio" aria-checked={m.id === me.id} type="button" className="ls-menu__item" onClick={() => { switchUser(m.id); setOpen(false); }}>
-                    <Avatar member={m} /><span className="ls-truncate">{m.name}</span>
-                    <span className="ox-xs ox-muted" style={{ marginLeft: "auto" }}>{m.role === "ADMIN" ? "Admin" : "Employee"}</span>
-                    {m.id === me.id && <Check size={16} className="ls-menu__check" />}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="ls-menu__item ox-muted" onClick={() => setSwitching(false)}>ย้อนกลับ</button>
-            </>
-          )}
+          <div className="ls-menu__sep" />
+          <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />ตารางไลฟ์ของฉัน</Link>
+          <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />สรุปผลงานของฉัน</Link>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
+            {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? "ใช้ธีมสว่าง" : "ใช้ธีมมืด"}
+          </button>
+          <div className="ls-menu__sep" />
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />เปลี่ยนรหัสผ่าน</button>
+          <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />ออกจากระบบ</button>
         </div>
+      )}
+      {changing && (
+        <Modal title="เปลี่ยนรหัสผ่าน" onClose={() => setChanging(false)}>
+          <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", "เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ"); }} />
+        </Modal>
       )}
     </div>
   );

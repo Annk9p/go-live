@@ -1,9 +1,9 @@
-# ซิงก์ Google Sheets → build เว็บแบบไฟล์ล้วน → ขึ้น GitHub Pages
-# - push เข้า main / กดสั่งเอง: ซิงก์ + deploy เสมอ
-# - ทุก 30 นาที: ซิงก์ แล้ว deploy เฉพาะเมื่อข้อมูลในชีตเปลี่ยน
-# - แท็บที่ไม่ผ่านการตรวจ: ไม่แทนที่ คงข้อมูลเดิม (ขึ้นคำเตือนในหน้า Actions และหน้า "นำเข้าข้อมูล")
-# - ดึงชีตไม่ได้: งานล้มเหลว ไม่ deploy เว็บยังใช้ข้อมูลเดิม
-name: Deploy to GitHub Pages
+# GO LIVE
+# - sync  : ทุก 30 นาที + ตอน push + กดสั่งเอง → อ่าน Google Sheets แล้วส่งเข้า Supabase (ต้องล็อกอินจึงอ่านได้)
+#           ต้องตั้ง Secret "SYNC_KEY" (Settings → Secrets and variables → Actions) ให้ตรงกับที่ได้จาก supabase/003-login.sql
+#           แท็บที่ไม่ผ่านการตรวจ: ไม่แทนที่ คงข้อมูลเดิม (ขึ้นคำเตือนในหน้า Actions และหน้า "นำเข้าข้อมูล")
+# - deploy: ตอน push / กดสั่งเอง → build หน้าเว็บ (ไม่มีข้อมูลตารางในไฟล์เว็บ) → GitHub Pages
+name: Sync & Deploy
 
 on:
   push:
@@ -17,19 +17,36 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 env:
   # รหัสชีตกลาง (ชีตต้องแชร์แบบ "ทุกคนที่มีลิงก์ดูได้")
   SHEET_ID: 1-fw2Yxngnr3nn2pQugswKimx4U2jT4ppCj6faOgWm58
 
 jobs:
-  build:
+  sync:
     runs-on: ubuntu-latest
-    outputs:
-      deploy: ${{ steps.decide.outputs.deploy }}
+    concurrency:
+      group: sync
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Sync Google Sheets → Supabase
+        env:
+          SYNC_KEY: ${{ secrets.SYNC_KEY }}
+        run: |
+          if [ -z "$SYNC_KEY" ]; then
+            echo "::error::ยังไม่ได้ตั้ง Secret SYNC_KEY — ข้อมูลจากชีตจะไม่ถูกส่งเข้าแอป"
+            exit 1
+          fi
+          node scripts/sync-sheet.ts
+
+  build:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,30 +56,22 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
-      - id: sync
-        name: Sync Google Sheets
-        run: node scripts/sync-sheet.ts
-        env:
-          PREV_URL: ${{ steps.pages.outputs.base_url }}/data/schedule.json
-      - id: decide
-        run: echo "deploy=${{ github.event_name != 'schedule' || steps.sync.outputs.changed == 'true' }}" >> "$GITHUB_OUTPUT"
-      - if: steps.decide.outputs.deploy == 'true'
-        run: npm test
-      - if: steps.decide.outputs.deploy == 'true'
-        run: npm run build:pages
+      - run: npm test
+      - run: npm run build:pages
         env:
           NEXT_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-      - if: steps.decide.outputs.deploy == 'true'
-        run: touch out/.nojekyll
-      - if: steps.decide.outputs.deploy == 'true'
-        uses: actions/upload-pages-artifact@v3
+      # กันพลาด: ห้ามมีไฟล์ข้อมูลตารางในเว็บที่เผยแพร่
+      - run: rm -rf out/data && touch out/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
         with:
           path: out
 
   deploy:
     needs: build
-    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

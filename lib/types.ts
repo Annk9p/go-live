@@ -152,7 +152,7 @@ export interface Db {
   settings: Settings;
   audit: AuditLog[];
   currentUserId: string;
-  /** ข้อมูลกลางที่ซิงก์จาก Google Sheets (มีเมื่อเว็บโหลด data/schedule.json ได้) */
+  /** ข้อมูลกลางที่ซิงก์จาก Google Sheets (โหลดจาก Supabase หลังล็อกอิน) */
   published?: PublishedMeta;
 }
 

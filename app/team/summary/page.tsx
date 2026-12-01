@@ -1,6 +1,6 @@
 "use client";
 // สรุปผลงาน — กรองตามช่วงวันที่ (สัปดาห์นี้ / เดือนนี้ / เดือนก่อน / 30 วันล่าสุด / กำหนดเอง) · เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
-// ยอดขายเป็นข้อมูลส่วนตัว: เห็นหลังใส่ PIN (Host เห็นของตัวเอง · แอดมินเห็นของทุกคน)
+// ยอดขายเป็นข้อมูลส่วนตัว: Host เห็นของตัวเอง · แอดมินเห็นของทุกคน
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { addDays, addMonths, dayIndex, daysInMonth, fmtD, fmtDY, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
@@ -9,7 +9,6 @@ import { fmtBaht } from "@/lib/live-report";
 import { platformByCode, type PlatformCode } from "@/lib/types";
 import { BarH, ChartCard, Kpi, LineSeries, fmtBahtShort, fmtH, fmtN, pct, useTokens } from "@/components/charts";
 import { Avatar, EmptyState, PageHead, Segment } from "@/components/ui";
-import { SalesUnlock } from "@/components/LiveReport";
 
 type Preset = "week" | "month" | "lastMonth" | "last30" | "custom";
 
@@ -22,7 +21,7 @@ function presetRange(p: Exclude<Preset, "custom">, today: string): [string, stri
 }
 
 export default function MySummaryPage() {
-  const { db, me, isAdmin, shopsById, sales, reportsState } = useStore();
+  const { db, me, isAdmin, shopsById, canSeeSales } = useStore();
   const [hostId, setHostId] = useState(me.isHost ? me.id : db.members.find((m) => m.isHost)?.id ?? me.id);
   const subjectId = isAdmin ? hostId : me.id; // Employee ดูได้เฉพาะของตัวเอง
   const subject = db.members.find((m) => m.id === subjectId) ?? me;
@@ -35,8 +34,8 @@ export default function MySummaryPage() {
   const setFrom = (v: string) => { if (!v) return; setPreset("custom"); setRange(([, b]) => [v, v > b ? v : b]); };
   const setTo = (v: string) => { if (!v) return; setPreset("custom"); setRange(([a]) => [v < a ? v : a, v]); };
 
-  // ยอดขายเห็นได้เมื่อปลดล็อกด้วย PIN ของเจ้าตัว หรือ PIN แอดมิน
-  const showSales = !!sales && (sales.isAdmin || sales.hostId === subjectId);
+  // ยอดขาย: เห็นของตัวเอง · แอดมินเห็นของทุกคน (เซิร์ฟเวอร์ส่งยอดมาตามสิทธิ์อยู่แล้ว)
+  const showSales = canSeeSales(subjectId);
   const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
   const mine = useMemo(() => db.schedules.filter((s) => s.hostId === subjectId), [db.schedules, subjectId]);
   const cur = useMemo(() => rangeStats(mine, from, to, nowAbs), [mine, from, to, nowAbs]);
@@ -77,13 +76,6 @@ export default function MySummaryPage() {
 
       {!subject.isHost ? <EmptyState title="บัญชีนี้ไม่ได้เป็น Host">สรุปผลงานแสดงเฉพาะพนักงานที่เป็น Host</EmptyState> : (
         <>
-          {!showSales && reportsState !== "off" && (
-            <div className="ox-card ls-sales">
-              <SalesUnlock
-                title={isAdmin ? "ใส่ PIN แอดมินเพื่อดูยอดขาย" : "ใส่ PIN เพื่อดูยอดขายของคุณ"}
-                desc={isAdmin ? `แสดงยอดขายของ ${subject.name} ในช่วงที่เลือก` : "ยอดขายเป็นข้อมูลส่วนตัว คนอื่นในทีมมองไม่เห็น"} />
-            </div>
-          )}
           <div className={`ox-kpi-grid${showSales ? " ls-kpi-5" : ""}`}>
             {showSales && <Kpi label="ยอดขายรวม" value={fmtBaht(cur.sales)} delta={pct(cur.sales, prev.sales)} deltaLabel={cmp}
               note={cur.unrecorded ? `ยังไม่บันทึกยอด ${cur.unrecorded} รอบ` : `บันทึกแล้ว ${cur.salesN} รอบ`} />}

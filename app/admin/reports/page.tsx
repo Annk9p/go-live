@@ -7,7 +7,6 @@ import { AdminOnly } from "@/components/AdminOnly";
 import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/ui";
 import { Download } from "@/components/icons";
 import { fmtH, fmtN } from "@/components/charts";
-import { SalesUnlock } from "@/components/LiveReport";
 import { fmtBaht } from "@/lib/live-report";
 
 type Dim = "host" | "shop" | "day";
@@ -17,8 +16,8 @@ export default function ReportsPage() {
 }
 
 function Reports() {
-  const { db, shopsById, membersById, sales, reportsState } = useStore();
-  const showSales = !!sales?.isAdmin;
+  const { db, shopsById, membersById, isAdmin } = useStore();
+  const showSales = isAdmin;
   const [month, setMonth] = useState(todayBangkok().slice(0, 7));
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
   const [dim, setDim] = useState<Dim>("host");
@@ -65,9 +64,6 @@ function Reports() {
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta ox-num">{fmtN.format(rows.length)} รายการ · {fmtH(total / 60)}</span>
       </div>
-      {!showSales && reportsState !== "off" && (
-        <div className="ox-card ls-sales"><SalesUnlock title="ยอดขายของทีม (เฉพาะแอดมิน)" desc="ใส่ PIN แอดมินเพื่อแสดงคอลัมน์ยอดขาย · Host แต่ละคนเห็นเฉพาะยอดของตัวเองที่หน้า “ตารางไลฟ์ของฉัน”" /></div>
-      )}
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
           <thead><tr><th>{dim === "host" ? "Host" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th>{showSales && <><th className="is-num">ยอดขาย</th><th className="is-num">บันทึกแล้ว</th></>}<th>สัดส่วน</th></tr></thead>

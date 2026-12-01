@@ -1,11 +1,11 @@
 "use client";
-// บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบ / ไม่ครบเวลา / ยกเลิก / ส่งต่อ) + ยืนยันด้วย PIN
-import { useEffect, useMemo, useState } from "react";
+// บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบ / ไม่ครบเวลา) · สิทธิ์ตามบัญชีที่ล็อกอิน
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { actualMinutes, canRecord, fmtBaht, initialInput, needsReport, ownerOf, REPORT_LABEL, toPayload, validateReport, type LiveReport, type ReportInput, type ReportStatus } from "@/lib/live-report";
-import { backend, backendMode, errorText, savedPin } from "@/lib/backend";
+import { backend, errorText } from "@/lib/backend";
 import { Button, Field, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Time } from "./icons";
 
@@ -68,7 +68,7 @@ const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: 
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
 export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
-  const { me, membersById, putReport, dropReport, unlockSales } = useStore();
+  const { membersById, putReport, dropReport } = useStore();
   const toast = useToast();
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
@@ -80,12 +80,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
     return x.status === "DONE" || x.status === "PARTIAL" ? x : { ...x, status: "DONE" };
   });
   const [touched, setTouched] = useState(false);
-  const [pin, setPin] = useState("");
-  const [remember, setRemember] = useState(true);
-  const [usingSaved, setUsingSaved] = useState(false);
-  const [pinErr, setPinErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { const p = savedPin.get(me.id); if (p) { setPin(p); setUsingSaved(true); } }, [me.id]);
 
   const set = <K extends keyof ReportInput>(k: K, val: ReportInput[K]) => setV((x) => ({ ...x, [k]: val }));
   const errs = touched ? validateReport({ ...s, hostId: owner }, v, nowAbs) : {};
@@ -95,30 +90,22 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
     setTouched(true);
     const e = validateReport({ ...s, hostId: owner }, v, nowAbs);
     if (Object.keys(e).length) return;
-    if (!/^\d{4}$/.test(pin)) { setPinErr("กรอก PIN 4 หลัก"); return; }
-    setBusy(true); setPinErr(null);
+    setBusy(true);
     const liveName = membersById.get(liveHostId)?.name ?? liveHostId;
-    const res = await backend.saveReport({ id: me.id, name: me.name }, pin, toPayload(s, { ...v, liveHostId }, liveName));
+    const res = await backend.saveReport(toPayload(s, { ...v, liveHostId }, liveName));
     setBusy(false);
-    if (!res.ok) {
-      if (res.error === "BAD_PIN" || res.error === "LOCKED" || res.error === "NO_PIN") { savedPin.clear(me.id); setUsingSaved(false); setPin(""); setPinErr(errorText(res)); }
-      else toast("danger", errorText(res));
-      return;
-    }
-    if (remember) savedPin.set(me.id, pin); else savedPin.clear(me.id);
+    if (!res.ok) { toast("danger", errorText(res)); return; }
     putReport((res as { report: LiveReport }).report);
-    void unlockSales(pin, remember); // โหลดยอดของตัวเองใหม่ (รวมรอบที่เพิ่งบันทึก)
     toast("success", "บันทึกผลการไลฟ์แล้ว");
     onDone();
   }
 
   async function clear() {
-    if (!/^\d{4}$/.test(pin)) { setPinErr("กรอก PIN 4 หลักเพื่อยืนยันการล้างบันทึก"); return; }
     if (!window.confirm("ล้างบันทึกของรอบนี้? รอบจะกลับเป็นของเจ้าของรอบตามตาราง และยอดที่บันทึกไว้จะหายไป")) return;
     setBusy(true);
-    const res = await backend.clearReport(me.id, pin, s.id);
+    const res = await backend.clearReport(s.id);
     setBusy(false);
-    if (!res.ok) { setPinErr(errorText(res)); return; }
+    if (!res.ok) { toast("danger", errorText(res)); return; }
     dropReport(s.id);
     toast("success", "ล้างบันทึกแล้ว");
     onDone();
@@ -167,16 +154,6 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "PARTIAL" ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
       </Field>
 
-      <div className="ls-rform__pin">
-        <Field label={`PIN ของ ${me.nickname || me.name}`} required htmlFor="r-pin" error={pinErr} help={usingSaved ? "ใช้ PIN ที่จำไว้บนเครื่องนี้" : backendMode === "local-dev" ? "โหมดทดสอบในเครื่อง: PIN = 1234" : undefined}>
-          <div className="ls-pin-row">
-            <input id="r-pin" className="ox-control ox-num ls-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} placeholder="••••" aria-invalid={!!pinErr}
-              onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 4)); setUsingSaved(false); setPinErr(null); }} />
-            <label className="ox-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />จำ PIN บนเครื่องนี้</label>
-          </div>
-        </Field>
-      </div>
-
       <div className="ls-rform__foot">
         {s.report && <Button type="button" variant="ghost" className="ls-rform__clear" disabled={busy} onClick={() => void clear()}><ErrorCircle size={16} />ล้างบันทึก</Button>}
         <span className="ls-rform__spacer" />
@@ -187,78 +164,9 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   );
 }
 
-/** แอดมินตั้ง / รีเซ็ต PIN ให้ Host (ยืนยันด้วย PIN ของแอดมินเอง) */
-export function SetPinModal({ host, onClose, onDone }: { host: { id: string; name: string }; onClose: () => void; onDone: () => void }) {
-  const { me } = useStore();
-  const toast = useToast();
-  const [pin, setPin] = useState("");
-  const [mine, setMine] = useState(() => savedPin.get(me.id) ?? "");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const digits = (x: string) => x.replace(/\D/g, "").slice(0, 4);
-  async function submit() {
-    if (!/^\d{4}$/.test(pin)) { setErr("PIN ใหม่ต้องเป็นตัวเลข 4 หลัก"); return; }
-    if (!/^\d{4}$/.test(mine)) { setErr("กรอก PIN ของคุณเพื่อยืนยัน"); return; }
-    setBusy(true);
-    const r = await backend.setPin(me.id, mine, host.id, pin);
-    setBusy(false);
-    if (!r.ok) { setErr(errorText(r)); return; }
-    if (host.id === me.id) savedPin.clear(me.id);
-    toast("success", `ตั้ง PIN ให้ ${host.name} แล้ว — แจ้ง PIN นี้ให้เจ้าตัวทราบ`);
-    onDone();
-  }
-  return (
-    <div className="ox-modal-mask" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="ox-modal" role="dialog" aria-modal="true" aria-label={`ตั้ง PIN ให้ ${host.name}`} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <div className="ox-modal__head">ตั้ง PIN ให้ {host.name}</div>
-        <div className="ox-modal__body">
-          <Field label="PIN ใหม่ (ตัวเลข 4 หลัก)" required htmlFor="np" help="Host ใช้ PIN นี้ยืนยันตอนบันทึกยอดขาย · ตั้งซ้ำได้ถ้าลืม">
-            <input id="np" className="ox-control ox-num ls-pin" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => { setPin(digits(e.target.value)); setErr(null); }} autoFocus />
-          </Field>
-          <Field label={`PIN ของคุณ (${me.nickname || me.name})`} required htmlFor="ap" error={err} help={backendMode === "local-dev" ? "โหมดทดสอบในเครื่อง: PIN = 1234" : undefined}>
-            <input id="ap" className="ox-control ox-num ls-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={mine} onChange={(e) => { setMine(digits(e.target.value)); setErr(null); }} />
-          </Field>
-        </div>
-        <div className="ox-modal__foot">
-          <Button type="button" variant="secondary" onClick={onClose}>ยกเลิก</Button>
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังบันทึก…" : "บันทึก PIN"}</Button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
-/** ใส่ PIN เพื่อดูยอดขาย (ยอดขายเป็นข้อมูลส่วนตัว) */
-export function SalesUnlock({ title, desc }: { title: string; desc: string }) {
-  const { me, unlockSales } = useStore();
-  const [pin, setPin] = useState("");
-  const [remember, setRemember] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function submit() {
-    if (!/^\d{4}$/.test(pin)) { setErr("กรอก PIN 4 หลัก"); return; }
-    setBusy(true);
-    const r = await unlockSales(pin, remember);
-    setBusy(false);
-    if (!r.ok) { setErr(errorText(r)); setPin(""); }
-  }
-  return (
-    <form className="ls-sales-lock" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <div className="ls-sales-lock__text"><strong>{title}</strong><span className="ox-muted">{desc}</span></div>
-      <div className="ls-sales-lock__row">
-        <input className="ox-control ox-num ls-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" aria-label={`PIN ของ ${me.nickname || me.name}`} aria-invalid={!!err}
-          value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 4)); setErr(null); }} />
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังตรวจ…" : "ดูยอดขาย"}</Button>
-      </div>
-      <label className="ox-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />จำ PIN บนเครื่องนี้ (ไม่ต้องใส่ทุกครั้ง)</label>
-      {err ? <span className="ox-error">{err}</span> : backendMode === "local-dev" ? <span className="ox-help">โหมดทดสอบในเครื่อง: PIN = 1234</span> : null}
-    </form>
-  );
-}
-
-/** การ์ด "ยอดขายของฉัน" — เห็นเฉพาะเจ้าตัว (ต้องใส่ PIN) */
+/** การ์ด "ยอดขายของฉัน" — เห็นเฉพาะเจ้าตัว (เซิร์ฟเวอร์ส่งยอดมาเฉพาะรอบของคนที่ล็อกอิน) */
 export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }) {
-  const { sales, lockSales, shopsById, reportsState } = useStore();
+  const { shopsById, reportsState } = useStore();
   const [month, setMonth] = useState(today.slice(0, 7));
   const stat = useMemo(() => {
     const nowAbs = nowAbsMin();
@@ -282,11 +190,8 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
       <div className="ls-sales__head">
         <h2 id="sales-h">ยอดขายของฉัน</h2>
         <span className="ox-badge" title="คนอื่นในทีมไม่เห็นยอดของคุณ">เห็นเฉพาะคุณ</span>
-        {sales && <button type="button" className="ls-sales__lock ox-xs" onClick={lockSales}>ซ่อนยอด</button>}
       </div>
-      {!sales ? (
-        <SalesUnlock title="ใส่ PIN เพื่อดูยอดขายของคุณ" desc="ยอดขายเป็นข้อมูลส่วนตัว คนอื่นในทีมมองไม่เห็น" />
-      ) : (
+      {reportsState === "error" ? <p className="ox-muted">โหลดยอดขายไม่ได้ ลองรีเฟรชอีกครั้ง</p> : reportsState === "loading" ? <div className="ox-skeleton" style={{ height: 120 }} /> : (
         <>
           <div className="ls-sales__month">
             <Button size="sm" variant="ghost" icon aria-label="เดือนก่อน" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>

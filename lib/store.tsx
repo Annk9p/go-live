@@ -11,7 +11,7 @@ import { diffScope, inScope, replaceScope, type RowError } from "./import";
 import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 import { applyReports, reportWindowStart, type LiveReport } from "./live-report";
-import { backend, backendMode, savedPin, type Result } from "./backend";
+import { backend, backendMode, type AuthUser } from "./backend";
 
 const KEY = "live-schedule:db";
 const uid = (p: string) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -42,12 +42,11 @@ export interface Store {
   refreshReports(): Promise<void>;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
-  /** ยอดขายที่ปลดล็อกด้วย PIN ของผู้ใช้ปัจจุบัน (null = ยังไม่ได้ใส่ PIN) */
-  sales: { hostId: string; isAdmin: boolean; count: number } | null;
-  unlockSales(pin: string, remember: boolean): Promise<Result>;
-  lockSales(): void;
+  /** บัญชีที่ล็อกอินอยู่ */
+  user: AuthUser;
+  /** ดูยอดขายของ Host คนนี้ได้ไหม (ของตัวเอง / แอดมินเห็นทั้งหมด) — ฝั่งเซิร์ฟเวอร์กรองซ้ำอยู่แล้ว */
+  canSeeSales(hostId: string): boolean;
   /* actions */
-  switchUser(id: string): void;
   saveShop(shop: Pick<Shop, "platform" | "name"> & Partial<Shop>): Shop;
   deleteShop(id: string): void;
   saveMember(m: Omit<Member, "id"> & { id?: string }): Member;
@@ -65,7 +64,17 @@ export interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+/** ผู้ใช้ที่ล็อกอิน → Member ในแอป (Host ตามชีต หรือแอดมินที่ไม่ใช่ Host) · สิทธิ์มาจากบัญชีเสมอ */
+function bindUser(d: Db, user: AuthUser): Db {
+  const id = user.host_id ?? "mem_admin";
+  const exists = d.members.some((m) => m.id === id);
+  const members = exists
+    ? d.members.map((m) => (m.id === id ? { ...m, role: user.role } : m))
+    : [...d.members, { id, name: user.display_name, nickname: user.display_name, email: "", role: user.role, isHost: !!user.host_id, color: "#e1122d", active: true, isDemo: false }];
+  return { ...d, members, currentUserId: id };
+}
+
+export function StoreProvider({ children, user }: { children: ReactNode; user: AuthUser }) {
   const [db, setDbState] = useState<Db | null>(null);
   const ref = useRef<Db | null>(null);
 
@@ -75,17 +84,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const saved = storage.get<Db>(KEY);
       const base = saved && saved.version === DB_VERSION ? saved : buildMockDb();
       // ข้อมูลกลางจาก Google Sheets (สร้างโดย GitHub Actions) — ถ้ามี ใช้แทนข้อมูลตัวอย่างทั้งหมด
-      const pub = await loadPublished();
-      const init = pub ? applyPublished(base, pub) : base;
+      const pub = await backend.getSchedule();
+      const init = bindUser(pub ? applyPublished(base, pub) : base, user);
       if (!alive) return;
       ref.current = init;
       setDbState(init);
       if (pub) storage.set(KEY, init);
     })();
     return () => { alive = false; };
-  }, []);
+  }, [user]);
 
-  // ---------- บันทึกผลรอบไลฟ์ ----------
+  // ---------- บันทึกผลรอบไลฟ์ (ยอดขายมาเฉพาะที่ผู้ใช้มีสิทธิ์เห็น) ----------
   const [reports, setReports] = useState<Map<string, LiveReport>>(() => new Map());
   const [reportsState, setReportsState] = useState<Store["reportsState"]>(backendMode === "off" ? "off" : "loading");
   const refreshReports = useCallback(async () => {
@@ -95,34 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (list) { setReports(new Map(list.map((r) => [r.scheduleId, r]))); setReportsState("ready"); }
     else setReportsState("error");
   }, []);
-  const putReport = useCallback((r: LiveReport) => {
-    setReports((m) => new Map(m).set(r.scheduleId, { ...r, sales: null })); // ยอดเก็บแยกใน sales (ของผู้ใช้ที่ปลดล็อกเท่านั้น)
-    if (r.sales != null) setSales((x) => (x && (x.isAdmin || x.hostId === r.liveHostId) ? { ...x, map: new Map(x.map).set(r.scheduleId, r.sales!) } : x));
-  }, []);
-
-  // ---------- ยอดขาย (เห็นเฉพาะของตัวเอง · แอดมินเห็นทั้งหมด) ----------
-  const [sales, setSales] = useState<{ hostId: string; isAdmin: boolean; map: Map<string, number> } | null>(null);
-  const currentUserId = db?.currentUserId;
-  const unlockSales = useCallback(async (pin: string, remember: boolean): Promise<Result> => {
-    const d = ref.current;
-    if (!d) return { ok: false, error: "NETWORK" };
-    const host = d.currentUserId;
-    const r = await backend.mySales(host, pin, reportWindowStart(d.schedules, todayBangkok()));
-    if (!r.ok) { if (r.error !== "NETWORK") savedPin.clear(host); return r; }
-    if (ref.current?.currentUserId !== host) return { ok: true }; // สลับผู้ใช้ระหว่างรอ
-    const res = r as { is_admin: boolean; rows: { schedule_id: string; sales: number | string }[] };
-    setSales({ hostId: host, isAdmin: res.is_admin, map: new Map(res.rows.map((x) => [x.schedule_id, Number(x.sales)])) });
-    if (remember) savedPin.set(host, pin);
-    return { ok: true };
-  }, []);
-  const lockSales = useCallback(() => { const d = ref.current; if (d) savedPin.clear(d.currentUserId); setSales(null); }, []);
-  // เปลี่ยนผู้ใช้ → ล้างยอดของคนเดิม แล้วปลดล็อกอัตโนมัติถ้าเครื่องนี้จำ PIN ไว้
-  useEffect(() => {
-    setSales(null);
-    if (!currentUserId || backendMode === "off") return;
-    const pin = savedPin.get(currentUserId);
-    if (pin) void unlockSales(pin, true);
-  }, [currentUserId, unlockSales]);
+  const putReport = useCallback((r: LiveReport) => setReports((m) => new Map(m).set(r.scheduleId, r)), []);
   const dropReport = useCallback((id: string) => setReports((m) => { const n = new Map(m); n.delete(id); return n; }), []);
   const loaded = db !== null;
   useEffect(() => {
@@ -152,10 +134,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [{ id: uid("aud"), at: new Date().toISOString(), actor, action, detail }, ...d.audit].slice(0, 500);
 
   const actions = useMemo(() => ({
-    switchUser(id: string) {
-      const d = cur();
-      commit({ ...d, currentUserId: id });
-    },
     saveShop(input: Pick<Shop, "platform" | "name"> & Partial<Shop>) {
       const d = cur();
       const actor = requireAdmin(d);
@@ -288,49 +266,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
   }), [commit]);
 
-  // ตารางที่แสดงผล = ตารางจากชีต + บันทึกผล (ยกเลิก / ส่งต่อ) · ไม่บันทึกส่วนนี้ลงเครื่อง
-  const merged = useMemo(() => {
-    if (!sales || sales.hostId !== currentUserId) return reports;
-    const m = new Map(reports);
-    for (const [id, v] of sales.map) { const r = m.get(id); if (r) m.set(id, { ...r, sales: v }); }
-    return m;
-  }, [reports, sales, currentUserId]);
-  const view = useMemo(() => (db ? { ...db, schedules: applyReports(db.schedules, merged) } : null), [db, merged]);
+  // ตารางที่แสดงผล = ตารางจากชีต + บันทึกผล · ไม่บันทึกส่วนนี้ลงเครื่อง
+  const view = useMemo(() => (db ? { ...db, schedules: applyReports(db.schedules, reports) } : null), [db, reports]);
 
   const derived = useMemo(() => {
     const db = view;
     if (!db) return null;
     const shopsById = new Map(db.shops.map((s) => [s.id, s]));
     const membersById = new Map(db.members.map((m) => [m.id, m]));
-    const me = membersById.get(db.currentUserId) ?? db.members[0];
+    const found = membersById.get(db.currentUserId) ?? db.members[0];
+    const me = { ...found, role: user.role }; // สิทธิ์มาจากบัญชีที่ล็อกอินเสมอ
     return {
-      shopsById, membersById, me,
-      isAdmin: me?.role === "ADMIN",
+      shopsById, membersById, me, user,
+      isAdmin: user.role === "ADMIN",
+      canSeeSales: (hostId: string) => user.role === "ADMIN" || hostId === (user.host_id ?? ""),
       hosts: db.members.filter((m) => m.isHost),
       schedulesById: new Map(db.schedules.map((s) => [s.id, s])),
       conflicts: detectConflicts(db.schedules),
       hasDemo: db.schedules.some((s) => s.isDemo) || db.shops.some((s) => s.isDemo),
     };
-  }, [view]);
+  }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, putReport, dropReport,
-    sales: sales && sales.hostId === currentUserId ? { hostId: sales.hostId, isAdmin: sales.isAdmin, count: sales.map.size } : null, unlockSales, lockSales }}>{children}</Ctx.Provider>;
-}
-
-/* ---------- ข้อมูลกลางจาก Google Sheets ---------- */
-async function loadPublished(): Promise<PublishedData | null> {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store", signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!r.ok) return null;
-    const d = (await r.json()) as PublishedData;
-    return d && d.version === 1 && Array.isArray(d.schedules) ? d : null;
-  } catch {
-    return null;
-  }
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, putReport, dropReport }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/Host/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */
