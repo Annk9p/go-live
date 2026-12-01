@@ -3,7 +3,8 @@
 // ช่องที่มีไลฟ์ = กรอบขาว + ชื่อ Host (ชื่อเดียวกันต่อกันรวมเป็นกรอบเดียว) · รอบของฉัน = สีแดง · ช่องว่าง = เขียวอ่อน
 // เวลางาน 08:00-18:00 เน้นในคอลัมน์เวลา · เสาร์–อาทิตย์แรเงา · วันที่/เวลา Sticky เลื่อนดูได้ทั้งเดือน
 // Conflict (ระบบเดิม): ชื่อที่ซ้อนเวลาแสดงเป็นสีแดง · แตะชื่อเพื่อเปิดรายละเอียด
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { storage } from "@/lib/storage";
 import type { Member, Schedule, Shop } from "@/lib/types";
 import { absInterval, dayIndex, daysInMonth, fromDayIndex } from "@/lib/time";
 import { PlatformMark } from "./ui";
@@ -23,6 +24,20 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   const dates = useMemo(() => Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${pad(i + 1)}`), [month]);
   const hours = useMemo(() => Array.from({ length: Math.max(1, toH - fromH) }, (_, i) => fromH + i), [fromH, toH]);
   const byHost = hostFilter !== "ALL";
+
+  // ขนาดตาราง (ย่อ/ขยาย) 1 = เล็ก · 2 = กลาง · 3 = ใหญ่ — มือถือเริ่มที่เล็ก · จำค่าที่เลือกไว้ในเครื่อง
+  const [zoom, setZoom] = useState<1 | 2 | 3>(2);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const q = matchMedia("(max-width: 767px)");
+    const saved = storage.get<number>("live-schedule:mo-zoom");
+    setNarrow(q.matches);
+    setZoom(saved === 1 || saved === 2 || saved === 3 ? saved : q.matches ? 1 : 2);
+    const f = () => setNarrow(q.matches);
+    q.addEventListener("change", f);
+    return () => q.removeEventListener("change", f);
+  }, []);
+  const changeZoom = (z: number) => { const v = Math.min(3, Math.max(1, z)) as 1 | 2 | 3; setZoom(v); storage.set("live-schedule:mo-zoom", v); };
 
   // ชั่วโมงที่แต่ละตาราง (ร้าน หรือ Host ที่เลือก) มีไลฟ์: key = laneId|date → hour → รายการ (รองรับไลฟ์ข้ามเที่ยงคืน)
   const { cover, laneIds } = useMemo(() => {
@@ -57,15 +72,25 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   }
 
   return (
-    <div className="ls-mo2">
-      <div className="ls-mo2__legend">
-        <span><i className="is-live" />มีไลฟ์ (ชื่อ Host)</span>
-        {me.isHost && <span><i className="is-mine" />รอบของฉัน</span>}
-        <span><i className="is-free" />ว่าง</span>
-        <span><i className="is-work" />เวลางาน 08:00-18:00</span>
-        <span><i className="is-weekend" />เสาร์–อาทิตย์</span>
-        <span><i className="is-conflict" />เวลาซ้อน (Conflict)</span>
-        <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
+    <div className={`ls-mo2 z-${zoom}`}>
+      <div className="ls-mo2__bar">
+        <details className="ls-mo2__legend-wrap" open={!narrow} key={narrow ? "m" : "d"}>
+          <summary>คำอธิบายสี</summary>
+          <div className="ls-mo2__legend">
+            <span><i className="is-live" />มีไลฟ์ (ชื่อ Host)</span>
+            {me.isHost && <span><i className="is-mine" />รอบของฉัน</span>}
+            <span><i className="is-free" />ว่าง</span>
+            <span><i className="is-work" />เวลางาน 08:00-18:00</span>
+            <span><i className="is-weekend" />เสาร์–อาทิตย์</span>
+            <span><i className="is-conflict" />เวลาซ้อน (Conflict)</span>
+            <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
+          </div>
+        </details>
+        <div className="ls-mo2__zoom" role="group" aria-label="ขนาดตาราง">
+          <button type="button" onClick={() => changeZoom(zoom - 1)} disabled={zoom === 1} aria-label="ย่อตาราง">−</button>
+          <span aria-live="polite">{zoom === 1 ? "เล็ก" : zoom === 2 ? "กลาง" : "ใหญ่"}</span>
+          <button type="button" onClick={() => changeZoom(zoom + 1)} disabled={zoom === 3} aria-label="ขยายตาราง">+</button>
+        </div>
       </div>
       {idle.length > 0 && (
         <div className="ox-alert ox-alert--info ls-mo2__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ls-mo2__idle-shop"><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
@@ -159,7 +184,9 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
               const work = h >= WORK_FROM && h < WORK_TO;
               return (
                 <tr key={h} className={work ? "is-work" : "is-off"}>
-                  <th scope="row" className={`ls-mo2__time ox-num${work ? " is-work" : ""}`}>{slotLabel(h)}</th>
+                  <th scope="row" className={`ls-mo2__time ox-num${work ? " is-work" : ""}`} aria-label={slotLabel(h)}>
+                    <span className="t-a">{pad(h)}:00</span><span className="t-sep">-</span><span className="t-b">{pad((h + 1) % 24)}:00</span>
+                  </th>
                   {dates.map((d) => {
                     if (segs.covered.has(`${d}|${i}`)) return null;
                     const wd = (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;

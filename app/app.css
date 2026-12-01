@@ -1176,3 +1176,67 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .ls-pills .ls-pill-ok, .ls-me-wrap .ls-pills .ls-pill-ok { background: #16a34a; color: #fff; }
 .ls-pills .ls-pill-left, .ls-me-wrap .ls-pills .ls-pill-left { background: var(--ls-live); color: #fff; }
 .ls-pills .is-zero, .ls-me-wrap .ls-pills .is-zero { background: #6e6e73; color: #fff; } /* เทาเข้มพอให้ตัวขาวอ่านชัด */
+
+/* ---------- ภาพรวมเดือน: หัวคอลัมน์ (วันที่) และหัวแถว (เวลา) เด่นกว่าตัวตาราง ---------- */
+.ls-mo2 { --mo-head: #e6e8ee; --mo-head-2: #eef0f4; --mo-corner: #d9dce4; --mo-head-line: #c4c8d2; --mo-head-fg: #1d1d1f; --mo-work: #d9e6ff; --mo-work-fg: #1e40af; --mo-we-head: #e2d6ff; --mo-we-fg: #5b21b6; }
+:root.dark .ls-mo2, :root[data-theme="dark"] .ls-mo2 { --mo-head: #262c36; --mo-head-2: #1f252e; --mo-corner: #2e3541; --mo-head-line: #3d4552; --mo-head-fg: #e7ebf1; --mo-work: #1e3a8a; --mo-work-fg: #bfdbfe; --mo-we-head: #3b2a63; --mo-we-fg: #ddd6fe; }
+.ls-mo2__date { background: var(--mo-head); color: var(--mo-head-fg); border-bottom: 2px solid var(--mo-head-line) !important; }
+.ls-mo2__date small { color: color-mix(in srgb, var(--mo-head-fg) 62%, transparent); font-weight: 600; }
+.ls-mo2__date b { color: var(--mo-head-fg); font-weight: 800; }
+.ls-mo2__corner { background: var(--mo-corner); color: var(--mo-head-fg); font-weight: 700; border-bottom: 2px solid var(--mo-head-line) !important; border-right: 2px solid var(--mo-head-line) !important; }
+.ls-mo2__time { background: var(--mo-head-2); color: color-mix(in srgb, var(--mo-head-fg) 80%, transparent); font-weight: 600; border-right: 2px solid var(--mo-head-line) !important; }
+.ls-mo2__time.is-work { background: var(--mo-work); color: var(--mo-work-fg); font-weight: 700; }
+.ls-mo2__date.is-weekend { background: var(--mo-we-head); }
+.ls-mo2__date.is-weekend small, .ls-mo2__date.is-weekend b { color: var(--mo-we-fg); }
+.ls-mo2__date.is-today b { color: #fff; }
+.ls-mo2__legend i.is-work { background: var(--mo-work); }
+.ls-mo2__legend i.is-weekend { background: var(--mo-we-head); }
+
+/* ---------- ภาพรวมเดือน: ย่อ/ขยายตาราง (เล็ก · กลาง · ใหญ่) + แถบคำอธิบายพับได้ ---------- */
+.ls-mo2__bar { display: flex; align-items: flex-start; gap: var(--omnix-space-3); flex-wrap: wrap; }
+.ls-mo2__legend-wrap { flex: 1 1 320px; min-width: 0; }
+.ls-mo2__legend-wrap > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--omnix-fg-muted); list-style: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; }
+.ls-mo2__legend-wrap > summary::-webkit-details-marker { display: none; }
+.ls-mo2__legend-wrap > summary::before { content: "▸"; transition: transform .15s; }
+.ls-mo2__legend-wrap[open] > summary::before { transform: rotate(90deg); }
+.ls-mo2__legend-wrap[open] > summary { margin-bottom: 4px; }
+.ls-mo2__zoom { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: var(--omnix-surface-2); margin-left: auto; }
+.ls-mo2__zoom button { width: 36px; height: 32px; border: 0; border-radius: 9px; background: var(--omnix-surface); color: var(--omnix-fg); font: inherit; font-size: 18px; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+.ls-mo2__zoom button:disabled { opacity: .35; cursor: default; box-shadow: none; }
+.ls-mo2__zoom span { min-width: 40px; text-align: center; font-size: 13px; font-weight: 600; }
+
+/* ขนาดตาราง: ตัวแปรเดียวคุมทุกส่วน */
+.ls-mo2.z-1 { --mo-row: 26px; --mo-col: 52px; --mo-time: 46px; --mo-fs: 10px; --mo-inset: 1.5px; --mo-rad: 6px; --mo-dfs: 13px; }
+.ls-mo2.z-2 { --mo-row: 34px; --mo-col: 84px; --mo-time: 94px; --mo-fs: 12px; --mo-inset: 2.5px; --mo-rad: 8px; --mo-dfs: 15px; }
+.ls-mo2.z-3 { --mo-row: 42px; --mo-col: 112px; --mo-time: 108px; --mo-fs: 13.5px; --mo-inset: 3px; --mo-rad: 10px; --mo-dfs: 16px; }
+.ls-mo2[class*="z-"] .ls-mo2__table tbody tr, .ls-mo2[class*="z-"] .ls-mo2__table tbody th.ls-mo2__time { height: var(--mo-row); }
+.ls-mo2[class*="z-"] .ls-mo2__date { min-width: var(--mo-col); width: var(--mo-col); padding: 4px 2px; }
+.ls-mo2[class*="z-"] .ls-mo2__date b { font-size: var(--mo-dfs); }
+.ls-mo2[class*="z-"] .ls-mo2__corner, .ls-mo2[class*="z-"] .ls-mo2__time { min-width: var(--mo-time); width: var(--mo-time); }
+.ls-mo2[class*="z-"] .ls-mo2__box { inset: var(--mo-inset); border-radius: var(--mo-rad); }
+.ls-mo2[class*="z-"] .ls-mo2__name { font-size: var(--mo-fs); }
+.ls-mo2[class*="z-"] .ls-mo2__time { font-size: calc(var(--mo-fs) + 0px); padding: 0 6px; }
+
+/* ขนาดเล็ก: เวลาเรียงบน–ล่าง ตัวเล็ก · หัววันกะทัดรัด · ชื่อไม่เว้นวรรคตัวอักษร */
+.ls-mo2.z-1 .ls-mo2__time { padding: 0 3px; font-size: 9.5px; line-height: 1.05; }
+.ls-mo2.z-1 .ls-mo2__time .t-a, .ls-mo2.z-1 .ls-mo2__time .t-b { display: block; }
+.ls-mo2.z-1 .ls-mo2__time .t-sep { display: none; }
+.ls-mo2.z-1 .ls-mo2__time .t-b { opacity: .6; }
+.ls-mo2.z-1 .ls-mo2__corner { font-size: 10px; }
+.ls-mo2.z-1 .ls-mo2__date small { font-size: 9.5px; }
+.ls-mo2.z-1 .ls-mo2__date.is-today b { min-width: 20px; height: 20px; font-size: 12px; }
+.ls-mo2.z-1 .ls-mo2__name { letter-spacing: 0; padding: 0 1px; line-height: 1.1; }
+.ls-mo2.z-1 .ls-mo2__box { border-width: 1px; padding: 1px; }
+.ls-mo2.z-1 .ls-mo2__title strong { font-size: 15px; }
+
+@media (max-width: 767px) {
+  .ls-mo2 { gap: var(--omnix-space-3); }
+  .ls-mo2__legend { font-size: 12px; gap: 6px 12px; }
+  .ls-mo2__scroll { max-height: 70vh; }
+}
+/* ขนาดเล็ก: ชื่อไม่ตัดกลางคำ — ใช้ตัวพิมพ์ปกติ (แคบกว่า) บรรทัดเดียว ถ้ายาวเกินใส่ … */
+.ls-mo2.z-1 { --mo-col: 56px; --mo-fs: 10.5px; }
+.ls-mo2.z-1 .ls-mo2__name { text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; font-weight: 700; }
+/* แถบคำอธิบาย + ปุ่มย่อขยายอยู่แถวเดียวกัน (คำอธิบายกางแล้วลงบรรทัดใหม่) */
+.ls-mo2__bar { flex-wrap: nowrap; }
+.ls-mo2__legend-wrap { flex: 1 1 auto; }

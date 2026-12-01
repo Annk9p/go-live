@@ -1,5 +1,5 @@
 "use client";
-// หน้าตารางไลฟ์ (ใช้ร่วมกันทุกหน้า): ตัวกรอง → แจ้งเตือน Conflict → Matrix View / Calendar View (วัน/สัปดาห์/เดือน)
+// หน้าตารางไลฟ์ (ใช้ร่วมกันทุกหน้า): ตัวกรอง → แจ้งเตือน Conflict → ภาพรวมเดือน / Calendar View (วัน/สัปดาห์/เดือน)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
@@ -14,9 +14,9 @@ import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segmen
 import { MonthOverview } from "./MonthOverview";
 import { ReportBadge, ReportForm, ReportSection } from "./LiveReport";
 import { needsReport } from "@/lib/live-report";
-import { BarChart, Calendar, CalendarWeek, ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Filter, Grid, Group, List, Store, Table, Time, Video } from "./icons";
+import { BarChart, Calendar, CalendarWeek, ChevronLeft, ChevronRight, Download, Error as ErrorIcon, Filter, Grid, Group, List, Store, Time, Video } from "./icons";
 
-type View = "overview" | "matrix" | "calendar" | "list";
+type View = "overview" | "calendar" | "list";
 type CalMode = "day" | "week" | "month";
 
 export interface BoardProps {
@@ -56,7 +56,7 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "matrix", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "overview", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();
@@ -72,13 +72,14 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
   const isMobile = useIsMobile() || forceMobile;
   const [filtersOpen, setFiltersOpen] = useState(false);
-  // จอเล็ก: Matrix (หลายคอลัมน์) แสดงเป็นรายการแทน
-  const shown: View = isMobile && (view === "matrix" || !mobileViews.includes(view)) ? (mobileViews.includes("calendar") && view !== "matrix" ? "calendar" : "list") : view;
+  // จอเล็ก: มุมมองที่หน้านี้ไม่มีบนมือถือ → Calendar (ถ้ามี) หรือรายการ
+  const shown: View = isMobile && !mobileViews.includes(view) ? (mobileViews.includes("calendar") ? "calendar" : "list") : view;
 
   // จำรูปแบบการแสดงผลของแต่ละหน้า (ไม่จำตัวกรอง — เปิดหน้าใหม่ได้ค่าเริ่มต้นตามสเปกเสมอ)
   useEffect(() => {
     const v = storage.get<{ view: View; cal: CalMode }>(`live-schedule:view3:${pageKey}`);
-    if (v) { setView(v.view); setCal(v.cal); }
+    // มุมมอง Matrix ถูกเอาออกแล้ว — ค่าที่จำไว้เดิมเปลี่ยนเป็นภาพรวมเดือน
+    if (v) { setView((v.view as string) === "matrix" ? "overview" : v.view); setCal(v.cal); }
   }, [pageKey]);
   useEffect(() => { storage.set(`live-schedule:view3:${pageKey}`, { view, cal }); }, [pageKey, view, cal]);
 
@@ -108,7 +109,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   /* ---------- ช่วงวันที่ของมุมมองปัจจุบัน ---------- */
   // มือถือ + Calendar = ปฏิทินแบบแอป (แถบสัปดาห์ / ตารางเดือน แล้วรายการของวันที่เลือก)
   const mobileCal = isMobile && shown === "calendar";
-  const mode: CalMode = shown === "overview" ? "month" : mobileCal ? (cal === "month" ? "month" : "week") : shown === "matrix" ? "day" : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
+  const mode: CalMode = shown === "overview" ? "month" : mobileCal ? (cal === "month" ? "month" : "week") : shown === "list" ? (cal === "month" ? "week" : cal) : cal;
   const range = useMemo(() => {
     if (mode === "day") return { start: date, days: 1 };
     if (mode === "week") return { start: startOfWeek(date), days: 7 };
@@ -155,11 +156,6 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
     const ids = new Set(pageRows.map((s) => s.shopId));
     return (shopOptions ?? db.shops.filter((x) => ids.has(x.id))).filter((x) => (platform === "ALL" || x.platform === platform) && (x.active || ids.has(x.id)));
   }, [shopOptions, db.shops, pageRows, platform]);
-  // คอลัมน์ของ Matrix: Host = ทั้งหมด → ทุก Host ในขอบเขตหน้า · เลือก Host → คนเดียว
-  const matrixHosts = useMemo(() => {
-    if (host !== "ALL") { const m = membersById.get(host); return m ? [m] : []; }
-    return hostChoices;
-  }, [host, hostChoices, membersById]);
   const stats = useMemo(() => {
     const live = inRange.filter((s) => s.status !== "CANCELLED");
     return {
@@ -266,7 +262,6 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         ) : <>
         <Segment<View> label="รูปแบบการแสดงผล" value={shown} onChange={setView} options={[
           { value: "overview", label: <span className="ox-row" style={{ gap: 4 }}><Grid size={14} />ภาพรวมเดือน</span> },
-          ...(isMobile ? [] : [{ value: "matrix" as View, label: <span className="ox-row" style={{ gap: 4 }}><Table size={14} />Matrix</span> }]),
           { value: "calendar", label: <span className="ox-row" style={{ gap: 4 }}><Calendar size={14} />Calendar</span> },
           { value: "list", label: <span className="ox-row" style={{ gap: 4 }}><List size={14} />รายการ</span> },
         ]} />
@@ -287,15 +282,12 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           </span>
           <span className="ls-date-label">{label}</span>
         </>}
-        {shown === "matrix" && <span className="ox-xs ox-muted ls-hide-md">{matrixHosts.length} Host</span>}
         <span className="ox-filter-bar__spacer" style={{ flex: 1 }} />
         <Button variant="ghost" size="sm" className="ls-hide-sm" onClick={exportCsv} disabled={!inRange.length}><Download size={14} />ส่งออก CSV</Button>
       </div>
 
       {pageRows.length === 0 ? (
         <EmptyState title="ยังไม่มีตารางไลฟ์ในหน้านี้" action={emptyAction}>เมื่อผู้ดูแลระบบนำเข้าข้อมูลจาก Google Sheets ตารางจะแสดงที่นี่</EmptyState>
-      ) : shown === "matrix" ? (
-        <MatrixView date={date} rows={byDate.get(date) ?? []} hosts={membersById} columnsHosts={matrixHosts} fromH={fromH} toH={toH} settings={db.settings} onOpen={setOpen} conflictIds={conflicts.byId} today={today} />
       ) : shown === "overview" ? (
         <>
           {show.shop && overviewShops.length > 1 && (
@@ -346,45 +338,12 @@ function hourRange(events: Schedule[], fromH: number, toH: number, settings: { d
   return { startHour: s, endHour: e };
 }
 
-/* ---------- Matrix: Host = Column, เวลา = Row ---------- */
-function MatrixView({ date, rows, hosts, columnsHosts, fromH, toH, settings, onOpen, conflictIds, today }: {
-  date: string; rows: Schedule[]; hosts: Map<string, Member>; columnsHosts: Member[]; fromH: number; toH: number;
-  settings: { dayStartHour: number; dayEndHour: number }; onOpen: (id: string) => void; conflictIds: Map<string, string[]>; today: string;
-}) {
-  const columns = useMemo(() => {
-    const byHost = new Map<string, Schedule[]>();
-    for (const s of rows) (byHost.get(s.hostId) ?? byHost.set(s.hostId, []).get(s.hostId)!).push(s);
-    // ทุก Host ในขอบเขตเป็นคอลัมน์ (แม้ไม่มีไลฟ์วันนี้ — เห็นว่าใครว่าง) + Host ที่มีตารางแต่ไม่อยู่ในรายชื่อ (เช่น ถูกปิดใช้งาน)
-    const ids = [...columnsHosts.map((m) => m.id)];
-    if (columnsHosts.length !== 1) for (const id of byHost.keys()) if (!ids.includes(id)) ids.push(id);
-    return ids.map((id) => {
-      const m = hosts.get(id);
-      const events = byHost.get(id) ?? [];
-      const min = events.reduce((a, s) => a + (s.status === "CANCELLED" ? 0 : durationMinutes(s)), 0);
-      return {
-        key: id, date, isToday: date === today, events,
-        head: <><HostDot color={m?.color ?? "var(--omnix-fg-muted)"} /><span className="ls-truncate" style={{ fontWeight: 600, color: "var(--omnix-fg)" }} title={m?.name}>{m?.nickname || m?.name || events[0]?.hostName}</span><span className={`ox-num ls-col-meta${events.length ? "" : " is-free"}`}>{events.length ? `${events.length} · ${fmtHours(min)}` : "ว่าง"}</span></>,
-      };
-    });
-  }, [rows, hosts, columnsHosts, date, today]);
-
-  if (!columns.length) return <EmptyState title="ไม่มี Host ในขอบเขตนี้">เพิ่ม Host ได้ที่หน้า “จัดการพนักงาน”</EmptyState>;
-  return (
-    <>
-      {rows.length === 0 && <div className="ox-alert ox-alert--info">ไม่มีรายการไลฟ์ในวันที่ {fmtDY(date)} ตามตัวกรองที่เลือก — ลองเปลี่ยนวันที่หรือล้างตัวกรอง</div>}
-      <TimeGrid columns={columns} minCol={168} {...hourRange(rows, fromH, toH, settings)} onOpen={onOpen} conflictIds={conflictIds} hosts={hosts} today={today}
-        hideHostInEvent allowEmpty emptyText="" cornerLabel="เวลา" />
-    </>
-  );
-}
-
 /* ---------- มือถือ: แถบเดียวรวม "มุมมอง" + "ช่วงเวลา" (Active = Live Red) ---------- */
 function MobileViewBar({ views, shown, onView, mode, onMode }: { views: View[]; shown: View; onView: (v: View) => void; mode: CalMode; onMode: (m: CalMode) => void }) {
   const V: Record<View, { label: string; icon: ReactNode }> = {
     overview: { label: "ภาพรวม", icon: <Grid size={18} /> },
     calendar: { label: "Calendar", icon: <Calendar size={18} /> },
     list: { label: "รายการ", icon: <List size={18} /> },
-    matrix: { label: "Matrix", icon: <Table size={18} /> },
   };
   const modes: { value: CalMode; label: string; icon: ReactNode }[] =
     shown === "calendar" ? [{ value: "week", label: "สัปดาห์", icon: <CalendarWeek size={18} /> }, { value: "month", label: "เดือน", icon: <BarChart size={18} /> }]
@@ -522,7 +481,7 @@ function StatusBadge({ s }: { s: Schedule }) {
   return <span className={`ox-badge${cls}`}>{STATUS_LABEL[s.status]}</span>;
 }
 
-/* ---------- Time grid ที่ใช้ร่วมกัน (Matrix / วัน / สัปดาห์) ---------- */
+/* ---------- Time grid ที่ใช้ร่วมกัน (วัน / สัปดาห์) ---------- */
 interface Col { key: string; date: string; isToday: boolean; head: ReactNode; events: Schedule[] }
 
 function layoutLanes(events: Schedule[]) {
