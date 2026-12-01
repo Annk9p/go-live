@@ -39,7 +39,7 @@ export function ChartCard({ title, sub, legend, children, wide, empty }: { title
 
 const tooltipStyle = (t: Tok) => ({ background: t["--omnix-surface"], border: `1px solid ${t["--omnix-border"]}`, borderRadius: 8, color: t["--omnix-fg"], fontSize: 12 });
 
-export function LineSeries({ data, series, fmt }: { data: Record<string, string | number>[]; series: { key: string; name: string; color: string }[]; fmt: (v: number) => string }) {
+export function LineSeries({ data, series, fmt, tickFmt }: { data: Record<string, string | number>[]; series: { key: string; name: string; color: string }[]; fmt: (v: number) => string; tickFmt?: (v: number) => string }) {
   const t = useTokens();
   if (!t) return <div className="ox-skeleton" style={{ height: "100%" }} />;
   return (
@@ -47,7 +47,7 @@ export function LineSeries({ data, series, fmt }: { data: Record<string, string 
       <LineChart data={data} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
         <CartesianGrid vertical={false} stroke={t["--omnix-chart-grid"]} />
         <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: t["--omnix-chart-axis"], fontSize: 12 }} interval="preserveStartEnd" minTickGap={16} />
-        <YAxis tickLine={false} axisLine={false} tick={{ fill: t["--omnix-chart-axis"], fontSize: 12 }} tickFormatter={fmt} allowDecimals={false} width={48} />
+        <YAxis tickLine={false} axisLine={false} tick={{ fill: t["--omnix-chart-axis"], fontSize: 12 }} tickFormatter={tickFmt ?? fmt} allowDecimals={false} width={tickFmt ? 56 : 48} />
         <Tooltip contentStyle={tooltipStyle(t)} formatter={(v) => fmt(Number(v))} />
         {series.map((s) => <Line key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2} dot={false} activeDot={{ r: 5 }} isAnimationActive={false} />)}
       </LineChart>
@@ -75,9 +75,11 @@ export function BarH({ data, fmt, colorOf }: { data: { name: string; value: numb
 
 export const fmtN = new Intl.NumberFormat("th-TH", { maximumFractionDigits: 0 });
 export const fmtH = (v: number) => `${new Intl.NumberFormat("th-TH", { maximumFractionDigits: 1 }).format(v)} ชม.`;
+/** ตัวเลขย่อสำหรับแกนกราฟ: ฿12K · ฿1.2M */
+export const fmtBahtShort = (v: number) => `฿${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
 export const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
 
-export function Kpi({ label, value, delta, goodWhenDown, note, tone }: { label: string; value: string; delta?: number | null; goodWhenDown?: boolean; note?: string; tone?: "danger" }) {
+export function Kpi({ label, value, delta, goodWhenDown, note, tone, deltaLabel = "เทียบเดือนก่อน" }: { label: string; value: string; delta?: number | null; goodWhenDown?: boolean; note?: string; tone?: "danger"; deltaLabel?: string }) {
   const has = delta !== undefined && delta !== null && isFinite(delta);
   const up = has && delta! >= 0;
   const good = goodWhenDown ? !up : up;
@@ -88,7 +90,7 @@ export function Kpi({ label, value, delta, goodWhenDown, note, tone }: { label: 
       {has && (
         <div className={`ox-kpi__delta${good ? " is-up" : " is-down"}`}>
           <svg className="ox-ico" viewBox="0 0 24 24" aria-hidden><path d={up ? "m12 5-7 7 1.4 1.4L11 8.8V19h2V8.8l4.6 4.6L19 12z" : "m12 19 7-7-1.4-1.4L13 15.2V5h-2v10.2l-4.6-4.6L5 12z"} /></svg>
-          {`${delta! > 0 ? "+" : ""}${delta!.toFixed(1)}% เทียบเดือนก่อน`}
+          {`${delta! > 0 ? "+" : ""}${delta!.toFixed(1)}% ${deltaLabel}`}
         </div>
       )}
       {(note || !has) && <div className="ox-kpi__delta">{note ?? "—"}</div>}

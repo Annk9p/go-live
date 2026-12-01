@@ -6,9 +6,8 @@ import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { actualMinutes, canRecord, fmtBaht, initialInput, needsReport, ownerOf, REPORT_LABEL, toPayload, validateReport, type LiveReport, type ReportInput, type ReportStatus } from "@/lib/live-report";
 import { backend, backendMode, errorText, savedPin } from "@/lib/backend";
-import { overlaps } from "@/lib/conflicts";
 import { Button, Field, PlatformMark, useToast } from "./ui";
-import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Swap, Time, X } from "./icons";
+import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Time } from "./icons";
 
 const nowAbsMin = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
 
@@ -41,7 +40,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       {reportsState === "error" && <p className="ox-xs ox-muted">โหลดบันทึกล่าสุดไม่ได้ — ข้อมูลอาจไม่ใช่ล่าสุด</p>}
       {!r ? (
         <p className="ox-muted ls-report__empty">
-          {needsReport(s, nowAbs) ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — บันทึกยอดได้เมื่อจบรอบ" : "ยังไม่ถึงเวลาไลฟ์ · แจ้งยกเลิกหรือส่งต่อให้คนอื่นไลฟ์แทนล่วงหน้าได้"}
+          {needsReport(s, nowAbs) ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — บันทึกยอดได้เมื่อจบรอบ" : "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ"}
         </p>
       ) : (
         <dl className="ls-report__kv">
@@ -52,32 +51,34 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
           <dt>บันทึกโดย</dt><dd className="ox-xs ox-muted">{r.recordedByName} · {fmtTs(r.updatedAt)}</dd>
         </dl>
       )}
-      {allowed && (
+      {allowed && (r || started) && (
         <Button variant={r ? "secondary" : "primary"} className="ls-report__btn" onClick={onEdit}>
-          <Edit size={16} />{r ? "แก้ไขผลการไลฟ์" : started ? "บันทึกผลการไลฟ์" : "แจ้งยกเลิก / ส่งต่อ"}
+          <Edit size={16} />{r ? "แก้ไขผลการไลฟ์" : "บันทึกผลการไลฟ์"}
         </Button>
       )}
     </section>
   );
 }
 
+/** ยกเลิก / ส่งต่อ ไม่ต้องบันทึกในแอป: ทีมแก้ที่ชีตต้นทาง (ลบชื่อ/เปลี่ยนชื่อ Host) แล้วตารางอัปเดตตามรอบซิงก์ */
 const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: typeof CheckCircle }[] = [
   { value: "DONE", label: "ไลฟ์ครบ", hint: "ตามเวลาที่กำหนด", icon: CheckCircle },
   { value: "PARTIAL", label: "ไลฟ์ไม่ครบเวลา", hint: "ระบุเวลาจริง", icon: Time },
-  { value: "CANCELLED", label: "ยกเลิก", hint: "รอบนี้ไม่ได้ไลฟ์", icon: X },
-  { value: "HANDOVER", label: "ส่งต่อให้คนอื่น", hint: "มีคนไลฟ์แทน", icon: Swap },
 ];
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
 export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
-  const { me, hosts, membersById, putReport, dropReport, db, unlockSales } = useStore();
+  const { me, membersById, putReport, dropReport, unlockSales } = useStore();
   const toast = useToast();
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
   const owner = ownerOf(s);
-  // คนที่ไลฟ์จริงเมื่อไม่ได้เลือก "ส่งต่อ" = คนที่รับไลฟ์แทนครั้งก่อน (ถ้ามี) หรือเจ้าของรอบ
-  const baseLive = s.report?.liveHostId ?? owner;
-  const [v, setV] = useState<ReportInput>(() => initialInput(s, nowAbs));
+  // คนที่ไลฟ์ = Host ของรอบตามชีต (บันทึกเก่าที่เคยส่งต่อยังคงคนเดิมไว้)
+  const liveHostId = s.report?.liveHostId ?? owner;
+  const [v, setV] = useState<ReportInput>(() => {
+    const x = initialInput(s, nowAbs);
+    return x.status === "DONE" || x.status === "PARTIAL" ? x : { ...x, status: "DONE" };
+  });
   const [touched, setTouched] = useState(false);
   const [pin, setPin] = useState("");
   const [remember, setRemember] = useState(true);
@@ -89,13 +90,6 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const set = <K extends keyof ReportInput>(k: K, val: ReportInput[K]) => setV((x) => ({ ...x, [k]: val }));
   const errs = touched ? validateReport({ ...s, hostId: owner }, v, nowAbs) : {};
   const lived = v.status === "DONE" || v.status === "PARTIAL";
-  const liveHostId = v.status === "HANDOVER" ? v.liveHostId : baseLive;
-  const candidates = hosts.filter((h) => h.active && h.id !== owner);
-  // Host ที่มีไลฟ์อื่นทับช่วงเวลานี้อยู่แล้ว (ส่งต่อให้ได้ แต่จะขึ้นเป็นเวลาซ้อน)
-  const busyHosts = useMemo(() => {
-    const [a, b] = absInterval(s);
-    return new Set(db.schedules.filter((x) => x.id !== s.id && x.status !== "CANCELLED" && overlaps(a, b, ...absInterval(x))).map((x) => x.hostId));
-  }, [db.schedules, s]);
 
   async function submit() {
     setTouched(true);
@@ -114,7 +108,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
     if (remember) savedPin.set(me.id, pin); else savedPin.clear(me.id);
     putReport((res as { report: LiveReport }).report);
     void unlockSales(pin, remember); // โหลดยอดของตัวเองใหม่ (รวมรอบที่เพิ่งบันทึก)
-    toast("success", v.status === "HANDOVER" ? `ส่งต่อรอบนี้ให้ ${liveName} แล้ว` : "บันทึกผลการไลฟ์แล้ว");
+    toast("success", "บันทึกผลการไลฟ์แล้ว");
     onDone();
   }
 
@@ -136,7 +130,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         <legend className="ox-label ox-label--required">ผลของรอบนี้</legend>
         <div className="ls-rchoices" role="radiogroup">
           {STATUS_OPTIONS.map((o) => {
-            const disabled = !started && (o.value === "DONE" || o.value === "PARTIAL");
+            const disabled = !started;
             const Ico = o.icon;
             return (
               <label key={o.value} className={`ls-rchoice is-${o.value.toLowerCase()}${v.status === o.value ? " is-active" : ""}${disabled ? " is-disabled" : ""}`}>
@@ -150,16 +144,8 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         {errs.status && <span className="ox-error">{errs.status}</span>}
       </fieldset>
 
-      {v.status === "HANDOVER" && (
-        <Field label="ส่งต่อให้ใครไลฟ์แทน" required htmlFor="r-live" error={errs.liveHostId} help={busyHosts.has(v.liveHostId) ? <span className="ox-error">คนนี้มีไลฟ์อื่นช่วงเวลาเดียวกัน — จะขึ้นเป็นเวลาซ้อน</span> : "รอบนี้จะไปขึ้นในตารางของคนที่รับไลฟ์แทน และเขาบันทึกยอดต่อได้"}>
-          <select id="r-live" className="ox-control" value={v.liveHostId} onChange={(e) => set("liveHostId", e.target.value)} aria-invalid={!!errs.liveHostId}>
-            <option value="">— เลือก Host —</option>
-            {[...candidates.filter((h) => !busyHosts.has(h.id)), ...candidates.filter((h) => busyHosts.has(h.id))].map((h) => <option key={h.id} value={h.id}>{h.name}{h.nickname && h.nickname !== h.name ? ` (${h.nickname})` : ""}{busyHosts.has(h.id) ? " · ติดไลฟ์ช่วงนี้" : ""}</option>)}
-          </select>
-        </Field>
-      )}
 
-      {lived && liveHostId !== owner && <p className="ox-xs ox-muted">ผู้ไลฟ์: {membersById.get(liveHostId)?.name ?? liveHostId} (ไลฟ์แทน {membersById.get(owner)?.name ?? owner})</p>}
+      {liveHostId !== owner && <p className="ox-xs ox-muted">ผู้ไลฟ์: {membersById.get(liveHostId)?.name ?? liveHostId} (ไลฟ์แทน {membersById.get(owner)?.name ?? owner})</p>}
 
       {v.status === "PARTIAL" && (
         <div className="ls-two-col ls-rform__times">
@@ -177,8 +163,8 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         </Field>
       )}
 
-      <Field label={v.status === "CANCELLED" || v.status === "PARTIAL" ? "เหตุผล" : "หมายเหตุ"} required={v.status === "CANCELLED" || v.status === "PARTIAL"} htmlFor="r-note" error={errs.note}>
-        <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "CANCELLED" ? "เช่น ไม่สบาย, ระบบล่ม, ร้านงดไลฟ์" : v.status === "PARTIAL" ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
+      <Field label={v.status === "PARTIAL" ? "เหตุผลที่ไลฟ์ไม่ครบ" : "หมายเหตุ"} required={v.status === "PARTIAL"} htmlFor="r-note" error={errs.note}>
+        <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "PARTIAL" ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
       </Field>
 
       <div className="ls-rform__pin">
@@ -195,7 +181,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         {s.report && <Button type="button" variant="ghost" className="ls-rform__clear" disabled={busy} onClick={() => void clear()}><ErrorCircle size={16} />ล้างบันทึก</Button>}
         <span className="ls-rform__spacer" />
         <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>ยกเลิก</Button>
-        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังบันทึก…" : v.status === "HANDOVER" ? "ส่งต่อรอบนี้" : "บันทึกผล"}</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? "กำลังบันทึก…" : "บันทึกผล"}</Button>
       </div>
     </form>
   );
