@@ -1385,3 +1385,57 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 @media (pointer: coarse) { html, body { overscroll-behavior-y: contain; } }
 @media (max-width: 767px) { .ls-refresh-btn { width: 40px; height: 40px; } }
 .ls-ws-card.is-user { background: var(--omnix-surface-2); } .ls-ws-card.is-user .ls-ws-card__k { margin-top: 0; }
+
+/* ---------- แถบมุมมอง/เดือน: ปุ่มทรงแคปซูล (มนสุด) ตามตัวอย่าง ---------- */
+.ls-toolbar > .ox-segment:first-child { border-radius: 999px; padding: 5px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); box-shadow: 0 4px 16px -6px rgb(29 29 31 / .12); gap: 2px; }
+.ls-toolbar > .ox-segment:first-child button { border-radius: 999px; height: 44px; padding: 0 24px; gap: 8px; font-weight: 600; color: var(--omnix-fg-muted); }
+.ls-toolbar > .ox-segment:first-child button svg { width: 20px; height: 20px; }
+.ls-toolbar > .ox-segment:first-child button.is-active { background: linear-gradient(180deg, #ef2a44, var(--ls-live)); color: #fff; box-shadow: 0 6px 14px -4px rgb(225 18 45 / .45); }
+.ls-toolbar > .ox-segment:not(:first-child) { border-radius: 999px; padding: 4px; }
+.ls-toolbar > .ox-segment:not(:first-child) button { border-radius: 999px; }
+.ls-monthnav { border-radius: 999px; height: 54px; padding: 0 8px; box-shadow: 0 4px 16px -6px rgb(29 29 31 / .12); }
+.ls-monthnav button { border-radius: 999px; width: 42px; height: 42px; }
+.ls-monthnav__label { font-size: 18px; font-weight: 800; min-width: 200px; }
+.ls-today-btn { height: 50px; padding: 0 26px; border: 1px solid color-mix(in srgb, var(--ls-live) 14%, transparent); box-shadow: 0 4px 14px -6px rgb(225 18 45 / .25); font-weight: 800; }
+.ls-csv-btn { border-radius: 999px !important; height: 50px; padding: 0 24px; gap: 10px; box-shadow: 0 4px 16px -6px rgb(29 29 31 / .12); }
+.ls-csv-btn svg { width: 20px; height: 20px; }
+@media (max-width: 1099px) {
+  .ls-toolbar > .ox-segment:first-child button { padding: 0 16px; height: 40px; }
+  .ls-monthnav { height: 48px; } .ls-monthnav__label { min-width: 150px; font-size: 16px; }
+  .ls-today-btn, .ls-csv-btn { height: 44px; padding: 0 18px; }
+}
+/* มือถือ: แถบมุมมองเป็นแคปซูลเหมือนกัน */
+.ls-mbar { border-radius: 999px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); box-shadow: 0 4px 16px -6px rgb(29 29 31 / .12); padding: 4px; }
+.ls-mbar__btn { border-radius: 999px !important; }
+.ls-mbar__btn.is-active { background: linear-gradient(180deg, #ef2a44, var(--ls-live)); box-shadow: 0 6px 14px -4px rgb(225 18 45 / .45); }
+.ls-mbar__btn.is-mode.is-current { background: var(--omnix-accent-soft); box-shadow: none; }
+.ls-date-nav .ox-btn { border-radius: 999px; }
+
+/* =====================================================================
+   ปุ่มทั้งแอปเป็นทรงแคปซูล (มนสุด) · ปุ่มไอคอนล้วน = วงกลม
+   ===================================================================== */
+.ox-btn { border-radius: 999px !important; padding-left: 18px; padding-right: 18px; font-weight: 600; }
+.ox-btn--sm { padding-left: 14px; padding-right: 14px; }
+.ox-btn--icon { border-radius: 50% !important; padding: 0; aspect-ratio: 1; }
+.ox-btn--primary { background: linear-gradient(180deg, #ef2a44, var(--ls-live)); border-color: transparent; box-shadow: 0 6px 14px -6px rgb(225 18 45 / .45); }
+.ox-btn--primary:hover:not(:disabled) { background: linear-gradient(180deg, #f23a52, #d10f28); }
+.ox-btn--primary:disabled { box-shadow: none; }
+.ox-btn--secondary { background: var(--omnix-surface); border: 1px solid var(--omnix-border); box-shadow: 0 2px 8px -4px rgb(29 29 31 / .12); }
+.ox-btn--secondary:hover:not(:disabled) { background: var(--omnix-surface-2); }
+.ox-btn--danger { box-shadow: 0 6px 14px -6px rgb(220 38 38 / .4); }
+/* Segmented control ทุกที่ */
+.ox-segment { border-radius: 999px !important; padding: 4px; }
+.ox-segment button { border-radius: 999px !important; padding-left: 16px; padding-right: 16px; }
+/* ชิป / ปุ่มย่อยต่าง ๆ */
+.ox-chip { border-radius: 999px; }
+.ls-ms__actions button, .ls-ms__btn { border-radius: 999px !important; }
+.ls-ms__btn { padding: 0 16px; }
+.ls-mo2__zoom { border-radius: 999px; padding: 4px; }
+.ls-mo2__zoom button { border-radius: 50%; width: 34px; height: 34px; }
+.ls-filter-card__reset, .ls-filter-toggle .ox-btn { border-radius: 999px !important; }
+.ls-auth__submit, .ls-auth__actions .ox-btn { border-radius: 999px !important; }
+.ls-pw-row .ox-btn { flex: 0 0 auto; }
+.ls-report__btn { border-radius: 999px !important; }
+.ls-rform__foot .ox-btn, .ox-modal__foot .ox-btn { border-radius: 999px !important; }
+.ls-me-pending .ox-btn { border-radius: 999px !important; }
+.ls-hello .ox-btn { border-radius: 999px; }
