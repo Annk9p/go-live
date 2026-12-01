@@ -1103,3 +1103,76 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   .ls-sum-dates .ox-control { min-width: 0; width: 100%; }
 }
 @media (max-width: 767px) { .ox-kpi-grid.ls-kpi-5 > :first-child { grid-column: 1 / -1; } }
+
+/* ---------- ภาพรวมเดือน: กรอบรวมชื่อ · รอบของฉัน · เวลางาน · เสาร์–อาทิตย์ ---------- */
+.ls-mo2 { --mo-work: #eef3ff; --mo-work-fg: #1d4ed8; --mo-off: #f6f7f9; --mo-we: rgb(124 58 237 / .11); --mo-we-head: #f3edff; --mo-we-fg: #6d28d9; --mo-me: #ffe5e7; --mo-me-line: #e1122d; --mo-me-fg: #b3001b; }
+:root.dark .ls-mo2, :root[data-theme="dark"] .ls-mo2 { --mo-work: #172554; --mo-work-fg: #93c5fd; --mo-off: #161b22; --mo-we: rgb(167 139 250 / .10); --mo-we-head: #2e1f4d; --mo-we-fg: #c4b5fd; --mo-me: #3a1520; --mo-me-line: #ff5a6e; --mo-me-fg: #ffb3bd; }
+
+/* คอลัมน์เวลาแบบช่วง 00:00-01:00 */
+.ls-mo2__corner, .ls-mo2__time { min-width: 100px; }
+.ls-mo2__time { font-size: 12px; font-weight: 500; letter-spacing: .01em; }
+.ls-mo2__time.is-work { background: var(--mo-work); color: var(--mo-work-fg); font-weight: 700; box-shadow: inset 3px 0 0 var(--mo-work-fg); }
+
+/* นอกเวลางาน: ช่องว่างจางลง */
+.ls-mo2__cell.is-free.is-off { background: color-mix(in srgb, var(--mo-free) 45%, var(--mo-off)); }
+
+/* เสาร์–อาทิตย์: ไฮไลต์เฉพาะหัวคอลัมน์ (สีม่วงอ่อน) */
+.ls-mo2__date.is-weekend { background: var(--mo-we-head); }
+.ls-mo2__date.is-weekend small, .ls-mo2__date.is-weekend b { color: var(--mo-we-fg); }
+.ls-mo2__date.is-weekend.is-today b { color: #fff; }
+
+/* ช่องมีไลฟ์: กรอบมุมโค้ง ชื่อเดียวกันต่อกันรวมเป็นกรอบเดียว ชื่ออยู่กลาง */
+.ls-mo2__cell.is-live { position: relative; padding: 0; }
+.ls-mo2__date { min-width: 96px; }
+
+.ls-mo2__box { position: absolute; inset: 3px; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; border: 1.5px solid var(--mo-line); border-radius: 10px; background: var(--omnix-surface); padding: 2px; overflow: hidden; }
+.ls-mo2__name { max-width: none; text-transform: uppercase; letter-spacing: .01em; font-weight: 700; font-size: 12.5px; border-radius: 6px; color: var(--omnix-fg); white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+.ls-mo2__name.is-conflict { box-shadow: none; }
+
+/* รอบของฉัน (Host ที่เข้าสู่ระบบ) = สีแดง */
+.ls-mo2__box.is-mine { background: var(--mo-me); border-color: var(--mo-me-line); }
+.ls-mo2__name.is-mine { color: var(--mo-me-fg); }
+.ls-mo2__name.is-mine:hover { background: color-mix(in srgb, var(--mo-me-line) 12%, transparent); }
+
+/* เวลาซ้อน: กรอบประแดง + จุดเตือน */
+.ls-mo2__box.is-conflict { border-style: dashed; border-color: var(--omnix-danger-fg); }
+.ls-mo2__name.is-conflict::after { content: " !"; color: var(--omnix-danger-fg); }
+
+/* คำอธิบายสัญลักษณ์ */
+.ls-mo2__legend i.is-live { border-radius: 5px; border-width: 1.5px; }
+.ls-mo2__legend i.is-mine { background: var(--mo-me); border: 1.5px solid var(--mo-me-line); border-radius: 5px; }
+.ls-mo2__legend i.is-work { background: var(--mo-work); border: 0; box-shadow: inset 3px 0 0 var(--mo-work-fg); }
+.ls-mo2__legend i.is-weekend { background: var(--mo-we-head); border-color: color-mix(in srgb, var(--mo-we-fg) 30%, transparent); }
+.ls-mo2__legend i.is-conflict { border-style: dashed; border-radius: 5px; }
+
+@media (max-width: 767px) {
+  .ls-mo2__corner, .ls-mo2__time { min-width: 86px; font-size: 11px; }
+  .ls-mo2__date { min-width: 84px; }
+  .ls-mo2__name { font-size: 12px; letter-spacing: .01em; }
+  .ls-mo2__box { inset: 2px; border-radius: 8px; }
+}
+/* ทุกแถว (1 ชั่วโมง) สูงเท่ากันเสมอ แม้ทั้งแถวถูกกรอบรวมจากแถวบนคลุม → ป้ายเวลาตรงกับแถว */
+.ls-mo2__table tbody tr { height: 36px; }
+.ls-mo2__table tbody th.ls-mo2__time { height: 36px; }
+.ls-mo2__cell { height: auto; }
+@media (max-width: 767px) { .ls-mo2__table tbody tr, .ls-mo2__table tbody th.ls-mo2__time { height: 34px; } }
+
+/* การ์ดไลฟ์วันนี้: แยกป้าย เสร็จแล้ว (เขียว) · คงเหลือ (แดง) */
+.ls-pills { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.ls-pills .ls-pill-ok, .ls-pills .ls-pill-left,
+.ls-me-wrap .ls-pills .ls-pill-ok, .ls-me-wrap .ls-pills .ls-pill-left {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 600; line-height: 1.4; white-space: nowrap;
+}
+.ls-pills .ls-pill-ok svg, .ls-pills .ls-pill-left svg { margin-top: 0; flex: 0 0 auto; }
+.ls-pills b { font-weight: 700; }
+.ls-pill-left { background: var(--omnix-accent-soft); color: color-mix(in srgb, var(--omnix-accent) 85%, #000); }
+@media (max-width: 767px) {
+  .ls-pills { gap: 4px; }
+  .ls-pills .ls-pill-ok, .ls-pills .ls-pill-left, .ls-me-wrap .ls-pills .ls-pill-ok, .ls-me-wrap .ls-pills .ls-pill-left { font-size: 11px; padding: 2px 7px; gap: 3px; }
+  .ls-pills svg { width: 12px; height: 12px; }
+}
+/* ป้ายแบบสีทึบ: เสร็จแล้ว = เขียว · คงเหลือ = แดง · ค่าเป็น 0 = เทา */
+.ls-pills .ls-pill-ok, .ls-me-wrap .ls-pills .ls-pill-ok { background: #16a34a; color: #fff; }
+.ls-pills .ls-pill-left, .ls-me-wrap .ls-pills .ls-pill-left { background: var(--ls-live); color: #fff; }
+.ls-pills .is-zero, .ls-me-wrap .ls-pills .is-zero { background: #6e6e73; color: #fff; } /* เทาเข้มพอให้ตัวขาวอ่านชัด */

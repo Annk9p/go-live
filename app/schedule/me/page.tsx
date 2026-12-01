@@ -73,7 +73,10 @@ function MyPage() {
               <div className="ox-kpi__label"><Video size={18} className="ls-kpi-ico is-live" />ไลฟ์วันนี้</div>
               <div className="ox-kpi__value">{view.todayLive}</div>
               <div className="ox-kpi__delta">{view.todayLive
-                ? <span className="ls-pill-ok"><CheckCircle size={14} />เสร็จแล้ว {view.doneToday} · เหลือ {view.todayLive - view.doneToday}</span>
+                ? <span className="ls-pills">
+                    <span className={`ls-pill-ok${view.doneToday ? "" : " is-zero"}`}><CheckCircle size={14} />เสร็จแล้ว <b className="ox-num">{view.doneToday}</b></span>
+                    <span className={`ls-pill-left${view.todayLive - view.doneToday ? "" : " is-zero"}`}><Time size={14} />คงเหลือ <b className="ox-num">{view.todayLive - view.doneToday}</b></span>
+                  </span>
                 : "ไม่มีไลฟ์วันนี้"}</div>
             </div>
             <div className="ox-kpi">
