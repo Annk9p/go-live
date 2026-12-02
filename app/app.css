@@ -288,11 +288,6 @@
 }
 
 /* ---------- ตามภาพอ้างอิง: การ์ดสถานะท้าย Sidebar · หัวเรื่องใน Header · สถานะระบบ ---------- */
-.ls-ws-card { margin: var(--omnix-space-3); padding: var(--omnix-space-4); border-radius: var(--omnix-radius-xl); background: var(--omnix-accent-soft); display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
-.ls-ws-card__title { font-weight: 600; color: var(--omnix-accent); }
-.ls-ws-card__line { font-size: 12px; color: var(--omnix-accent); }
-.ls-ws-card__k { font-size: 11px; color: var(--omnix-fg-muted); margin-top: var(--omnix-space-3); }
-.ls-ws-card__me { display: flex; align-items: center; gap: var(--omnix-space-2); margin-top: 4px; min-width: 0; }
 .ls-header__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ls-header__h { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ls-header__sub { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--omnix-fg-muted); white-space: nowrap; min-width: 0; overflow: hidden; }
@@ -449,10 +444,6 @@ a.ls-status:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); 
 @media (max-width: 1023px) { .ls-header { height: calc(60px + env(safe-area-inset-top)); } }
 .ls-sidebar__top { padding-top: env(safe-area-inset-top); height: calc(76px + env(safe-area-inset-top)); }
 @media (max-width: 767px) {
-  /* การ์ดสถานะใน Sidebar แบบย่อ ให้เหลือพื้นที่เมนูมากขึ้น */
-  .ls-ws-card { margin: 8px 12px; padding: 10px 12px; }
-  .ls-ws-card__title, .ls-ws-card__k { display: none; }
-  .ls-ws-card__me { margin-top: 6px; }
   /* กันการซูมอัตโนมัติของ iPhone ตอนแตะช่องกรอก (ตัวอักษร ≥ 16px) */
   input.ox-control, select.ox-control, textarea.ox-control { font-size: 16px; }
 }
@@ -1040,8 +1031,6 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
   .ls-sidebar__top { padding-left: var(--omnix-space-4); }
   .ls-sidebar .ox-nav-item, .ls-nav-toggle { padding: 9px 10px; }
   .ls-nav-label { padding: var(--omnix-space-4) 10px var(--omnix-space-2); }
-  .ls-ws-card { margin: 8px 10px; padding: 10px 12px; }
-  .ls-ws-card__title, .ls-ws-card__k { display: none; }
   .ls-header { padding: 0 var(--omnix-space-5); }
   .ls-main-inner { padding: var(--omnix-space-5); }
   .ox-page-head { flex-wrap: wrap; }
@@ -1384,7 +1373,6 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 /* ปิด "ดึงลงแล้วโหลดหน้าใหม่" ของเบราว์เซอร์ ใช้แบบของแอปแทน (โหลดเฉพาะข้อมูล ไม่โหลดทั้งหน้า) */
 @media (pointer: coarse) { html, body { overscroll-behavior-y: contain; } }
 @media (max-width: 767px) { .ls-refresh-btn { width: 40px; height: 40px; } }
-.ls-ws-card.is-user { background: var(--omnix-surface-2); } .ls-ws-card.is-user .ls-ws-card__k { margin-top: 0; }
 
 /* ---------- แถบมุมมอง/เดือน: ปุ่มทรงแคปซูล (มนสุด) ตามตัวอย่าง ---------- */
 .ls-toolbar > .ox-segment:first-child { border-radius: 999px; padding: 5px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); box-shadow: 0 4px 16px -6px rgb(29 29 31 / .12); gap: 2px; }
@@ -1478,8 +1466,6 @@ body { background: var(--g-page) fixed; }
 .ls-sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--omnix-surface) 92%, transparent) 0%, color-mix(in srgb, var(--omnix-surface) 84%, #fff1f3) 100%); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-right-color: var(--ls-card-border); }
 .ls-sidebar .ox-nav-item { border-radius: 999px; }
 .ls-sidebar .ox-nav-item.is-active { background: var(--g-red-soft); color: var(--ls-live); font-weight: 700; box-shadow: inset 0 0 0 1px rgb(225 18 45 / .10); }
-.ls-ws-card { background: var(--g-red-soft); }
-.ls-ws-card.is-user { background: linear-gradient(135deg, var(--omnix-surface), color-mix(in srgb, var(--omnix-surface-2) 70%, #fff1f3)); }
 
 /* การ์ดทั่วไป: ขาวไล่เฉดบางมาก */
 .ox-card, .ox-chart, .ox-table-wrap:not(:has(> .ox-table--data)), .ls-report, .ls-filter-card { background-image: var(--g-card); }
@@ -1905,7 +1891,7 @@ button.ls-home-alert:hover, a.ls-home-alert:hover { background: var(--omnix-surf
 .ls-kpi__unit { font-size: 15px; font-weight: 600; color: var(--omnix-fg-muted); margin-left: 6px; letter-spacing: 0; }
 .ls-home-kpis.ls-kpis.has-conflict { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .ls-home-grid { align-items: stretch; }
-@media (max-width: 1099px) { .ls-home-kpis.ls-kpis.has-conflict { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1399px) { .ls-home-kpis.ls-kpis.has-conflict { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 767px) { .ls-home-kpis.ls-kpis.has-conflict { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 767px) {
   .ls-home-card.ls-home-live { padding: 0; }
@@ -1952,3 +1938,26 @@ button.ls-home-alert:hover, a.ls-home-alert:hover { background: var(--omnix-surf
 /* Shopee: ใช้โลโก้รูปภาพ (ไล่สีส้ม→แดงในตัว) เต็มกรอบ */
 .ls-app-ico--shopee { background: transparent; }
 .ls-app-ico > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* ===== Sidebar: การ์ดผู้ใช้ + สถานะซิงก์ (แบบกะทัดรัด) ===== */
+.ls-me-card { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; margin: var(--omnix-space-3); padding: 8px; border-radius: 16px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border, var(--omnix-border)); }
+.ls-me-card__main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border-radius: 12px; color: inherit; text-decoration: none; }
+a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: none; }
+.ls-me-card__av { position: relative; flex: 0 0 auto; display: inline-grid; }
+.ls-me-card__dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--omnix-surface); background: #22c55e; }
+.ls-me-card__dot.is-warn { background: #f59e0b; }
+.ls-me-card__dot.is-demo { background: var(--omnix-fg-muted); }
+.ls-me-card__text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ls-me-card__name { display: flex; align-items: baseline; gap: 5px; min-width: 0; font-size: 14px; line-height: 1.3; }
+.ls-me-card__name strong { font-weight: 600; min-width: 0; }
+.ls-me-card__role { flex: 0 0 auto; font-size: 12px; color: var(--omnix-fg-muted); }
+.ls-me-card__sub { font-size: 12px; line-height: 1.3; color: var(--omnix-fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-me-card__sub.is-warn { color: var(--omnix-warning-fg); font-weight: 600; }
+.ls-me-card__sync { flex: 0 0 auto; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--omnix-fg-muted); cursor: pointer; }
+.ls-me-card__sync:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); }
+.ls-me-card__sync:disabled { cursor: progress; }
+@media (max-width: 1099px) {
+  .ls-me-card { margin: 8px 10px; }
+  /* เมนูข้างแคบ: เหลือชื่อ + สถานะซิงก์ (ปุ่มซิงก์มีที่แถบบนอยู่แล้ว) */
+  .ls-me-card__role, .ls-me-card__sync { display: none; }
+}

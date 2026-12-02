@@ -14,7 +14,7 @@ import { AvatarEditor } from "./AvatarEditor";
 import { FeedbackProvider, useFeedback } from "./Feedback";
 import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
-import { LangProvider, LangToggle, fmtLongIn, fmtTsIn, useLang } from "@/lib/i18n";
+import { LangProvider, LangToggle, fmtAgoIn, fmtLongIn, fmtTsIn, useLang } from "@/lib/i18n";
 import { backend, errorText } from "@/lib/backend";
 import type { PublishedData } from "@/lib/published";
 import { DEFAULT_SHEET_ID, readSheet, sheetIdFromUrl } from "@/lib/sheet-sync";
@@ -270,26 +270,44 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-/** การ์ดท้าย Sidebar: สถานะพื้นที่ทำงาน (ข้อมูลตัวอย่าง / Auto Sync) + ผู้ที่เข้าสู่ระบบ */
+/** การ์ดท้าย Sidebar (แบบกะทัดรัด): รูป + ชื่อ/บทบาท · แอดมินเห็นสถานะซิงก์ (จุดสี + เวลาที่ผ่านมา) และปุ่มซิงก์ทันที */
 function WorkspaceCard() {
   const { db, me, isAdmin, hasDemo } = useStore();
   const { t, lang } = useLang();
-  const sync = db.settings.autoSyncEnabled ? t(`Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที`, `Auto Sync every ${db.settings.autoSyncIntervalMin} min`) : t("Auto Sync ปิดอยู่", "Auto Sync off");
-  return (
-    <div className={`ls-ws-card${isAdmin ? "" : " is-user"}`}>
-      {/* สถานะข้อมูล/การซิงก์ แสดงเฉพาะแอดมิน */}
-      {isAdmin && <>
-        <div className="ls-ws-card__title">{t("สถานะพื้นที่ทำงาน", "Workspace status")}</div>
-        <div className="ls-ws-card__line">
-          {db.published ? t("ข้อมูลจริงจาก Google Sheets", "Live data from Google Sheets") : hasDemo ? t("ข้อมูลตัวอย่าง · โหมดทดลอง", "Sample data · trial mode") : <>{t("ข้อมูลจริง", "Live data")} · {sync}</>}
-        </div>
-        <div className="ls-ws-card__line">{db.published ? <>{t("ซิงก์ล่าสุด", "Last sync")} {fmtTsIn(lang, db.published.generatedAt)}</> : hasDemo ? sync : null}</div>
-      </>}
-      <div className="ls-ws-card__k">{t("เข้าสู่ระบบเป็น", "Signed in as")}</div>
-      <div className="ls-ws-card__me">
+  const status = useSystemStatus();
+  const { busy, run } = useRefreshAction();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);
+  const at = db.published?.generatedAt;
+  const role = isAdmin ? "Admin" : `${t("พนักงาน", "Staff")}${me.isHost ? " · MC" : ""}`;
+  const autoSync = db.settings.autoSyncEnabled ? t(`Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที`, `Auto Sync every ${db.settings.autoSyncIntervalMin} min`) : t("Auto Sync ปิดอยู่", "Auto Sync off");
+  const tone = !isAdmin ? "none" : at ? status.tone : hasDemo ? "demo" : status.tone;
+  const sub = !isAdmin ? null
+    : at ? (status.tone === "warn" ? `${status.text} · ${fmtAgoIn(lang, at, now)}` : `${t("ซิงก์ชีต", "Sheet synced")} ${fmtAgoIn(lang, at, now)}`)
+    : hasDemo ? t("ข้อมูลตัวอย่าง · โหมดทดลอง", "Sample data · trial mode") : autoSync;
+  const body = (
+    <>
+      <span className="ls-me-card__av">
         <Avatar member={me} />
-        <span style={{ minWidth: 0 }}><span className="ls-truncate" style={{ display: "block", fontWeight: 600 }}>{me.name}</span><span className="ox-xs ox-muted">{isAdmin ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน", "Staff")}{me.isHost ? " · MC" : ""}</span></span>
-      </div>
+        {isAdmin && <span className={`ls-me-card__dot is-${tone}`} aria-hidden />}
+      </span>
+      <span className="ls-me-card__text">
+        <span className="ls-me-card__name"><strong className="ls-truncate">{me.name}</strong><span className="ls-me-card__role">· {role}</span></span>
+        {sub && <span className={`ls-me-card__sub is-${tone}`} title={at ? `${t("ซิงก์ล่าสุด", "Last sync")} ${fmtTsIn(lang, at)}` : undefined}>{sub}</span>}
+      </span>
+    </>
+  );
+  return (
+    <div className="ls-me-card">
+      {isAdmin
+        ? <Link href={db.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className="ls-me-card__main" aria-label={`${me.name} · ${role} · ${sub ?? ""}`}>{body}</Link>
+        : <div className="ls-me-card__main">{body}</div>}
+      {isAdmin && (
+        <button type="button" className="ls-me-card__sync" onClick={() => void run()} disabled={busy}
+          aria-label={t("ซิงก์จากชีตทันที", "Sync from sheet now")} title={t("ซิงก์จาก Google Sheets ทันที", "Sync from Google Sheets now")}>
+          <Refresh size={18} className={busy ? "is-spin" : undefined} />
+        </button>
+      )}
     </div>
   );
 }

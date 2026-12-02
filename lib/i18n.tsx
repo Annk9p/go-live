@@ -41,6 +41,15 @@ export const fmtLongIn = (lang: Lang, date: string) =>
 export const fmtTsIn = (lang: Lang, iso: string | null | undefined) =>
   iso ? fmt(lang, "ts", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }).format(new Date(iso)) : "—";
 
+/** เวลาที่ผ่านมา: เมื่อสักครู่ · 12 นาทีที่แล้ว · 3 ชม.ที่แล้ว · เกิน 1 วัน = วันเวลาเต็ม */
+export const fmtAgoIn = (lang: Lang, iso: string, nowMs: number) => {
+  const min = Math.max(0, Math.floor((nowMs - new Date(iso).getTime()) / 60_000));
+  if (min < 1) return lang === "en" ? "just now" : "เมื่อสักครู่";
+  if (min < 60) return lang === "en" ? `${min} min ago` : `${min} นาทีที่แล้ว`;
+  if (min < 1440) { const h = Math.floor(min / 60); return lang === "en" ? `${h} h ago` : `${h} ชม.ที่แล้ว`; }
+  return fmtTsIn(lang, iso);
+};
+
 /** ปุ่มสลับภาษา TH | EN */
 export function LangToggle({ className = "" }: { className?: string }) {
   const { lang, setLang } = useLang();
