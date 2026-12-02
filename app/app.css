@@ -1586,4 +1586,14 @@ body { background: var(--g-page) fixed; }
   .ls-mo2__title { flex-wrap: wrap; }
   .ls-mo2__vis { order: 5; }
 }
-.ls-nav-hidden { margin-left: auto; padding: 0 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 600; }
+
+/* ===== เมนูข้าง: แอดมินซ่อน/แสดงร้านให้พนักงาน ===== */
+.ls-shop-row { display: flex; align-items: center; gap: 2px; }
+.ls-shop-row > .ls-shop-link { flex: 1; min-width: 0; }
+.ls-shop-row.is-hidden > .ls-shop-link:not(.is-active) { color: var(--omnix-fg-muted); text-decoration: line-through; text-decoration-color: rgba(180,83,9,.45); }
+.ls-shop-eye { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: var(--omnix-fg-muted); cursor: pointer; opacity: .55; transition: opacity .15s, background .15s; }
+.ls-shop-row:hover .ls-shop-eye, .ls-shop-eye:focus-visible { opacity: 1; }
+.ls-shop-eye:hover { background: var(--omnix-surface-2); color: var(--omnix-fg); }
+.ls-shop-row.is-hidden .ls-shop-eye { opacity: 1; color: #b45309; }
+.ls-shop-eye:disabled { cursor: progress; opacity: .3; }
+@media (hover: none) { .ls-shop-eye { opacity: 1; } }

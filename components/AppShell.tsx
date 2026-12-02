@@ -12,6 +12,7 @@ import { fmtLong, fmtTs, todayBangkok } from "@/lib/time";
 import { Avatar, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
 import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
+import { EyeIcon } from "./LiveReport";
 import appIcon from "@/assets/go-live-icon.png";
 import {
   BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, Cog, Error as ErrorIcon, File, Grid, Group,
@@ -147,7 +148,16 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
   const shops = shopsOf(platform);
   const key = `live-schedule:nav:${p.slug}`;
   const pathname = usePathname();
-  const { shopsById, hiddenShops } = useStore();
+  const { shopsById, hiddenShops, setShopHidden, isAdmin } = useStore();
+  const toast = useToast();
+  const [busyShop, setBusyShop] = useState<string | null>(null);
+  // แอดมิน: ซ่อน/แสดงร้านให้พนักงานได้จากเมนูนี้ (ใช้ค่าเดียวกับปุ่มในภาพรวมเดือน)
+  const toggleHidden = async (id: string, name: string, hide: boolean) => {
+    setBusyShop(id);
+    const ok = await setShopHidden(id, hide);
+    setBusyShop(null);
+    toast(ok ? "success" : "danger", ok ? (hide ? `ซ่อน ${name} จากพนักงานแล้ว` : `แสดง ${name} ให้พนักงานเห็นแล้ว`) : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+  };
   const shopId = useSearchParams().get("id");
   const currentShop = pathname === "/shop" && shopId ? shopId : null;
   const here = pathname === `/platform/${p.slug}` || (!!currentShop && shopsById.get(currentShop)?.platform === platform);
@@ -169,11 +179,21 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
           {shops.length > 0 && <div className="ls-subnav__label">ร้านค้า</div>}
           {shops.map((s) => {
             const active = currentShop === s.id;
+            const hidden = hiddenShops.has(s.id);
             return (
-              <Link key={s.id} href={`/shop?id=${s.id}`} className={`ox-nav-item ls-shop-link${active ? " is-active" : ""}${s.active ? "" : " is-inactive"}`} aria-current={active ? "page" : undefined} title={s.active ? s.name : `${s.name} (ปิดใช้งาน)`}>
-                <StoreIcon size={14} /><span className="ls-truncate">{s.name}</span>{!s.active && <span className="ox-xs ox-muted">ปิด</span>}
-                {hiddenShops.has(s.id) && <span className="ox-xs ls-nav-hidden" title="ซ่อนจากพนักงาน">ซ่อน</span>}
-              </Link>
+              <div key={s.id} className={`ls-shop-row${hidden ? " is-hidden" : ""}`}>
+                <Link href={`/shop?id=${s.id}`} className={`ox-nav-item ls-shop-link${active ? " is-active" : ""}${s.active ? "" : " is-inactive"}`} aria-current={active ? "page" : undefined} title={s.active ? s.name : `${s.name} (ปิดใช้งาน)`}>
+                  <StoreIcon size={14} /><span className="ls-truncate">{s.name}</span>{!s.active && <span className="ox-xs ox-muted">ปิด</span>}
+                </Link>
+                {isAdmin && (
+                  <button type="button" className="ls-shop-eye" disabled={busyShop === s.id}
+                    onClick={() => void toggleHidden(s.id, s.name, !hidden)}
+                    aria-label={hidden ? `แสดง ${s.name} ให้พนักงาน` : `ซ่อน ${s.name} จากพนักงาน`}
+                    title={hidden ? "พนักงานไม่เห็นร้านนี้ · กดเพื่อแสดง" : "พนักงานเห็นร้านนี้ · กดเพื่อซ่อน"}>
+                    <EyeIcon off={hidden} size={16} />
+                  </button>
+                )}
+              </div>
             );
           })}
           {shops.length === 0 && <span className="ox-xs ox-muted ls-subnav__empty">ยังไม่มีร้าน</span>}
