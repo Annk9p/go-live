@@ -68,7 +68,8 @@ export function Segment<T extends string>({ value, options, onChange, label }: {
   );
 }
 
-export function Modal({ title, onClose, children, foot, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean }) {
+/** bare = เนื้อหาจัด ox-modal__body / __foot เอง (เช่น ฟอร์มที่มีปุ่มส่งของตัวเอง) */
+export function Modal({ title, onClose, children, foot, wide, bare }: { title: ReactNode; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean; bare?: boolean }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h);
@@ -81,7 +82,7 @@ export function Modal({ title, onClose, children, foot, wide }: { title: ReactNo
           <span>{title}</span>
           <Button variant="ghost" size="sm" icon aria-label="ปิด" onClick={onClose}><X size={16} /></Button>
         </div>
-        <div className="ox-modal__body">{children}</div>
+        {bare ? children : <div className="ox-modal__body">{children}</div>}
         {foot && <div className="ox-modal__foot">{foot}</div>}
       </div>
     </div>

@@ -56,7 +56,7 @@ function MyPage() {
       <div className="ls-hello">
         <div className="ls-hello__text">
           <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></h1>
-          <p className="ox-muted">{me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น Host จึงไม่มีตารางไลฟ์ส่วนตัว"}</p>
+          <p className="ox-muted">{me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}</p>
         </div>
         <LiveIllustration />
         <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>

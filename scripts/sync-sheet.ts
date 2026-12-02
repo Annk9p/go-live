@@ -31,10 +31,9 @@ async function main() {
   const data = await readSheet(SHEET_ID, previous, { init: { headers: { "user-agent": "go-live-sync" } } });
   const changed = !previous || previous.hash !== data.hash;
   if (SYNC_KEY) {
-    if (changed) {
-      const r = await rpc<{ ok: boolean; error?: string }>("gl_publish_schedule", { p_key: SYNC_KEY, p_data: data });
-      if (!r.ok) throw new Error(`ส่งข้อมูลเข้า Supabase ไม่สำเร็จ (${r.error})`);
-    }
+    // ส่งทุกรอบ (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" ในแอปเป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง
+    const r = await rpc<{ ok: boolean; error?: string }>("gl_publish_schedule", { p_key: SYNC_KEY, p_data: data });
+    if (!r.ok) throw new Error(`ส่งข้อมูลเข้า Supabase ไม่สำเร็จ (${r.error})`);
   } else {
     // ทดสอบในเครื่อง: เขียนไฟล์ (โฟลเดอร์ public/data ไม่ถูก commit และไม่ถูกใช้บนเว็บจริง)
     mkdirSync(OUT.replace(/\/[^/]+$/, ""), { recursive: true });

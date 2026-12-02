@@ -1,4 +1,4 @@
-// โครงสร้างข้อมูลหลัก: Platform → Shop → Schedule → Host
+// โครงสร้างข้อมูลหลัก: Platform → Shop → Schedule → MC
 // ไม่มี Brand ในโครงสร้าง · Platform มีเพียง Shopee และ TikTok ในเวอร์ชันนี้
 // ชนิดข้อมูลชุดนี้ตรงกับ prisma/schema.prisma (Phase 2)
 
@@ -32,7 +32,7 @@ export interface Shop {
 
 export type Role = "ADMIN" | "EMPLOYEE";
 
-/** พนักงาน (ผู้ใช้ระบบ) — คนที่ isHost = true จะปรากฏเป็น Host ในตาราง */
+/** พนักงาน (ผู้ใช้ระบบ) — คนที่ isHost = true จะปรากฏเป็น MC ในตาราง */
 export interface Member {
   id: string;
   name: string;
@@ -40,7 +40,7 @@ export interface Member {
   email: string;
   role: Role;
   isHost: boolean;
-  color: string; // สีประจำตัว Host (hex จากข้อมูล)
+  color: string; // สีประจำตัว MC (hex จากข้อมูล)
   active: boolean;
   isDemo?: boolean;
 }
@@ -71,7 +71,7 @@ export interface Schedule {
   isDemo?: boolean;
   /** บันทึกผลรอบไลฟ์ (จาก Supabase) — รวมเข้ามาตอนแสดงผล ไม่เก็บในเครื่อง */
   report?: LiveReport;
-  /** Host เจ้าของรอบตามชีต เมื่อรอบถูกส่งต่อให้คนอื่นไลฟ์แทน */
+  /** MC เจ้าของรอบตามชีต เมื่อรอบถูกส่งต่อให้คนอื่นไลฟ์แทน */
   origHostId?: string;
   origHostName?: string;
 }

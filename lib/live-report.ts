@@ -1,5 +1,5 @@
 // บันทึกผลรอบไลฟ์ (เก็บที่ Supabase) — ส่วนที่เป็นตรรกะล้วน ใช้ได้ทั้งหน้าเว็บและเทสต์
-// 1 รอบไลฟ์ (Schedule ID) = 1 บันทึก · Host เจ้าของรอบ / คนที่รับไลฟ์แทน / แอดมิน แก้ได้
+// 1 รอบไลฟ์ (Schedule ID) = 1 บันทึก · MC เจ้าของรอบ / คนที่รับไลฟ์แทน / แอดมิน แก้ได้
 import type { Member, PlatformCode, Schedule } from "./types.ts";
 import { absInterval, toMinutes } from "./time.ts";
 
@@ -21,7 +21,7 @@ export interface LiveReport {
   date: string;
   startTime: string;
   endTime: string;
-  /** Host เจ้าของรอบตามชีต */
+  /** MC เจ้าของรอบตามชีต */
   hostId: string;
   hostName: string;
   status: ReportStatus;
@@ -75,7 +75,7 @@ export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime"
 
 export const parseSales = (s: string) => (s.trim() === "" ? null : Number(s.replace(/,/g, "").trim()));
 
-/** สิทธิ์บันทึก: แอดมิน · Host เจ้าของรอบ · คนที่รับไลฟ์แทน (ตามบันทึกล่าสุด) — ฝั่งเซิร์ฟเวอร์ตรวจซ้ำพร้อม PIN */
+/** สิทธิ์บันทึก: แอดมิน · MC เจ้าของรอบ · คนที่รับไลฟ์แทน (ตามบันทึกล่าสุด) — ฝั่งเซิร์ฟเวอร์ตรวจซ้ำพร้อม PIN */
 export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, report?: Pick<LiveReport, "liveHostId"> | null) {
   return me.role === "ADMIN" || me.id === ownerHostId || (!!report && me.id === report.liveHostId);
 }

@@ -11,6 +11,7 @@ import { storage } from "@/lib/storage";
 import { fmtLong, fmtTs, todayBangkok } from "@/lib/time";
 import { Avatar, AvatarSourceCtx, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
 import { AvatarEditor } from "./AvatarEditor";
+import { FeedbackProvider, useFeedback } from "./Feedback";
 import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
 import { backend, errorText } from "@/lib/backend";
@@ -83,6 +84,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { avatarOf } = useStore();
   return (
     <AvatarSourceCtx.Provider value={avatarOf}>
+    <FeedbackProvider>
     <div className="ox-app ls-app">
       <Suspense fallback={<aside className="ls-sidebar" aria-label="เมนูหลัก" />}><Sidebar open={open} onClose={() => setOpen(false)} /></Suspense>
       <div className={`ls-mask${open ? " is-open" : ""}`} onClick={() => setOpen(false)} aria-hidden />
@@ -96,6 +98,7 @@ function Shell({ children }: { children: ReactNode }) {
       <AutoSync />
       <PullToRefresh />
     </div>
+    </FeedbackProvider>
     </AvatarSourceCtx.Provider>
   );
 }
@@ -139,12 +142,12 @@ function Brand() {
   );
 }
 
-function NavItem({ href, icon, children, exact }: { href: string; icon?: ReactNode; children: ReactNode; exact?: boolean }) {
+function NavItem({ href, icon, children, exact, badge }: { href: string; icon?: ReactNode; children: ReactNode; exact?: boolean; badge?: ReactNode }) {
   const pathname = usePathname();
   const active = exact ? pathname === href : pathname === href || pathname.startsWith(href + "/");
   return (
     <Link href={href} className={`ox-nav-item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined}>
-      {icon}<span className="ls-truncate">{children}</span>
+      {icon}<span className="ls-truncate">{children}</span>{badge}
     </Link>
   );
 }
@@ -212,6 +215,7 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
 
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { isAdmin } = useStore();
+  const { newCount: newFeedback } = useFeedback();
   return (
     <aside className={`ls-sidebar${open ? " is-open" : ""}`} aria-label="เมนูหลัก">
       <div className="ls-sidebar__top">
@@ -229,7 +233,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
 
         <div className="ls-nav-label">ข้อมูลทีม</div>
         <NavItem href="/team/members" icon={<Group size={16} />}>สมาชิกในทีม</NavItem>
-        <NavItem href="/team/summary" icon={<BarChart size={16} />}>สรุปผลงานของฉัน</NavItem>
+        <NavItem href="/team/summary" icon={<BarChart size={16} />}>{isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"}</NavItem>
 
         {isAdmin && (
           <>
@@ -242,6 +246,12 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
             <NavItem href="/admin/settings" icon={<Cog size={16} />}>ตั้งค่าระบบ</NavItem>
           </>
         )}
+
+        <div className="ls-nav-label">ช่วยเหลือ</div>
+        <NavItem href="/feedback" icon={<ChatIcon size={16} />}
+          badge={isAdmin && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={`${newFeedback} ข้อความใหม่`}>{newFeedback}</span> : null}>
+          {isAdmin ? "ข้อความจากทีม" : "แจ้งปัญหา / ติดต่อ"}
+        </NavItem>
       </nav>
       <WorkspaceCard />
     </aside>
@@ -265,7 +275,7 @@ function WorkspaceCard() {
       <div className="ls-ws-card__k">เข้าสู่ระบบเป็น</div>
       <div className="ls-ws-card__me">
         <Avatar member={me} />
-        <span style={{ minWidth: 0 }}><span className="ls-truncate" style={{ display: "block", fontWeight: 600 }}>{me.name}</span><span className="ox-xs ox-muted">{isAdmin ? "ผู้ดูแลระบบ" : "พนักงาน"}{me.isHost ? " · Host" : ""}</span></span>
+        <span style={{ minWidth: 0 }}><span className="ls-truncate" style={{ display: "block", fontWeight: 600 }}>{me.name}</span><span className="ox-xs ox-muted">{isAdmin ? "ผู้ดูแลระบบ" : "พนักงาน"}{me.isHost ? " · MC" : ""}</span></span>
       </div>
     </div>
   );
@@ -276,15 +286,16 @@ type Crumb = { label: ReactNode; href?: string };
 
 function useCrumbs(): Crumb[] {
   const pathname = usePathname();
-  const { shopsById } = useStore();
+  const { shopsById, isAdmin } = useStore();
   const shopParam = useSearchParams().get("id") ?? "";
   const seg = pathname.split("/").filter(Boolean);
   const pages: Record<string, [string, string]> = {
     "/schedule/me": ["ตารางไลฟ์", "ตารางไลฟ์ของฉัน"], "/schedule/team": ["ตารางไลฟ์", "ตารางไลฟ์ทีม"],
-    "/team/members": ["ข้อมูลทีม", "สมาชิกในทีม"], "/team/summary": ["ข้อมูลทีม", "สรุปผลงานของฉัน"],
+    "/team/members": ["ข้อมูลทีม", "สมาชิกในทีม"], "/team/summary": ["ข้อมูลทีม", isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"],
     "/admin/dashboard": ["จัดการระบบ", "ภาพรวมระบบ"], "/admin/import": ["จัดการระบบ", "นำเข้าข้อมูล"],
     "/admin/shops": ["จัดการระบบ", "จัดการร้านค้า"], "/admin/members": ["จัดการระบบ", "จัดการพนักงาน"],
     "/admin/reports": ["จัดการระบบ", "รายงาน"], "/admin/settings": ["จัดการระบบ", "ตั้งค่าระบบ"],
+    "/feedback": ["ช่วยเหลือ", "แจ้งปัญหา"],
   };
   if (pages[pathname]) return [{ label: pages[pathname][0] }, { label: pages[pathname][1] }];
   if (seg[0] === "platform") {
@@ -423,6 +434,7 @@ function ProfileMenu() {
   const [dark, setDark] = useState<boolean | null>(null);
   const [changing, setChanging] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
+  const feedback = useFeedback();
   useEffect(() => {
     const saved = storage.get<"light" | "dark">("live-schedule:theme");
     apply(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -450,18 +462,19 @@ function ProfileMenu() {
               <div className="ox-xs ox-muted ls-truncate">@{user.username}</div>
               <div className="ox-row" style={{ gap: 4, marginTop: 4 }}>
                 <span className={`ox-badge${isAdmin ? " ox-badge--accent" : ""}`}>{isAdmin ? "Admin" : "Employee"}</span>
-                {me.isHost && <span className="ox-badge" style={{ ["--c" as string]: me.color }}>Host</span>}
+                {me.isHost && <span className="ox-badge" style={{ ["--c" as string]: me.color }}>MC</span>}
               </div>
             </div>
           </div>
           <div className="ls-menu__sep" />
           <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />ตารางไลฟ์ของฉัน</Link>
-          <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />สรุปผลงานของฉัน</Link>
+          <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />{isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"}</Link>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? "ใช้ธีมสว่าง" : "ใช้ธีมมืด"}
           </button>
           <div className="ls-menu__sep" />
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setEditingPhoto(true); }}><Camera size={16} />เปลี่ยนรูปโปรไฟล์</button>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); feedback.open("BUG"); }}><ChatIcon size={16} />แจ้งปัญหา / ติดต่อผู้พัฒนา</button>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />เปลี่ยนรหัสผ่าน</button>
           <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />ออกจากระบบ</button>
         </div>
@@ -473,6 +486,15 @@ function ProfileMenu() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** ไอคอนกล่องข้อความ (แจ้งปัญหา / ติดต่อ) */
+function ChatIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M8 10h8M8 13h5" />
+    </svg>
   );
 }
 
@@ -493,12 +515,10 @@ async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: strin
   let data: PublishedData;
   try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev); }
   catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
-  const changed = !prev || prev.hash !== data.hash;
-  if (changed) {
-    const r = await backend.adminPublish(data);
-    if (!r.ok) return { ok: false, message: errorText(r) };
-  }
-  return { ok: true, changed, kept: data.tabs.filter((t) => t.status === "ERROR_KEPT").map((t) => t.name) };
+  // ส่งทุกครั้ง (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" เป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง
+  const r = await backend.adminPublish(data);
+  if (!r.ok) return { ok: false, message: errorText(r) };
+  return { ok: true, changed: r.changed, kept: data.tabs.filter((t) => t.status === "ERROR_KEPT").map((t) => t.name) };
 }
 
 function useRefreshAction() {

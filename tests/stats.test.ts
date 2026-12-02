@@ -30,3 +30,23 @@ test("stats: นับเฉพาะในช่วง · ยอดขายร
   const r2 = rangeStats(list, "2026-11-30", "2026-11-30", now);
   assert.equal(r2.unrecorded, 1, "รอบที่จบแล้วแต่ไม่มีบันทึก");
 });
+
+test("teamStats: รวมรอบ/ชั่วโมงต่อ MC และ % ไลฟ์ไม่ครบจากรอบที่บันทึกแล้ว", async () => {
+  const { teamStats, partialRate } = await import("../lib/stats.ts");
+  const now = dayIndex("2026-12-03") * 1440;
+  const list = [
+    s("a", "2026-12-01", { report: { status: "DONE" } }),
+    s("b", "2026-12-01", { report: { status: "PARTIAL" } }),
+    s("c", "2026-12-02"), // จบแล้ว ยังไม่บันทึก
+    s("d", "2026-12-02", { hostId: "h2", status: "CANCELLED" }), // ยกเลิก ไม่นับ
+    s("e", "2026-12-05", { hostId: "h2" }), // ยังไม่ถึงเวลา
+  ];
+  const t = teamStats(list, "2026-12-01", "2026-12-07", now);
+  assert.equal(t.count, 4);
+  assert.equal(t.minutes, 480);
+  assert.equal(t.hosts, 2);
+  const h1 = t.byHost.get("h1")!;
+  assert.deepEqual([h1.count, h1.recorded, h1.partial, h1.unrecorded], [3, 2, 1, 1]);
+  assert.equal(partialRate(h1), 50);
+  assert.equal(partialRate(t.byHost.get("h2")!), null);
+});

@@ -63,7 +63,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
   );
 }
 
-/** ยกเลิก / ส่งต่อ ไม่ต้องบันทึกในแอป: ทีมแก้ที่ชีตต้นทาง (ลบชื่อ/เปลี่ยนชื่อ Host) แล้วตารางอัปเดตตามรอบซิงก์ */
+/** ยกเลิก / ส่งต่อ ไม่ต้องบันทึกในแอป: ทีมแก้ที่ชีตต้นทาง (ลบชื่อ/เปลี่ยนชื่อ MC) แล้วตารางอัปเดตตามรอบซิงก์ */
 const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: typeof CheckCircle }[] = [
   { value: "DONE", label: "ไลฟ์ครบ", hint: "ตามเวลาที่กำหนด", icon: CheckCircle },
   { value: "PARTIAL", label: "ไลฟ์ไม่ครบเวลา", hint: "ระบุเวลาจริง", icon: Time },
@@ -76,7 +76,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
   const owner = ownerOf(s);
-  // คนที่ไลฟ์ = Host ของรอบตามชีต (บันทึกเก่าที่เคยส่งต่อยังคงคนเดิมไว้)
+  // คนที่ไลฟ์ = MC ของรอบตามชีต (บันทึกเก่าที่เคยส่งต่อยังคงคนเดิมไว้)
   const liveHostId = s.report?.liveHostId ?? owner;
   const [v, setV] = useState<ReportInput>(() => {
     const x = initialInput(s, nowAbs);

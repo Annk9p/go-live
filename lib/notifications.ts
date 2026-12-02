@@ -1,6 +1,6 @@
 "use client";
 // การแจ้งเตือนในแถบบน — คำนวณจากข้อมูลจริงในระบบ (ไม่มีรายการปลอม)
-// Host: ไลฟ์ถัดไปของตัวเอง · ทุกคน: Conflict ที่ยังไม่ถึงเวลา (Employee เห็นเฉพาะที่เกี่ยวกับตัวเอง) · Admin: ผลการนำเข้า / Auto Sync
+// MC: ไลฟ์ถัดไปของตัวเอง · ทุกคน: Conflict ที่ยังไม่ถึงเวลา (Employee เห็นเฉพาะที่เกี่ยวกับตัวเอง) · Admin: ผลการนำเข้า / Auto Sync
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "./store";
 import { useVisibility } from "./visibility";

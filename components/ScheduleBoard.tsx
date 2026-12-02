@@ -26,7 +26,7 @@ export interface BoardProps {
   shopOptions?: Shop[];
   emptyAction?: ReactNode;
   initialHost?: string;
-  /** "all" = แสดงทุก Host ที่ใช้งานอยู่เป็นคอลัมน์ (หน้ารวม) · "page" = เฉพาะ Host ที่มีตารางในหน้านี้ (หน้าร้าน / ของฉัน) */
+  /** "all" = แสดงทุก MC ที่ใช้งานอยู่เป็นคอลัมน์ (หน้ารวม) · "page" = เฉพาะ MC ที่มีตารางในหน้านี้ (หน้าร้าน / ของฉัน) */
   hostScope?: "all" | "page";
   initialDate?: string;
   initialOpen?: string;
@@ -38,7 +38,7 @@ export interface BoardProps {
   hideConflicts?: boolean;
   /** ใช้หน้าตาแบบมือถือทุกขนาดจอ (ปฏิทินแบบแอป + แถบมุมมองเดียว) */
   forceMobile?: boolean;
-  /** ซ่อนช่องสรุป Host (เช่น หน้าตารางไลฟ์ของฉัน ที่มี Host คนเดียวเสมอ) */
+  /** ซ่อนช่องสรุป MC (เช่น หน้าตารางไลฟ์ของฉัน ที่มี MC คนเดียวเสมอ) */
   hideHostStat?: boolean;
 }
 
@@ -229,7 +229,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
             </div>
           )}
           {show.host && (
-            <label className="ls-filter-field"><span className="ox-label">Host</span>
+            <label className="ls-filter-field"><span className="ox-label">MC</span>
               <select className="ox-control" value={host} onChange={(e) => setHost(e.target.value)}>
                 <option value="ALL">ทั้งหมด</option>
                 {hostChoices.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -261,7 +261,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         <div className={`ls-kpis${hideConflicts ? "" : " has-conflict"}${hideHostStat ? " no-host" : ""}`} aria-label="สรุปช่วงที่แสดง">
           <KpiCard tone="primary" icon={<Video size={22} />} label="ไลฟ์" value={stats.sessions.toLocaleString("th-TH")} delta={pctChange(stats.sessions, prev.sessions)} deltaLabel={prevLabel} />
           <KpiCard tone="blue" icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} />
-          {!hideHostStat && <KpiCard tone="violet" icon={<Group size={22} />} label="Host" value={String(stats.hosts)} />}
+          {!hideHostStat && <KpiCard tone="violet" icon={<Group size={22} />} label="MC" value={String(stats.hosts)} />}
           <KpiCard tone="amber" icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} />
           {!hideConflicts && <KpiCard tone={conflictPairs.length ? "danger" : "ok"} icon={<ErrorIcon size={22} />} label="Conflict" value={String(conflictPairs.length)} />}
         </div>
@@ -269,7 +269,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       {isMobile && <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
         <div><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
         <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
-        {!hideHostStat && <div><dt><Group size={18} />Host</dt><dd className="ox-num">{stats.hosts}</dd></div>}
+        {!hideHostStat && <div><dt><Group size={18} />MC</dt><dd className="ox-num">{stats.hosts}</dd></div>}
         <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
         {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
       </dl>}
@@ -733,7 +733,7 @@ function ConflictAlert({ pairs, onOpen }: { pairs: [Schedule, Schedule][]; onOpe
   return (
     <div className="ox-alert ox-alert--danger" role="alert" style={{ flexDirection: "column", gap: 6 }}>
       <strong className="ox-row" style={{ gap: 6 }}><ErrorIcon size={16} />พบเวลาซ้อนทับ {pairs.length} คู่ในช่วงที่แสดง</strong>
-      <span className="ox-xs" style={{ color: "var(--omnix-fg)" }}>นับเมื่อ Host คนเดียวกันอยู่สองที่พร้อมกัน (ข้ามร้าน/Platform) หรือร้านเดียวกันมีไลฟ์ซ้อน — คนละร้านคนละ Host ไลฟ์พร้อมกันได้ตามปกติ</span>
+      <span className="ox-xs" style={{ color: "var(--omnix-fg)" }}>นับเมื่อ MC คนเดียวกันอยู่สองที่พร้อมกัน (ข้ามร้าน/Platform) หรือร้านเดียวกันมีไลฟ์ซ้อน — คนละร้านคนละ MC ไลฟ์พร้อมกันได้ตามปกติ</span>
       <ul style={{ margin: 0, paddingLeft: 20, color: "var(--omnix-fg)" }}>
         {shown.map(([a, b]) => (
           <li key={a.id + b.id} className="ox-xs">
@@ -771,7 +771,7 @@ export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; 
         <dt>วันที่</dt><dd>{fmtLong(s.date)}</dd>
         <dt>เวลา</dt><dd className="ox-num">{s.startTime} – {s.endTime} ({fmtHours(durationMinutes(s))}){toMinutes(s.endTime) <= toMinutes(s.startTime) ? " · ข้ามเที่ยงคืน" : ""}</dd>
         <dt>Shop</dt><dd>{shop?.name ?? s.shopName} {isAdmin && <span className="ox-muted ls-mono">({s.shopId})</span>}</dd>
-        <dt>Host</dt><dd className="ox-row">{host && <HostDot color={host.color} />}{host?.name ?? s.hostName}{s.origHostId ? <span className="ox-muted">(ไลฟ์แทน {membersById.get(s.origHostId)?.name ?? s.origHostName})</span> : isAdmin && <span className="ox-muted ls-mono">({s.hostId})</span>}</dd>
+        <dt>MC</dt><dd className="ox-row">{host && <HostDot color={host.color} />}{host?.name ?? s.hostName}{s.origHostId ? <span className="ox-muted">(ไลฟ์แทน {membersById.get(s.origHostId)?.name ?? s.origHostName})</span> : isAdmin && <span className="ox-muted ls-mono">({s.hostId})</span>}</dd>
         {isAdmin && <>
         <dt>Schedule ID</dt><dd className="ls-mono">{s.id}</dd>
         <dt>Source / Import Ref.</dt><dd className="ls-mono">{s.source}{s.importRef ? ` · ${s.importRef}` : ""}</dd>

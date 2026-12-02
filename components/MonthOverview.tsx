@@ -1,6 +1,6 @@
 "use client";
 // ภาพรวมทั้งเดือน — อ่านแบบเดียวกับชีตของทีม: 1 ตาราง = 1 ร้าน · วันที่เรียงแนวนอนด้านบน · เวลาเรียงแนวตั้งด้านซ้าย
-// ช่องที่มีไลฟ์ = กรอบขาว + ชื่อ Host (ชื่อเดียวกันต่อกันรวมเป็นกรอบเดียว) · รอบของฉัน = สีแดง · ช่องว่าง = เขียวอ่อน
+// ช่องที่มีไลฟ์ = กรอบขาว + ชื่อ MC (ชื่อเดียวกันต่อกันรวมเป็นกรอบเดียว) · รอบของฉัน = สีแดง · ช่องว่าง = เขียวอ่อน
 // เวลางาน 08:00-18:00 เน้นในคอลัมน์เวลา · เสาร์–อาทิตย์แรเงา · วันที่/เวลา Sticky เลื่อนดูได้ทั้งเดือน
 // Conflict (ระบบเดิม): ชื่อที่ซ้อนเวลาแสดงเป็นสีแดง · แตะชื่อเพื่อเปิดรายละเอียด
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -53,7 +53,7 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   }, []);
   const changeZoom = (z: number) => { const v = Math.min(3, Math.max(1, z)) as 1 | 2 | 3; setZoom(v); storage.set("live-schedule:mo-zoom", v); };
 
-  // ชั่วโมงที่แต่ละตาราง (ร้าน หรือ Host ที่เลือก) มีไลฟ์: key = laneId|date → hour → รายการ (รองรับไลฟ์ข้ามเที่ยงคืน)
+  // ชั่วโมงที่แต่ละตาราง (ร้าน หรือ MC ที่เลือก) มีไลฟ์: key = laneId|date → hour → รายการ (รองรับไลฟ์ข้ามเที่ยงคืน)
   const { cover, laneIds } = useMemo(() => {
     const cover = new Map<string, Map<number, Schedule[]>>();
     const used = new Set<string>();
@@ -73,7 +73,7 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
     return { cover, laneIds: used };
   }, [pool, month, byHost]);
 
-  // ตารางที่แสดง: เลือก Host = ตารางของ Host นั้น · เลือกร้าน = ร้านนั้น · ทุกร้าน = ทุกร้านที่มีตารางในเดือนนี้
+  // ตารางที่แสดง: เลือก MC = ตารางของ MC นั้น · เลือกร้าน = ร้านนั้น · ทุกร้าน = ทุกร้านที่มีตารางในเดือนนี้
   const lanes: Lane[] = useMemo(() => {
     if (byHost) { const m = hosts.get(hostFilter); return [{ id: "host", name: m?.name ?? hostFilter, byHost: true, hostId: hostFilter }]; }
     const list = shopFilter.length ? shops.filter((s) => shopFilter.includes(s.id)) : shops.filter((s) => laneIds.has(s.id));
@@ -91,7 +91,7 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
         <details className="ls-mo2__legend-wrap" open={!narrow} key={narrow ? "m" : "d"}>
           <summary>คำอธิบายสี</summary>
           <div className="ls-mo2__legend">
-            <span><i className="is-live" />มีไลฟ์ (ชื่อ Host)</span>
+            <span><i className="is-live" />มีไลฟ์ (ชื่อ MC)</span>
             {me.isHost && <span><i className="is-mine" />รอบของฉัน</span>}
             <span><i className="is-free" />ว่าง</span>
             <span><i className="is-work" />เวลางาน 08:00-18:00</span>

@@ -1,6 +1,6 @@
 // สรุปตัวเลขสำหรับ Dashboard / รายงาน / สรุปผลงาน
 import type { Schedule } from "./types.ts";
-import { absInterval, addDays, dayIndex, daysInMonth, durationMinutes, fromDayIndex } from "./time.ts";
+import { absInterval, addDays, addMonths, dayIndex, daysInMonth, durationMinutes, fromDayIndex, startOfWeek } from "./time.ts";
 
 export interface MonthStats {
   count: number; minutes: number; done: number; cancelled: number; shops: number;
@@ -76,5 +76,59 @@ export function rangeStats(list: Schedule[], from: string, to: string, nowAbs?: 
     else if (!s.report && nowAbs != null && absInterval(s)[1] <= nowAbs) st.unrecorded++;
     st.byShop.set(s.shopId, sh);
   }
+  return st;
+}
+
+/* ---------- ช่วงเวลาสำเร็จรูป (หน้าสรุปผลงาน) ---------- */
+export type RangePreset = "week" | "month" | "lastMonth" | "last30" | "custom";
+export function presetRange(p: Exclude<RangePreset, "custom">, today: string): [string, string] {
+  const month = today.slice(0, 7);
+  const end = (m: string) => `${m}-${String(daysInMonth(m)).padStart(2, "0")}`;
+  if (p === "week") { const s = startOfWeek(today); return [s, addDays(s, 6)]; }
+  if (p === "month") return [`${month}-01`, end(month)];
+  if (p === "lastMonth") { const m = addMonths(month, -1); return [`${m}-01`, end(m)]; }
+  return [addDays(today, -29), today];
+}
+
+/* ---------- สรุปผลงานทีม (แอดมิน) — ไม่มียอดขาย ---------- */
+export interface HostLiveStats {
+  count: number; minutes: number;
+  /** รอบที่จบแล้ว (ถึงเวลาจบ) */
+  ended: number;
+  /** รอบที่บันทึกผลแล้ว / บันทึกว่าไลฟ์ไม่ครบเวลา */
+  recorded: number; partial: number;
+  /** รอบที่จบแล้วแต่ยังไม่บันทึก */
+  unrecorded: number;
+}
+export interface TeamStats extends HostLiveStats {
+  hosts: number;
+  byHost: Map<string, HostLiveStats>;
+  byDay: number[]; days: string[];
+}
+const emptyHost = (): HostLiveStats => ({ count: 0, minutes: 0, ended: 0, recorded: 0, partial: 0, unrecorded: 0 });
+
+/** % ไลฟ์ไม่ครบ = รอบที่บันทึกว่าไม่ครบ ÷ รอบที่บันทึกผลแล้ว (null = ยังไม่มีรอบที่บันทึก) */
+export const partialRate = (x: Pick<HostLiveStats, "partial" | "recorded">) => (x.recorded ? (x.partial / x.recorded) * 100 : null);
+
+export function teamStats(list: Schedule[], from: string, to: string, nowAbs?: number): TeamStats {
+  const days = dateRange(from, to);
+  const pos = new Map(days.map((d, i) => [d, i]));
+  const st: TeamStats = { ...emptyHost(), hosts: 0, byHost: new Map(), byDay: days.map(() => 0), days };
+  for (const s of list) {
+    const i = pos.get(s.date);
+    if (i === undefined || s.status === "CANCELLED") continue;
+    const m = durationMinutes(s);
+    const h = st.byHost.get(s.hostId) ?? emptyHost();
+    const ended = nowAbs == null || absInterval(s)[1] <= nowAbs;
+    for (const x of [st, h]) {
+      x.count++; x.minutes += m;
+      if (ended) x.ended++;
+      if (s.report) { x.recorded++; if (s.report.status === "PARTIAL") x.partial++; }
+      else if (ended && nowAbs != null) x.unrecorded++;
+    }
+    st.byHost.set(s.hostId, h);
+    st.byDay[i] += m;
+  }
+  st.hosts = st.byHost.size;
   return st;
 }

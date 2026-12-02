@@ -1,6 +1,6 @@
 // อ่านชีตแบบ "ตาราง" ของทีม: 1 แท็บ = 1 เดือน + 1 Platform (เช่น "Shopee 12/2026", "Tiktok 12/2026")
 // ในแท็บมีหลายบล็อก บล็อกละ 1 ร้าน: แถวหัว (ชื่อร้าน / วันในสัปดาห์) → แถววันที่ 01..31 → แถวช่วงเวลา "HH:mm - HH:mm"
-// แต่ละช่อง = ชื่อ Host · ช่วงเวลาที่ติดกันของ Host เดียวกันในร้าน/วันเดียวกัน รวมเป็นไลฟ์เดียว
+// แต่ละช่อง = ชื่อ MC · ช่วงเวลาที่ติดกันของ MC เดียวกันในร้าน/วันเดียวกัน รวมเป็นไลฟ์เดียว
 // ใช้ได้ทั้งฝั่ง Node (สคริปต์ Sync บน GitHub Actions) และเบราว์เซอร์
 import type { PlatformCode } from "./types.ts";
 
@@ -110,7 +110,7 @@ export function parseMatrixTab(rows: string[][], tabName: string): MatrixResult 
 
 const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
-/** รวมช่วงเวลาที่ต่อกันของ Host เดียวกัน (ร้าน + วันเดียวกัน) เป็นไลฟ์เดียว เช่น 14–15 + 15–16 → 14:00–16:00 */
+/** รวมช่วงเวลาที่ต่อกันของ MC เดียวกัน (ร้าน + วันเดียวกัน) เป็นไลฟ์เดียว เช่น 14–15 + 15–16 → 14:00–16:00 */
 export function mergeSlots(slots: MatrixSlot[]): MatrixSlot[] {
   const groups = new Map<string, MatrixSlot[]>();
   for (const s of slots) {

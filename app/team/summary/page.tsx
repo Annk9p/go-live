@@ -1,26 +1,25 @@
 "use client";
 // สรุปผลงาน — กรองตามช่วงวันที่ (สัปดาห์นี้ / เดือนนี้ / เดือนก่อน / 30 วันล่าสุด / กำหนดเอง) · เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
-// ยอดขายเป็นข้อมูลส่วนตัว: Host เห็นของตัวเอง · แอดมินเห็นของทุกคน
+// ยอดขายเป็นข้อมูลส่วนตัว: MC เห็นของตัวเอง · แอดมินเห็น "สรุปผลงานทีม" (ข้อมูลการไลฟ์ ไม่มียอดขาย)
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { addDays, addMonths, dayIndex, daysInMonth, fmtD, fmtDY, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
-import { previousRange, rangeStats } from "@/lib/stats";
+import { dayIndex, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { presetRange, previousRange, rangeStats, type RangePreset } from "@/lib/stats";
 import { fmtBaht } from "@/lib/live-report";
 import { platformByCode, type PlatformCode } from "@/lib/types";
 import { BarH, ChartCard, Kpi, LineSeries, fmtBahtShort, fmtH, fmtN, pct, useTokens } from "@/components/charts";
 import { Avatar, EmptyState, PageHead, Segment } from "@/components/ui";
+import { TeamSummary } from "@/components/TeamSummary";
 
-type Preset = "week" | "month" | "lastMonth" | "last30" | "custom";
+type Preset = RangePreset;
 
-function presetRange(p: Exclude<Preset, "custom">, today: string): [string, string] {
-  const month = today.slice(0, 7);
-  if (p === "week") { const s = startOfWeek(today); return [s, addDays(s, 6)]; }
-  if (p === "month") return [`${month}-01`, `${month}-${String(daysInMonth(month)).padStart(2, "0")}`];
-  if (p === "lastMonth") { const m = addMonths(month, -1); return [`${m}-01`, `${m}-${String(daysInMonth(m)).padStart(2, "0")}`]; }
-  return [addDays(today, -29), today];
+/** แอดมิน = สรุปผลงานทีม (ไม่มียอดขาย) · คนอื่น = สรุปผลงานของตัวเอง */
+export default function SummaryPage() {
+  const { isAdmin } = useStore();
+  return isAdmin ? <TeamSummary /> : <MySummary />;
 }
 
-export default function MySummaryPage() {
+function MySummary() {
   const { db, me, isAdmin, shopsById, canSeeSales } = useStore();
   const [hostId, setHostId] = useState(me.isHost ? me.id : db.members.find((m) => m.isHost)?.id ?? me.id);
   const subjectId = isAdmin ? hostId : me.id; // Employee ดูได้เฉพาะของตัวเอง
@@ -56,7 +55,7 @@ export default function MySummaryPage() {
       <PageHead title="สรุปผลงานของฉัน" desc={<span className="ox-row"><Avatar member={subject} />{subject.name} · {rangeLabel}</span>} />
       <div className="ox-filter-bar ls-sum-filter" role="group" aria-label="ตัวกรอง">
         {isAdmin && (
-          <label className="ls-filter-field"><span className="ox-label">Host</span>
+          <label className="ls-filter-field"><span className="ox-label">MC</span>
             <select className="ox-control" value={hostId} onChange={(e) => setHostId(e.target.value)}>
               {db.members.filter((m) => m.isHost).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
@@ -74,7 +73,7 @@ export default function MySummaryPage() {
         <span className="ox-filter-bar__meta">{cur.days.length} วัน · นับเฉพาะรายการที่ไม่ถูกยกเลิก · เวลา Asia/Bangkok</span>
       </div>
 
-      {!subject.isHost ? <EmptyState title="บัญชีนี้ไม่ได้เป็น Host">สรุปผลงานแสดงเฉพาะพนักงานที่เป็น Host</EmptyState> : (
+      {!subject.isHost ? <EmptyState title="บัญชีนี้ไม่ได้เป็น MC">สรุปผลงานแสดงเฉพาะพนักงานที่เป็น MC</EmptyState> : (
         <>
           <div className={`ox-kpi-grid${showSales ? " ls-kpi-5" : ""}`}>
             {showSales && <Kpi label="ยอดขายรวม" value={fmtBaht(cur.sales)} delta={pct(cur.sales, prev.sales)} deltaLabel={cmp}

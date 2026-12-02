@@ -1,9 +1,9 @@
 // ตรวจสอบเวลาซ้อนทับ (Conflict)
 // กติกาธุรกิจ: คนละร้าน / คนละ Platform ไลฟ์พร้อมกันได้ แต่
-//   1) Host คนเดียวกันอยู่สองที่พร้อมกันไม่ได้ (ข้ามร้านและข้าม Platform)  → reason "HOST"
+//   1) MC คนเดียวกันอยู่สองที่พร้อมกันไม่ได้ (ข้ามร้านและข้าม Platform)  → reason "HOST"
 //   2) ร้านเดียวกันมีไลฟ์สองรายการพร้อมกันไม่ได้                           → reason "SHOP"
 // เงื่อนไขซ้อน: start_A < end_B && end_A > start_B (ชนขอบพอดี เช่น 10:00 จบ / 10:00 เริ่ม = ไม่ Conflict)
-// อัลกอริทึม sweep line แยกตามกลุ่ม (Host / ร้าน): O(n log n + k) รองรับข้อมูลจำนวนมาก
+// อัลกอริทึม sweep line แยกตามกลุ่ม (MC / ร้าน): O(n log n + k) รองรับข้อมูลจำนวนมาก
 import type { Schedule } from "./types.ts";
 import { absInterval } from "./time.ts";
 
@@ -65,7 +65,7 @@ export function detectConflicts(list: Input[]): ConflictResult {
 }
 
 export const REASON_LABEL: Record<ConflictReason, string> = {
-  HOST: "Host คนเดียวกันซ้อนเวลา",
+  HOST: "MC คนเดียวกันซ้อนเวลา",
   SHOP: "ร้านเดียวกันมีไลฟ์ซ้อน",
-  BOTH: "Host และร้านเดียวกันซ้อนเวลา",
+  BOTH: "MC และร้านเดียวกันซ้อนเวลา",
 };

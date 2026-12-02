@@ -60,6 +60,7 @@ jobs:
       - run: npm run build:pages
         env:
           NEXT_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_BUILD_SHA: ${{ github.sha }}
       # กันพลาด: ห้ามมีไฟล์ข้อมูลตารางในเว็บที่เผยแพร่
       - run: rm -rf out/data && touch out/.nojekyll
       - uses: actions/upload-pages-artifact@v3

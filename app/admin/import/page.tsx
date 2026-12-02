@@ -61,7 +61,7 @@ function SheetSync() {
         <div className="ls-stat"><div className="ox-xs ox-muted">ซิงก์ล่าสุด</div><div className="ls-stat__v" style={{ fontSize: 15 }}>{fmtTs(p.generatedAt)}</div></div>
         <div className="ls-stat"><div className="ox-xs ox-muted">แท็บ (เดือน × Platform)</div><div className="ls-stat__v">{p.tabs.length}</div></div>
         <div className="ls-stat"><div className="ox-xs ox-muted">ไลฟ์ทั้งหมด</div><div className="ls-stat__v">{total.toLocaleString("th-TH")}</div></div>
-        <div className="ls-stat"><div className="ox-xs ox-muted">Host</div><div className="ls-stat__v">{hosts}</div></div>
+        <div className="ls-stat"><div className="ox-xs ox-muted">MC</div><div className="ls-stat__v">{hosts}</div></div>
       </div>
       {bad.length > 0
         ? <div className="ox-alert ox-alert--danger">มี {bad.length} แท็บที่ไม่ผ่านการตรวจ — ระบบไม่แทนที่และคงข้อมูลเดิมของเดือนนั้นไว้ แก้ในชีตตามรายการด้านล่าง แล้วรอรอบซิงก์ถัดไป</div>
@@ -99,9 +99,9 @@ function SheetSync() {
       <div className="ox-card"><div className="ox-card__body ox-xs ox-muted" style={{ gap: 4 }}>
         <div><strong style={{ color: "var(--omnix-fg)" }}>ทำงานอย่างไร</strong></div>
         <div>• GitHub ดึงชีตทุก 30 นาที (และทุกครั้งที่อัปเดตเว็บ) อ่านทุกแท็บที่ชื่อแบบ “Shopee MM/YYYY” / “Tiktok MM/YYYY” — เพิ่มแท็บเดือนใหม่ได้เลย ไม่ต้องแก้ระบบ</div>
-        <div>• 1 แท็บ = 1 เดือน + 1 Platform · แต่ละบล็อกในแท็บ = 1 ร้าน · ช่องว่าง = ไม่มีไลฟ์ · ช่วงเวลาติดกันของ Host เดียวกันรวมเป็นไลฟ์เดียว</div>
+        <div>• 1 แท็บ = 1 เดือน + 1 Platform · แต่ละบล็อกในแท็บ = 1 ร้าน · ช่องว่าง = ไม่มีไลฟ์ · ช่วงเวลาติดกันของ MC เดียวกันรวมเป็นไลฟ์เดียว</div>
         <div>• แท็บที่ผ่าน → แทนที่ข้อมูลเฉพาะเดือน + Platform นั้น · แท็บที่ไม่ผ่าน → ไม่แทนที่ ข้อมูลเดิมยังอยู่ · ข้อมูลไม่เปลี่ยน → ไม่อัปเดตเว็บ</div>
-        <div>• ร้านในชีตที่ยังไม่มีในระบบจะถูกเพิ่มใต้ Platform นั้นอัตโนมัติ · ชื่อ Host ในชีตจะกลายเป็น Host ในระบบ</div>
+        <div>• ร้านในชีตที่ยังไม่มีในระบบจะถูกเพิ่มใต้ Platform นั้นอัตโนมัติ · ชื่อ MC ในชีตจะกลายเป็น MC ในระบบ</div>
       </div></div>
     </div>
   );
@@ -164,7 +164,7 @@ function ManualImport() {
 
   function downloadTemplate() {
     const sample = shops[0]?.name ?? "ชื่อร้าน";
-    const host = db.members.find((m) => m.isHost)?.name ?? "ชื่อ Host";
+    const host = db.members.find((m) => m.isHost)?.name ?? "ชื่อ MC";
     const csv = `${TEMPLATE_HEADER}\n${scope.month}-01,09:00,11:00,${scope.platform === "SHOPEE" ? "Shopee" : "TikTok"},${sample},${host},scheduled\n`;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
@@ -307,7 +307,7 @@ function Preview({ r }: { r: { v: ValidationResult; diff: Diff; outside: number 
       {rows.length > 0 && (
         <div className="ox-table-wrap ls-scroll">
           <table className="ox-table ox-table--data">
-            <thead><tr><th>วันที่</th><th>เวลา</th><th>Shop</th><th>Host</th><th>สถานะ</th><th>การเปลี่ยนแปลง</th></tr></thead>
+            <thead><tr><th>วันที่</th><th>เวลา</th><th>Shop</th><th>MC</th><th>สถานะ</th><th>การเปลี่ยนแปลง</th></tr></thead>
             <tbody>
               {(showAll ? rows : rows.slice(0, 100)).map((s) => (
                 <tr key={s.id}>

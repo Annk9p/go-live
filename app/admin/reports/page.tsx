@@ -50,7 +50,7 @@ function Reports() {
 
   return (
     <>
-      <PageHead title="รายงาน" desc={`สรุปชั่วโมงไลฟ์ ${fmtMonthName(month)} แยกตาม Host / ร้าน / วัน`}>
+      <PageHead title="รายงาน" desc={`สรุปชั่วโมงไลฟ์ ${fmtMonthName(month)} แยกตาม MC / ร้าน / วัน`}>
         <Button onClick={exportCsv} disabled={!table.length}><Download size={16} />ดาวน์โหลด CSV</Button>
       </PageHead>
       <div className="ox-filter-bar">
@@ -60,13 +60,13 @@ function Reports() {
             <option value="ALL">ทั้งหมด</option>{PLATFORMS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
           </select>
         </label>
-        <Segment<Dim> label="มิติรายงาน" value={dim} onChange={setDim} options={[{ value: "host", label: "ตาม Host" }, { value: "shop", label: "ตามร้าน" }, { value: "day", label: "ตามวัน" }]} />
+        <Segment<Dim> label="มิติรายงาน" value={dim} onChange={setDim} options={[{ value: "host", label: "ตาม MC" }, { value: "shop", label: "ตามร้าน" }, { value: "day", label: "ตามวัน" }]} />
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta ox-num">{fmtN.format(rows.length)} รายการ · {fmtH(total / 60)}</span>
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>{dim === "host" ? "Host" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th>{showSales && <><th className="is-num">ยอดขาย</th><th className="is-num">บันทึกแล้ว</th></>}<th>สัดส่วน</th></tr></thead>
+          <thead><tr><th>{dim === "host" ? "MC" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th>{showSales && <><th className="is-num">ยอดขาย</th><th className="is-num">บันทึกแล้ว</th></>}<th>สัดส่วน</th></tr></thead>
           <tbody>
             {table.map((r) => {
               const p = total ? (r.minutes / total) * 100 : 0;

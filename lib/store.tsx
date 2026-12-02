@@ -56,7 +56,7 @@ export interface Store {
   dropReport(scheduleId: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
   user: AuthUser;
-  /** ดูยอดขายของ Host คนนี้ได้ไหม (ของตัวเอง / แอดมินเห็นทั้งหมด) — ฝั่งเซิร์ฟเวอร์กรองซ้ำอยู่แล้ว */
+  /** ดูยอดขายของ MC คนนี้ได้ไหม (ของตัวเอง / แอดมินเห็นทั้งหมด) — ฝั่งเซิร์ฟเวอร์กรองซ้ำอยู่แล้ว */
   canSeeSales(hostId: string): boolean;
   /* actions */
   saveShop(shop: Pick<Shop, "platform" | "name"> & Partial<Shop>): Shop;
@@ -76,7 +76,7 @@ export interface Store {
 
 const Ctx = createContext<Store | null>(null);
 
-/** ผู้ใช้ที่ล็อกอิน → Member ในแอป (Host ตามชีต หรือแอดมินที่ไม่ใช่ Host) · สิทธิ์มาจากบัญชีเสมอ */
+/** ผู้ใช้ที่ล็อกอิน → Member ในแอป (MC ตามชีต หรือแอดมินที่ไม่ใช่ MC) · สิทธิ์มาจากบัญชีเสมอ */
 function bindUser(d: Db, user: AuthUser): Db {
   const id = user.host_id ?? "mem_admin";
   const exists = d.members.some((m) => m.id === id);
@@ -166,7 +166,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     if (cache) { const map = { ...cache.map }; if (dataUrl) map[myAvatarKey] = dataUrl; else delete map[myAvatarKey]; storage.set(AVATAR_KEY, { ...cache, map }); }
     return null;
   }, [myAvatarKey]);
-  // แอดมินที่ไม่ได้เป็น Host ใช้รหัสสมาชิก mem_admin ในแอป → รูปผูกกับชื่อผู้ใช้แทน
+  // แอดมินที่ไม่ได้เป็น MC ใช้รหัสสมาชิก mem_admin ในแอป → รูปผูกกับชื่อผู้ใช้แทน
   const avatarOf = useCallback((memberId: string) => avatars.get(memberId === "mem_admin" ? myAvatarKey : memberId), [avatars, myAvatarKey]);
 
   const setShopHidden = useCallback(async (shopId: string, hidden: boolean) => {
@@ -345,7 +345,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden, avatarOf, setMyAvatar }}>{children}</Ctx.Provider>;
 }
 
-/** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/Host/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */
+/** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */
 export function applyPublished(d: Db, p: PublishedData): Db {
   const nowAbs = dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
   const localMembers = new Map(d.members.filter((m) => !m.isDemo).map((m) => [m.id, m]));

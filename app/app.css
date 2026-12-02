@@ -1611,3 +1611,40 @@ body { background: var(--g-page) fixed; }
 .ls-crop__zoom { display: flex; align-items: center; gap: var(--omnix-space-2); width: min(240px, 100%); }
 .ls-crop__zoom input { flex: 1; accent-color: var(--ls-live, #E1122D); }
 .ls-crop__current .ls-avatar { width: 112px; height: 112px; font-size: 40px; }
+
+/* ===== แจ้งปัญหา / ติดต่อผู้พัฒนา ===== */
+.ls-nav-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--g-red, #E1122D); color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
+.ls-fb-form { display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-fb-form .ox-segment { align-self: flex-start; }
+.ls-fb-shot { display: flex; align-items: center; gap: var(--omnix-space-3); }
+.ls-fb-shot img { max-height: 96px; max-width: 160px; border-radius: 10px; border: 1px solid var(--omnix-border); object-fit: cover; }
+.ls-fb-filter { margin-bottom: var(--omnix-space-4); max-width: 100%; overflow-x: auto; }
+.ls-fb-list { display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-fb-card { background: var(--omnix-surface); border: 1px solid var(--omnix-border); border-radius: 16px; padding: var(--omnix-space-4); display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-fb-card.is-new { border-color: rgba(225,18,45,.35); box-shadow: inset 3px 0 0 #E1122D; }
+.ls-fb-card.is-done { opacity: .78; }
+.ls-fb-card__head { display: flex; align-items: center; gap: var(--omnix-space-3); }
+.ls-fb-card__who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ls-fb-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ls-fb-card__msg { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.ls-fb-card__meta { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.ls-linkbtn { border: 0; background: none; padding: 0; color: var(--omnix-accent); font: inherit; cursor: pointer; text-decoration: underline; }
+.ls-fb-kind.is-bug { background: #fee2e2; color: #b91c1c; }
+.ls-fb-kind.is-idea { background: #ede9fe; color: #6d28d9; }
+.ls-fb-kind.is-contact { background: #dbeafe; color: #1d4ed8; }
+.ls-fb-status.is-new { background: #E1122D; color: #fff; }
+.ls-fb-status.is-seen { background: #fef3c7; color: #92400e; }
+.ls-fb-status.is-done { background: #dcfce7; color: #15803d; }
+.ls-fb-reply { background: var(--omnix-surface-2); border-radius: 12px; padding: var(--omnix-space-3); }
+.ls-fb-reply p { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 2px; }
+.ls-fb-admin { display: flex; flex-direction: column; gap: var(--omnix-space-2); border-top: 1px solid var(--omnix-border); padding-top: var(--omnix-space-3); }
+.ls-fb-admin textarea.ox-control { min-height: 60px; }
+.ls-fb-admin__actions { display: flex; gap: var(--omnix-space-2); flex-wrap: wrap; justify-content: flex-end; }
+.ls-fb-full { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 10px; }
+
+/* ===== สรุปผลงานทีม (แอดมิน) ===== */
+.ls-team-sum__head { display: flex; align-items: center; justify-content: space-between; gap: var(--omnix-space-3); flex-wrap: wrap; margin: var(--omnix-space-5) 0 var(--omnix-space-3); }
+.ls-team-sum__head h2 { font-size: 17px; }
+.ls-team-sum__head .ox-segment { max-width: 100%; overflow-x: auto; }
+.ls-team-sum__warn { color: #c81e1e; font-weight: 700; }
+.ls-team-sum__note { margin-top: var(--omnix-space-2); }

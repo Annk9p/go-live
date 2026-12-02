@@ -22,7 +22,7 @@ function ShopBoard() {
     <>
       <PageHead
         title={<span className="ox-row">{shop.name}<PlatformBadge platform={shop.platform} />{!shop.active && <span className="ox-badge ox-badge--warning">ปิดใช้งาน</span>}</span>}
-        desc={<span>ตารางไลฟ์เฉพาะร้าน {shop.name} บน {p.name} · Host ที่ไลฟ์ร้านนี้ทั้งหมด · <Link href={`/platform/${p.slug}`}>ดูตาราง {p.name} รวม</Link></span>}
+        desc={<span>ตารางไลฟ์เฉพาะร้าน {shop.name} บน {p.name} · MC ที่ไลฟ์ร้านนี้ทั้งหมด · <Link href={`/platform/${p.slug}`}>ดูตาราง {p.name} รวม</Link></span>}
       />
       <ScheduleBoard key={shop.id} pageKey="shop" base={base} hostScope="page" show={{ host: true }} />
     </>

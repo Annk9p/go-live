@@ -38,7 +38,7 @@ export function canonicalShopName(platform: PlatformCode, raw: string) {
   return hit ? hit[1] : raw.trim();
 }
 
-/** สีประจำ Host: แต่ละชื่อมี "ช่องสี" ที่อยากได้จาก hash ของชื่อ (คงที่ทุกครั้งที่ Sync)
+/** สีประจำ MC: แต่ละชื่อมี "ช่องสี" ที่อยากได้จาก hash ของชื่อ (คงที่ทุกครั้งที่ Sync)
  *  ถ้าช่องนั้นมีคนใช้แล้ว เลื่อนไปช่องว่างถัดไป → สีไม่ซ้ำกัน และเปลี่ยนเฉพาะเมื่อชนกัน
  *  24 เฉด (ห่าง 15°) × 2 ระดับความเข้ม = 48 สี เรียงสลับให้ช่องติดกันต่างกันชัด */
 const HOST_PALETTE = Array.from({ length: 48 }, (_, i) => {
@@ -110,7 +110,7 @@ export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: st
     outTabs.push({ name: t.name, platform: r.tab.platform, month: r.tab.month, status: "OK", sessions: merged.length, shops: r.shops.map((n) => canonicalShopName(r.tab.platform, n)), errors: [], warnings: r.warnings });
   }
 
-  // Host = ทุกคนที่มีชื่อในตาราง
+  // MC = ทุกคนที่มีชื่อในตาราง
   const hostNames = new Map<string, string>();
   for (const s of schedules) hostNames.set(s.hostId, s.hostName);
   const colors = assignHostColors([...hostNames.values()]);

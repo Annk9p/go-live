@@ -62,7 +62,7 @@ const HEADERS: Record<string, string[]> = {
   shopId: ["shop_id", "shopid", "รหัสร้าน"],
   shop: ["shop", "shop_name", "shopname", "ร้าน", "ชื่อร้าน"],
   hostId: ["host_id", "hostid", "รหัสโฮสต์"],
-  host: ["host", "host_name", "hostname", "โฮสต์", "ชื่อโฮสต์", "พนักงาน"],
+  host: ["host", "host_name", "hostname", "mc", "mc_name", "ชื่อ_mc", "ชื่อmc", "โฮสต์", "ชื่อโฮสต์", "พนักงาน"],
   status: ["status", "สถานะ"],
 };
 export const TEMPLATE_HEADER = "date,start_time,end_time,platform,shop_name,host_name,status";
@@ -185,7 +185,7 @@ export function validateRows(
 
     const hid = get(r, "hostId"), hname = get(r, "host").toLowerCase();
     const host = hosts.find((h) => (hid ? h.id === hid : h.name.toLowerCase() === hname || h.nickname.toLowerCase() === hname));
-    if (!host) err("host", `ไม่พบ Host "${hid || get(r, "host")}" — เพิ่มที่หน้า "จัดการพนักงาน" ก่อน`);
+    if (!host) err("host", `ไม่พบ MC "${hid || get(r, "host")}" — เพิ่มที่หน้า "จัดการพนักงาน" ก่อน`);
 
     const st = STATUS_MAP[get(r, "status").toLowerCase()];
     if (!st) err("status", `สถานะไม่ถูกต้อง "${get(r, "status")}"`);

@@ -9,7 +9,7 @@ import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/tim
 import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
 
-// สีประจำตัว Host (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
+// สีประจำตัว MC (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
 
 export default function MembersPage() {
@@ -33,7 +33,7 @@ function MembersInner() {
     if (r.ok) { setAccounts(r.users); setAccErr(null); } else setAccErr(errorText(r));
   }, []);
   useEffect(() => { void loadAccounts(); }, [loadAccounts]);
-  // บัญชี ↔ สมาชิก: Host ผูกด้วย host_id · แอดมินที่ไม่ใช่ Host = แถว "ผู้ดูแลระบบ" (mem_admin)
+  // บัญชี ↔ สมาชิก: MC ผูกด้วย host_id · แอดมินที่ไม่ใช่ MC = แถว "ผู้ดูแลระบบ" (mem_admin)
   const { accOf, otherAdmins } = useMemo(() => {
     const accOf = new Map<string, Account>();
     const noHost = (accounts ?? []).filter((a) => !a.host_id);
@@ -45,7 +45,7 @@ function MembersInner() {
   const taken = useMemo(() => new Set((accounts ?? []).map((a) => a.username)), [accounts]);
   const missing = db.members.filter((m) => m.isHost && m.active && !m.isDemo && !accOf.has(m.id));
   async function createAll() {
-    if (!window.confirm(`สร้างบัญชีให้ Host ที่ยังไม่มีบัญชี ${missing.length} คน (ชื่อผู้ใช้จากชื่อเล่น · รหัสผ่านสุ่ม)?`)) return;
+    if (!window.confirm(`สร้างบัญชีให้ MC ที่ยังไม่มีบัญชี ${missing.length} คน (ชื่อผู้ใช้จากชื่อเล่น · รหัสผ่านสุ่ม)?`)) return;
     setBatchBusy(true);
     const used = new Set(taken), out: Credential[] = [], failed: string[] = [];
     for (const m of missing) {
@@ -90,8 +90,8 @@ function MembersInner() {
 
   return (
     <>
-      <PageHead title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว Host">
-        {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ Host ที่ยังไม่มี (${missing.length})`}</Button>}
+      <PageHead title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว MC">
+        {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
         <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
       </PageHead>
       <div className="ox-filter-bar" role="search">
@@ -104,7 +104,7 @@ function MembersInner() {
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>Host</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
+          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>MC</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
           <tbody>
             {list.length === 0 && <tr><td colSpan={8} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
             {list.map((m) => (
@@ -121,7 +121,7 @@ function MembersInner() {
                 <td className="ls-hide-sm">{m.email || "—"}</td>
                 <td>{accountCell(m)}</td>
                 <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">Employee</span> : <span className="ox-muted">—</span>}</td>
-                <td>{m.isHost ? <span className="ox-badge" style={{ ["--c" as string]: m.color }}>Host</span> : <span className="ox-muted">—</span>}</td>
+                <td>{m.isHost ? <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span> : <span className="ox-muted">—</span>}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
                 <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>
@@ -132,7 +132,7 @@ function MembersInner() {
       </div>
       {otherAdmins.length > 0 && (
         <div className="ox-card ls-other-acc">
-          <strong>บัญชีแอดมินอื่น (ไม่ผูกกับ Host)</strong>
+          <strong>บัญชีแอดมินอื่น (ไม่ผูกกับ MC)</strong>
           <div className="ox-row">{otherAdmins.map((a) => <button key={a.username} type="button" className="ls-acc" onClick={() => setAccFor({ id: `acc:${a.username}`, name: a.display_name, nickname: a.display_name, email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true })}><span className="ls-mono">@{a.username}</span></button>)}</div>
         </div>
       )}
@@ -163,9 +163,9 @@ function MemberModal({ m, onClose, onSave }: { m: Partial<Member>; onClose: () =
         <Field label="ชื่อเล่น" htmlFor="m-nick" help="ใช้จับคู่ host_name ได้เช่นกัน"><input id="m-nick" className="ox-control" value={v.nickname} onChange={(e) => set("nickname", e.target.value)} /></Field>
         <Field label="อีเมล (ใช้ Login ใน Phase ถัดไป)" htmlFor="m-email"><input id="m-email" type="email" className="ox-control" value={v.email} onChange={(e) => set("email", e.target.value)} /></Field>
       </div>
-      <Toggle checked={v.isHost} onChange={(x) => set("isHost", x)} label="เป็น Host (แสดงเป็นคอลัมน์ในตาราง)" />
+      <Toggle checked={v.isHost} onChange={(x) => set("isHost", x)} label="เป็น MC (แสดงเป็นคอลัมน์ในตาราง)" />
       {v.isHost && (
-        <Field label="สีประจำตัว Host">
+        <Field label="สีประจำตัว MC">
           <div className="ls-swatches" role="radiogroup" aria-label="สีประจำตัว">
             {HOST_COLORS.map((c) => <button key={c} type="button" role="radio" aria-checked={v.color === c} aria-label={c} className="ls-swatch" style={{ ["--c" as string]: c }} onClick={() => set("color", c)} />)}
           </div>

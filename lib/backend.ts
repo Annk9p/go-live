@@ -15,7 +15,15 @@ export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "sup
 export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
-  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "NETWORK" | "OFF";
+  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF";
+export type FeedbackKind = "BUG" | "IDEA" | "CONTACT";
+export type FeedbackStatus = "NEW" | "SEEN" | "DONE";
+export type FeedbackItem = {
+  id: number; username: string; display_name: string; host_id: string | null;
+  kind: FeedbackKind; message: string; page: string; device: string; app_version: string; has_image: boolean;
+  status: FeedbackStatus; reply: string; replied_by: string | null; replied_at: string | null; created_at: string;
+};
+export type FeedbackInput = { kind: FeedbackKind; message: string; page: string; device: string; app_version: string; image: string };
 export type AvatarRow = { username: string; key: string; data: string };
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: ApiError };
 
@@ -30,11 +38,12 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   BAD_USERNAME: "ชื่อผู้ใช้ใช้ได้เฉพาะ a–z 0–9 . _ - ยาว 3–32 ตัว",
   BAD_ROLE: "สิทธิ์ไม่ถูกต้อง",
   SELF_LOCKOUT: "ปิดใช้งานหรือลดสิทธิ์บัญชีของตัวเองไม่ได้",
-  HOST_TAKEN: "Host คนนี้มีบัญชีอยู่แล้ว",
+  HOST_TAKEN: "MC คนนี้มีบัญชีอยู่แล้ว",
   NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
   BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
   BAD_IMAGE: "ไฟล์รูปไม่ถูกต้องหรือใหญ่เกินไป ลองเลือกรูปอื่น",
+  TOO_MANY: "ส่งข้อความถี่เกินไป ลองใหม่อีกครั้งในอีกสักครู่",
   NO_SALES: "กรุณากรอกยอดขาย",
   NO_NOTE: "กรุณาระบุเหตุผล",
   NETWORK: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง",
@@ -76,12 +85,14 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<Result
   }
 }
 
-/* ---------- โหมดทดสอบในเครื่อง (dev เท่านั้น · รหัสทุกบัญชี = 1234 · ชื่อผู้ใช้ admin = แอดมิน · ชื่ออื่น = Host "host_<ชื่อ>") ---------- */
+/* ---------- โหมดทดสอบในเครื่อง (dev เท่านั้น · รหัสทุกบัญชี = 1234 · ชื่อผู้ใช้ admin = แอดมิน · ชื่ออื่น = MC "host_<ชื่อ>") ---------- */
 const DEV_REPORTS = "live-schedule:dev-reports";
 const DEV_USERS = "live-schedule:dev-users";
 const DEV_HIDDEN = "live-schedule:dev-hidden-shops";
 const DEV_PUBLISHED = "live-schedule:dev-published";
 const DEV_AVATARS = "live-schedule:dev-avatars";
+const DEV_FEEDBACK = "live-schedule:dev-feedback";
+type DevFeedback = FeedbackItem & { image: string };
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
 const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
@@ -153,7 +164,7 @@ export const backend = {
     return { data: valid(x.data), hiddenShops: x.hidden_shops ?? [] };
   },
 
-  /** รูปโปรไฟล์ของทุกคน (เฉพาะที่เปลี่ยนหลัง since) · key = รหัส Host หรือ user:<ชื่อผู้ใช้> · data ว่าง = ลบรูปแล้ว */
+  /** รูปโปรไฟล์ของทุกคน (เฉพาะที่เปลี่ยนหลัง since) · key = รหัส MC หรือ user:<ชื่อผู้ใช้> · data ว่าง = ลบรูปแล้ว */
   async listAvatars(since: string | null): Promise<Result<{ now: string; avatars: AvatarRow[] }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
@@ -178,6 +189,52 @@ export const backend = {
       return { ok: true };
     }
     return rpc("gl_set_avatar", { p_token: token, p_data: dataUrl });
+  },
+
+  /** แจ้งปัญหา / เสนอแนะ / ติดต่อผู้พัฒนา */
+  async sendFeedback(f: FeedbackInput): Promise<Result<{ id: number }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? [];
+      const id = (all[0]?.id ?? 0) + 1;
+      all.unshift({ ...f, id, username: me.username, display_name: me.display_name, host_id: me.host_id, has_image: !!f.image, status: "NEW", reply: "", replied_by: null, replied_at: null, created_at: new Date().toISOString() });
+      storage.set(DEV_FEEDBACK, all);
+      return { ok: true, id };
+    }
+    return rpc("gl_feedback_send", { p_token: token, p_kind: f.kind, p_message: f.message, p_page: f.page, p_device: f.device, p_app_version: f.app_version, p_image: f.image });
+  },
+
+  /** ข้อความแจ้งปัญหา: แอดมินได้ทั้งหมด · คนอื่นได้ของตัวเอง */
+  async listFeedback(): Promise<Result<{ items: FeedbackItem[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? [];
+      return { ok: true, items: all.filter((x) => me.role === "ADMIN" || x.username === me.username).map(({ image: _i, ...x }) => x) };
+    }
+    return rpc("gl_feedback_list", { p_token: token });
+  },
+
+  async feedbackImage(id: number): Promise<Result<{ image: string }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") return { ok: true, image: (storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? []).find((x) => x.id === id)?.image ?? "" };
+    return rpc("gl_feedback_image", { p_token: token, p_id: id });
+  },
+
+  /** แอดมิน: เปลี่ยนสถานะ / ตอบกลับ (reply = null คือไม่แก้คำตอบ) */
+  async updateFeedback(id: number, status: FeedbackStatus, reply: string | null): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = (storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? []).map((x) => x.id !== id ? x : { ...x, status, ...(reply === null ? {} : { reply, replied_by: me.username, replied_at: new Date().toISOString() }) });
+      storage.set(DEV_FEEDBACK, all);
+      return { ok: true };
+    }
+    return rpc("gl_feedback_update", { p_token: token, p_id: id, p_status: status, p_reply: reply });
   },
 
   /** แอดมิน: ส่งข้อมูลที่อ่านจากชีตเข้าระบบทันที (ซิงก์ทันที) */

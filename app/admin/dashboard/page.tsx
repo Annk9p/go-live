@@ -61,7 +61,7 @@ function Dashboard() {
       <div className="ox-kpi-grid ls-kpi-5">
         <Kpi label="ไลฟ์ทั้งหมด" value={fmtN.format(cur.count)} delta={pct(cur.count, prev.count)} note={`วันนี้ ${fmtN.format(todayCount)} ไลฟ์`} />
         <Kpi label="ชั่วโมงไลฟ์รวม" value={fmtH(cur.minutes / 60)} delta={pct(cur.minutes, prev.minutes)} />
-        <Kpi label="Host ที่มีไลฟ์" value={fmtN.format(activeHosts)} note={`จาก Host ทั้งหมด ${fmtN.format(totalHosts)} คน`} />
+        <Kpi label="MC ที่มีไลฟ์" value={fmtN.format(activeHosts)} note={`จาก MC ทั้งหมด ${fmtN.format(totalHosts)} คน`} />
         <Kpi label="ร้านค้าที่ใช้งาน" value={fmtN.format(shopee + tiktok)} note={`Shopee ${shopee} · TikTok ${tiktok}`} />
         <Kpi label="Conflict ที่ยังไม่ถึงเวลา" value={fmtN.format(upcomingConflicts.length)} note={upcomingConflicts.length ? "ต้องแก้ในชีตต้นทาง" : "ไม่มี"} tone={upcomingConflicts.length ? "danger" : undefined} />
       </div>
@@ -71,7 +71,7 @@ function Dashboard() {
       </ChartCard>
 
       <div className="ox-chart-grid">
-        <ChartCard title="ชั่วโมงตาม Host" sub="เรียงจากมากไปน้อย" empty={cur.minutes ? null : "ไม่มีข้อมูล"}>
+        <ChartCard title="ชั่วโมงตาม MC" sub="เรียงจากมากไปน้อย" empty={cur.minutes ? null : "ไม่มีข้อมูล"}>
           <BarH data={[...cur.byHost.entries()].sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 8).map(([id, v]) => ({ name: membersById.get(id)?.name ?? id, value: +(v.minutes / 60).toFixed(1), color: membersById.get(id)?.color }))} fmt={fmtH} />
         </ChartCard>
         <ChartCard title="ชั่วโมงตามร้าน" sub="8 อันดับแรก" empty={cur.minutes ? null : "ไม่มีข้อมูล"}>
@@ -80,7 +80,7 @@ function Dashboard() {
       </div>
 
       <div className="ox-card">
-        <div className="ox-card__body" style={{ paddingBottom: 0 }}><div className="ox-section-title"><h2>Conflict ที่ยังไม่ถึงเวลา</h2><span className="ox-xs ox-muted">Host คนเดียวกันซ้อนเวลา (ข้ามร้าน/Platform) หรือร้านเดียวกันมีไลฟ์ซ้อน</span></div></div>
+        <div className="ox-card__body" style={{ paddingBottom: 0 }}><div className="ox-section-title"><h2>Conflict ที่ยังไม่ถึงเวลา</h2><span className="ox-xs ox-muted">MC คนเดียวกันซ้อนเวลา (ข้ามร้าน/Platform) หรือร้านเดียวกันมีไลฟ์ซ้อน</span></div></div>
         <div className="ox-table-wrap" style={{ border: 0, borderTop: "1px solid var(--omnix-border)", borderRadius: "0 0 8px 8px" }}>
           <table className="ox-table ox-table--data">
             <thead><tr><th>วันที่</th><th>รายการ A</th><th>รายการ B</th></tr></thead>
