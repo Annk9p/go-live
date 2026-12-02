@@ -93,21 +93,10 @@ function MyPage() {
             </div>
           </div>
 
-          <MySalesCard mine={mine} today={now!.today} />
-
-          {view.pending.length > 0 && (
-            <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
-              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย (7 วันล่าสุด)</span>
-              <button type="button" className="ox-btn ox-btn--primary ox-btn--sm" onClick={() => { setEditFirst(true); setDetail(view.pending[0].id); }}>
-                บันทึกรอบ {fmtD(view.pending[0].date)} {view.pending[0].startTime}
-              </button>
-            </div>
-          )}
-
-          <section className="ox-card ls-today ls-hide-sm" aria-labelledby="today-h">
+          <section className="ox-card ls-today" aria-labelledby="today-h">
             <div className="ls-today__head"><h2 id="today-h">ตารางวันนี้</h2><span className="ox-muted">{fmtLong(now!.today)}</span></div>
             {view.todayList.length === 0 ? (
-              <p className="ox-muted ls-today__empty">วันนี้ไม่มีไลฟ์ — ดูวันถัดไปได้ที่ “สัปดาห์นี้” ด้านล่าง</p>
+              <p className="ox-muted ls-today__empty">วันนี้ไม่มีไลฟ์ — ดูวันถัดไปได้ที่ปฏิทินด้านล่าง</p>
             ) : (
               <ol className="ls-timeline">
                 {view.todayList.map((s) => {
@@ -136,6 +125,18 @@ function MyPage() {
               </ol>
             )}
           </section>
+
+          <MySalesCard mine={mine} today={now!.today} />
+
+          {view.pending.length > 0 && (
+            <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
+              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย (7 วันล่าสุด)</span>
+              <button type="button" className="ox-btn ox-btn--primary ox-btn--sm" onClick={() => { setEditFirst(true); setDetail(view.pending[0].id); }}>
+                บันทึกรอบ {fmtD(view.pending[0].date)} {view.pending[0].startTime}
+              </button>
+            </div>
+          )}
+
 
           <section className="ox-card ls-upcoming ls-hide-sm" aria-labelledby="up-h">
             <div className="ls-today__head"><h2 id="up-h">สัปดาห์นี้</h2><span className="ox-muted ox-xs">6 วันถัดไป · กดเพื่อดูตารางวันนั้น</span></div>

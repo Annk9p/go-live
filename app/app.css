@@ -1439,3 +1439,128 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .ls-rform__foot .ox-btn, .ox-modal__foot .ox-btn { border-radius: 999px !important; }
 .ls-me-pending .ox-btn { border-radius: 999px !important; }
 .ls-hello .ox-btn { border-radius: 999px; }
+
+/* =====================================================================
+   ไล่เฉดสีแบบคลีน (Soft Gradient) — พื้นหลัง · การ์ด · KPI · เมนูที่เลือก
+   ===================================================================== */
+:root {
+  --g-red: linear-gradient(135deg, #ff4d63 0%, #e1122d 55%, #c80f27 100%);
+  --g-red-soft: linear-gradient(135deg, #fff1f3 0%, #ffe3e7 100%);
+  --g-warm: linear-gradient(135deg, #ff5b6e 0%, #ff8a4c 100%);
+  --g-blue-soft: linear-gradient(135deg, #f2f6ff 0%, #e6eeff 100%);
+  --g-violet-soft: linear-gradient(135deg, #f6f2ff 0%, #ece4ff 100%);
+  --g-amber-soft: linear-gradient(135deg, #fff8ef 0%, #ffecd6 100%);
+  --g-green-soft: linear-gradient(135deg, #f0fbf4 0%, #dcf5e5 100%);
+  --g-danger-soft: linear-gradient(135deg, #fff1f1 0%, #ffdede 100%);
+  --g-card: linear-gradient(180deg, #ffffff 0%, #fcfcfe 100%);
+  --g-page:
+    radial-gradient(1100px 520px at 100% -8%, rgb(225 18 45 / .09), transparent 62%),
+    radial-gradient(900px 480px at -8% 4%, rgb(255 138 76 / .08), transparent 60%),
+    radial-gradient(1000px 700px at 55% 115%, rgb(124 58 237 / .06), transparent 62%),
+    #f5f5f7;
+}
+:root.dark, :root[data-theme="dark"] {
+  --g-red-soft: linear-gradient(135deg, #3a1520 0%, #2a1018 100%);
+  --g-blue-soft: linear-gradient(135deg, #18233d 0%, #141c31 100%);
+  --g-violet-soft: linear-gradient(135deg, #241a3d 0%, #1c1531 100%);
+  --g-amber-soft: linear-gradient(135deg, #33240f 0%, #291d0c 100%);
+  --g-green-soft: linear-gradient(135deg, #102a1c 0%, #0c2016 100%);
+  --g-danger-soft: linear-gradient(135deg, #3a1515 0%, #2a1010 100%);
+  --g-card: linear-gradient(180deg, #161b22 0%, #141920 100%);
+  --g-page: radial-gradient(1100px 520px at 100% -8%, rgb(255 90 110 / .10), transparent 62%), radial-gradient(900px 480px at -8% 4%, rgb(255 138 76 / .06), transparent 60%), #0d1117;
+}
+
+/* พื้นหลังทั้งหน้า: แสงไล่เฉดจาง ๆ มุมบนขวา (แดง) · บนซ้าย (ส้มพีช) · ล่าง (ม่วง) */
+body { background: var(--g-page) fixed; }
+.ox-app, .ls-app, .ls-content, .ox-main { background: transparent !important; }
+
+/* Sidebar: ขาวไล่ลงชมพูจาง · เมนูที่เลือกเป็นแคปซูลไล่เฉด */
+.ls-sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--omnix-surface) 92%, transparent) 0%, color-mix(in srgb, var(--omnix-surface) 84%, #fff1f3) 100%); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-right-color: var(--ls-card-border); }
+.ls-sidebar .ox-nav-item { border-radius: 999px; }
+.ls-sidebar .ox-nav-item.is-active { background: var(--g-red-soft); color: var(--ls-live); font-weight: 700; box-shadow: inset 0 0 0 1px rgb(225 18 45 / .10); }
+.ls-ws-card { background: var(--g-red-soft); }
+.ls-ws-card.is-user { background: linear-gradient(135deg, var(--omnix-surface), color-mix(in srgb, var(--omnix-surface-2) 70%, #fff1f3)); }
+
+/* การ์ดทั่วไป: ขาวไล่เฉดบางมาก */
+.ox-card, .ox-chart, .ox-table-wrap:not(:has(> .ox-table--data)), .ls-report, .ls-filter-card { background-image: var(--g-card); }
+.ox-filter-bar.ls-filter-card { background: var(--g-card); }
+
+/* การ์ด KPI: แต่ละใบมีโทนสีของตัวเอง + ไอคอนในวงกลมไล่เฉด */
+.ls-kpi { position: relative; overflow: hidden; }
+.ls-kpi::after { content: ""; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / .7), transparent 70%); pointer-events: none; }
+.ls-kpi__ico { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--omnix-surface-2); flex: 0 0 auto; }
+.ls-kpi__ico svg { width: 20px; height: 20px; }
+.ls-kpi.is-primary { background: var(--g-red-soft); border-color: rgb(225 18 45 / .16); }
+.ls-kpi.is-primary .ls-kpi__ico { background: var(--g-red); }
+.ls-kpi.is-blue { background: var(--g-blue-soft); border-color: rgb(37 99 235 / .12); }
+.ls-kpi.is-blue .ls-kpi__ico { background: linear-gradient(135deg, #5b8cff, #2563eb); }
+.ls-kpi.is-violet { background: var(--g-violet-soft); border-color: rgb(124 58 237 / .12); }
+.ls-kpi.is-violet .ls-kpi__ico { background: linear-gradient(135deg, #a78bfa, #7c3aed); }
+.ls-kpi.is-amber { background: var(--g-amber-soft); border-color: rgb(249 115 22 / .14); }
+.ls-kpi.is-amber .ls-kpi__ico { background: linear-gradient(135deg, #fdba74, #f97316); }
+.ls-kpi.is-ok { background: var(--g-green-soft); border-color: rgb(34 197 94 / .18); }
+.ls-kpi.is-ok .ls-kpi__ico { background: linear-gradient(135deg, #4ade80, #16a34a); }
+.ls-kpi.is-danger { background: var(--g-danger-soft); border-color: rgb(220 38 38 / .25); }
+.ls-kpi.is-danger .ls-kpi__ico { background: linear-gradient(135deg, #f87171, #dc2626); }
+.ls-kpi[class*="is-"] .ls-kpi__ico svg { color: #fff !important; }
+.ls-kpi.is-danger .ls-kpi__value { color: var(--omnix-danger-fg); }
+
+/* ตารางไลฟ์ของฉัน: การ์ด KPI และการ์ดยอดขายไล่เฉด */
+.ls-hello-kpis .ox-kpi { background: var(--g-card); }
+.ls-hello-kpis .ox-kpi.is-highlight { background: var(--g-red-soft); }
+.ls-sales { background: linear-gradient(160deg, #ffffff 0%, #fff6f2 60%, #fff0f2 100%); }
+.ls-sales__total { background: var(--g-warm); -webkit-background-clip: text; background-clip: text; color: transparent; }
+:root.dark .ls-sales, :root[data-theme="dark"] .ls-sales { background: var(--g-card); }
+
+/* เมนูล่างมือถือ: แท็บที่เลือกเป็นพื้นไล่เฉดอ่อน */
+@media (max-width: 767px) {
+  .ls-tabbar__item.is-active { background: var(--g-red-soft) !important; }
+  .ls-hello { background: radial-gradient(120% 90% at 85% 10%, #ffe3e7 0%, rgb(255 227 231 / 0) 60%), radial-gradient(90% 80% at 0% 0%, #fff0e6 0%, rgb(255 240 230 / 0) 60%) !important; }
+}
+/* แถบ Conflict / แจ้งเตือนรอบยังไม่บันทึก ไล่เฉดอ่อน */
+.ls-me-pending { background: linear-gradient(135deg, #fff8e8, #fff1d6); }
+.ls-sales__minis > div { background: rgb(255 255 255 / .75); border: 1px solid rgb(225 18 45 / .06); } :root.dark .ls-sales__minis > div, :root[data-theme="dark"] .ls-sales__minis > div { background: var(--omnix-surface-2); }
+
+/* ---------- แถบมุมมองบนมือถือ: ปุ่มพอดีช่อง (ไม่ล้นทับกัน) ---------- */
+.ls-mbar__btn { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ls-mbar.is-crowded { gap: 0; }
+.ls-mbar.is-crowded .ls-mbar__btn { flex: 1 1 auto; padding: 0 8px; gap: 0; font-size: 13.5px; }
+.ls-mbar.is-crowded .ls-mbar__btn svg { display: none; }
+.ls-mbar.is-crowded .ls-mbar__sep { margin: 8px 1px; }
+@media (min-width: 420px) { .ls-mbar.is-crowded .ls-mbar__btn { padding: 0 10px; font-size: 14px; } }
+
+/* ---------- รายการ: เน้นชื่อคนไลฟ์ ---------- */
+.ls-agenda__host { font-weight: 600; color: var(--omnix-fg); font-size: 14.5px; }
+.ls-agenda__host .ox-muted { font-weight: 400; }
+
+/* ---------- ยอดขายของฉัน: ซ่อน/แสดง ---------- */
+.ls-sales__eye { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--omnix-border); background: rgb(255 255 255 / .8); color: var(--omnix-fg); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ls-sales__eye:hover { background: var(--omnix-surface-2); }
+.ls-sales__hidden { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; border: 0; background: transparent; padding: 4px 0; font: inherit; cursor: pointer; text-align: left; }
+.ls-sales__mask { font-size: 30px; font-weight: 800; letter-spacing: .06em; color: color-mix(in srgb, var(--omnix-fg) 35%, transparent); }
+
+/* ---------- ตารางวันนี้ (อยู่ก่อนยอดขาย) บนมือถือ: เวลาอยู่ซ้าย การ์ดอยู่ขวา ---------- */
+@media (max-width: 767px) {
+  .ls-me-wrap .ls-today { padding: 16px; border-radius: 18px; gap: 12px; }
+  .ls-me-wrap .ls-today__head h2 { font-size: 17px; }
+  .ls-me-wrap .ls-today__head .ox-muted { font-size: 12.5px; }
+  .ls-me-wrap .ls-timeline__row { grid-template-columns: 52px 1fr; gap: 10px; align-items: center; }
+  .ls-me-wrap .ls-timeline__time { font-size: 15px; }
+  .ls-me-wrap .ls-timeline__card { padding: 12px 14px; flex-wrap: wrap; }
+  .ls-me-wrap .ls-timeline__side { flex-direction: row; flex-wrap: wrap; align-items: center; }
+}
+
+/* ---------- รายการ (ตารางรวม): ชื่อคนไลฟ์ตัวใหญ่สุด · บรรทัดล่าง = โลโก้ + ชื่อร้าน · ระยะเวลาชิดขวา ---------- */
+.ls-agenda__item { align-items: center; }
+.ls-agenda__main { padding-left: 14px; border-left: 1.5px solid var(--omnix-border); gap: 6px; }
+.ls-agenda__title { font-size: 19px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.2; color: var(--omnix-fg); }
+.ls-agenda__meta { gap: 8px; font-size: 14px; }
+.ls-agenda__meta .ls-pf-mark, .ls-agenda__meta > span:first-child { flex: 0 0 auto; }
+.ls-agenda__shop { display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; color: var(--omnix-fg); background: color-mix(in srgb, var(--pf) 14%, var(--omnix-surface)); }
+.ls-agenda__shop.pf-TIKTOK { background: color-mix(in srgb, #171717 8%, var(--omnix-surface)); }
+.ls-agenda__side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.ls-agenda__dur { font-size: 15px; color: var(--omnix-fg-muted); white-space: nowrap; }
+@media (max-width: 767px) {
+  .ls-agenda__title { font-size: 20px; }
+  .ls-agenda__side { flex-direction: column; align-items: flex-end; }
+}

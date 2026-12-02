@@ -1,6 +1,7 @@
 "use client";
 // บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบ / ไม่ครบเวลา) · สิทธิ์ตามบัญชีที่ล็อกอิน
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { storage } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
@@ -31,6 +32,8 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
   const started = absInterval(s)[0] <= nowAbs;
 
   if (reportsState === "off") return me.role === "ADMIN" ? <p className="ox-xs ox-muted">ยังไม่ได้เชื่อมต่อฐานข้อมูลสำหรับบันทึกยอดขาย</p> : null;
+  // รอบของคนอื่น (ที่เราไม่มีสิทธิ์บันทึก) ไม่ต้องเห็นสถานะ/ผลการไลฟ์
+  if (!allowed) return null;
   return (
     <section className={`ls-report${r ? ` is-${r.status.toLowerCase()}` : needsReport(s, nowAbs) ? " is-pending" : ""}`} aria-label="ผลการไลฟ์">
       <div className="ls-report__head">
@@ -165,8 +168,24 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
 }
 
 /** การ์ด "ยอดขายของฉัน" — เห็นเฉพาะเจ้าตัว (เซิร์ฟเวอร์ส่งยอดมาเฉพาะรอบของคนที่ล็อกอิน) */
+/** ไอคอนตา (แสดง/ซ่อน) */
+function EyeIcon({ off }: { off?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+      {off && <path d="M3 3l18 18" />}
+    </svg>
+  );
+}
+
+const SALES_HIDDEN_KEY = "live-schedule:sales-hidden";
+
 export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }) {
   const { shopsById, reportsState } = useStore();
+  // ซ่อน/แสดงยอดขาย (จำค่าไว้ในเครื่อง) — ใช้ตอนเปิดแอปต่อหน้าคนอื่น
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { setHidden(storage.get<boolean>(SALES_HIDDEN_KEY) === true); }, []);
+  const toggleHidden = () => setHidden((h) => { storage.set(SALES_HIDDEN_KEY, !h); return !h; });
   const [month, setMonth] = useState(today.slice(0, 7));
   const stat = useMemo(() => {
     const nowAbs = nowAbsMin();
@@ -190,8 +209,16 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
       <div className="ls-sales__head">
         <h2 id="sales-h">ยอดขายของฉัน</h2>
         <span className="ox-badge" title="คนอื่นในทีมไม่เห็นยอดของคุณ">เห็นเฉพาะคุณ</span>
+        <button type="button" className="ls-sales__eye" onClick={toggleHidden} aria-pressed={hidden} aria-label={hidden ? "แสดงยอดขาย" : "ซ่อนยอดขาย"}>
+          <EyeIcon off={!hidden} />{hidden ? "แสดง" : "ซ่อน"}
+        </button>
       </div>
-      {reportsState === "error" ? <p className="ox-muted">โหลดยอดขายไม่ได้ ลองรีเฟรชอีกครั้ง</p> : reportsState === "loading" ? <div className="ox-skeleton" style={{ height: 120 }} /> : (
+      {hidden ? (
+        <button type="button" className="ls-sales__hidden" onClick={toggleHidden}>
+          <span className="ls-sales__mask ox-num">฿ • • • • •</span>
+          <span className="ox-muted ox-xs">ซ่อนยอดขายอยู่ · แตะเพื่อแสดง</span>
+        </button>
+      ) : reportsState === "error" ? <p className="ox-muted">โหลดยอดขายไม่ได้ ลองรีเฟรชอีกครั้ง</p> : reportsState === "loading" ? <div className="ox-skeleton" style={{ height: 120 }} /> : (
         <>
           <div className="ls-sales__month">
             <Button size="sm" variant="ghost" icon aria-label="เดือนก่อน" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>

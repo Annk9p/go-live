@@ -258,9 +258,9 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       {!isMobile && (
         <div className={`ls-kpis${hideConflicts ? "" : " has-conflict"}${hideHostStat ? " no-host" : ""}`} aria-label="สรุปช่วงที่แสดง">
           <KpiCard tone="primary" icon={<Video size={22} />} label="ไลฟ์" value={stats.sessions.toLocaleString("th-TH")} delta={pctChange(stats.sessions, prev.sessions)} deltaLabel={prevLabel} />
-          <KpiCard icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} />
-          {!hideHostStat && <KpiCard icon={<Group size={22} />} label="Host" value={String(stats.hosts)} />}
-          <KpiCard icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} />
+          <KpiCard tone="blue" icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} />
+          {!hideHostStat && <KpiCard tone="violet" icon={<Group size={22} />} label="Host" value={String(stats.hosts)} />}
+          <KpiCard tone="amber" icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} />
           {!hideConflicts && <KpiCard tone={conflictPairs.length ? "danger" : "ok"} icon={<ErrorIcon size={22} />} label="Conflict" value={String(conflictPairs.length)} />}
         </div>
       )}
@@ -322,9 +322,9 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         </>
       ) : mobileCal ? (
         <MobileCalendar date={date} onDate={setDate} mode={mode === "month" ? "month" : "week"} byDate={byDate} today={today}
-          onOpen={setOpen} conflictIds={conflicts.byId} hosts={membersById} />
+          onOpen={setOpen} conflictIds={conflicts.byId} hosts={membersById} hostFocus={pageKey !== "me"} />
       ) : shown === "list" || (isMobile && mode === "week") ? (
-        <AgendaView dates={rangeDates} byDate={byDate} onOpen={setOpen} conflictIds={conflicts.byId} today={today} hosts={membersById}
+        <AgendaView dates={rangeDates} byDate={byDate} onOpen={setOpen} conflictIds={conflicts.byId} today={today} hosts={membersById} hostFocus={pageKey !== "me"}
           emptyText={`ไม่มีรายการไลฟ์${mode === "day" ? "ในวันนี้" : "ในสัปดาห์นี้"}ตามตัวกรองที่เลือก`} />
       ) : mode === "month" ? (
         <MonthView date={date} dates={rangeDates} byDate={byDate} onOpen={setOpen} onDay={(d) => { setDate(d); setCal("day"); }} conflictIds={conflicts.byId} today={today} hosts={membersById} />
@@ -345,11 +345,11 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
 /* ---------- การ์ด KPI ---------- */
 const pctChange = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
-function KpiCard({ icon, label, value, delta, deltaLabel, tone }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: "primary" | "ok" | "danger" }) {
+function KpiCard({ icon, label, value, delta, deltaLabel, tone }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: "primary" | "blue" | "violet" | "amber" | "ok" | "danger" }) {
   const has = delta != null && isFinite(delta);
   return (
     <div className={`ls-kpi${tone ? ` is-${tone}` : ""}`}>
-      <div className="ls-kpi__label">{icon}<span>{label}</span></div>
+      <div className="ls-kpi__label"><span className="ls-kpi__ico">{icon}</span><span>{label}</span></div>
       <div className="ls-kpi__value ox-num">{value}</div>
       {has && (
         <div className={`ls-kpi__delta ${delta! >= 0 ? "is-up" : "is-down"}`}>
@@ -464,7 +464,7 @@ function MobileViewBar({ views, shown, onView, mode, onMode }: { views: View[]; 
     : shown === "list" ? [{ value: "day", label: "วัน", icon: <Calendar size={18} /> }, { value: "week", label: "สัปดาห์", icon: <CalendarWeek size={18} /> }]
     : [];
   return (
-    <div className="ls-mbar" role="toolbar" aria-label="รูปแบบการแสดงผล">
+    <div className={`ls-mbar${modes.length > 0 && views.length >= 3 ? " is-crowded" : ""}`} role="toolbar" aria-label="รูปแบบการแสดงผล">
       {views.map((v) => (
         <button key={v} type="button" className={`ls-mbar__btn${shown === v ? " is-active" : ""}`} aria-pressed={shown === v} onClick={() => onView(v)}>{V[v].icon}{V[v].label}</button>
       ))}
@@ -478,9 +478,9 @@ function MobileViewBar({ views, shown, onView, mode, onMode }: { views: View[]; 
 
 /* ---------- ปฏิทินบนมือถือ: แถบสัปดาห์ / ตารางเดือน (มีจุดบอกวันที่มีไลฟ์) + รายการของวันที่เลือก ---------- */
 const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
-function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds, hosts }: {
+function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds, hosts, hostFocus }: {
   date: string; onDate: (d: string) => void; mode: "week" | "month"; byDate: Map<string, Schedule[]>; today: string;
-  onOpen: (id: string) => void; conflictIds: Map<string, string[]>; hosts: Map<string, Member>;
+  onOpen: (id: string) => void; conflictIds: Map<string, string[]>; hosts: Map<string, Member>; hostFocus?: boolean;
 }) {
   const month = date.slice(0, 7);
   const days = useMemo(() => {
@@ -532,18 +532,22 @@ function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds
           );
         })}
       </div>
-      <AgendaView dates={[date]} byDate={byDate} onOpen={onOpen} conflictIds={conflictIds} today={today} hosts={hosts}
+      <AgendaView dates={[date]} byDate={byDate} onOpen={onOpen} conflictIds={conflictIds} today={today} hosts={hosts} hostFocus={hostFocus}
         emptyText={`ไม่มีไลฟ์ใน${fmtLong(date)} — แตะวันอื่นที่มีจุดสีเพื่อดูไลฟ์`} />
     </div>
   );
 }
 
 /* ---------- รายการ (Agenda) — ใช้บนมือถือ และเป็นมุมมองอ่านง่ายบนจอใหญ่ ---------- */
-function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyText }: {
+function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyText, hostFocus = true }: {
   dates: string[]; byDate: Map<string, Schedule[]>; onOpen: (id: string) => void; conflictIds: Map<string, string[]>; today: string; hosts: Map<string, Member>; emptyText: string;
+  /** ตารางรวม: ชื่อคนไลฟ์เป็นหัวข้อหลัก · หน้าของฉัน: ชื่อร้านเป็นหัวข้อ (คนไลฟ์คือตัวเองเสมอ) */
+  hostFocus?: boolean;
 }) {
-  const { shopsById, reportsState } = useStore();
+  const { shopsById, reportsState, me } = useStore();
   const days = dates.filter((d) => (byDate.get(d) ?? []).length > 0);
+  // สถานะ (ตามกำหนด / รอบันทึกยอด / ผลไลฟ์) แสดงเฉพาะรอบของตัวเอง · รอบของคนอื่นเห็นแค่ชื่อคนไลฟ์
+  const isMine = (s: Schedule) => s.hostId === me.id || s.origHostId === me.id;
   // รอบที่จบแล้วแต่ยังไม่บันทึกยอด (แสดงเมื่อโหลดบันทึกสำเร็จเท่านั้น)
   const pendingIds = useMemo(() => {
     if (reportsState !== "ready") return new Set<string>();
@@ -571,12 +575,17 @@ function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyTex
                     <button type="button" className={`ls-agenda__item pf-${s.platform}${conflict ? " is-conflict" : ""}${s.status === "CANCELLED" ? " is-cancelled" : ""}`} onClick={() => onOpen(s.id)}>
                       <span className="ls-agenda__time ox-num"><strong>{s.startTime}</strong><span>{s.endTime}</span></span>
                       <span className="ls-agenda__main">
-                        <span className="ls-agenda__title">{shopsById.get(s.shopId)?.name ?? s.shopName}</span>
-                        <span className="ls-agenda__meta"><PlatformBadge platform={s.platform} /><span className="ls-agenda__host"><HostDot color={h?.color ?? "var(--omnix-fg-muted)"} />{h?.nickname || h?.name || s.hostName}<span className="ox-muted">· {fmtHours(durationMinutes(s))}</span></span></span>
+                        {/* หัวข้อ: ชื่อคนไลฟ์ (ตารางรวม) หรือชื่อร้าน (หน้าของฉัน) · บรรทัดล่าง: โลโก้ Platform + ชื่อร้าน */}
+                        <span className="ls-agenda__title">{hostFocus ? h?.nickname || h?.name || s.hostName : shopsById.get(s.shopId)?.name ?? s.shopName}</span>
+                        <span className="ls-agenda__meta">
+                          <PlatformMark platform={s.platform} size={22} />
+                          {hostFocus && <span className={`ls-agenda__shop pf-${s.platform}`}>{shopsById.get(s.shopId)?.name ?? s.shopName}</span>}
+                        </span>
                       </span>
                       <span className="ls-agenda__side">
                         {conflict && <span className="ox-badge ox-badge--danger"><ErrorIcon size={12} />ซ้อน</span>}
-                        {s.report || pendingIds.has(s.id) ? <ReportBadge s={s} pending={pendingIds.has(s.id)} /> : <StatusBadge s={s} />}
+                        {isMine(s) && (s.report || pendingIds.has(s.id) ? <ReportBadge s={s} pending={pendingIds.has(s.id)} /> : <StatusBadge s={s} />)}
+                        <span className="ls-agenda__dur ox-num">{fmtHours(durationMinutes(s))}</span>
                       </span>
                     </button>
                   </li>
