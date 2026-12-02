@@ -50,3 +50,26 @@ test("teamStats: รวมรอบ/ชั่วโมงต่อ MC และ 
   assert.equal(partialRate(h1), 50);
   assert.equal(partialRate(t.byHost.get("h2")!), null);
 });
+
+test("ยังไม่บันทึก: นับเฉพาะรอบที่จบหลัง MC เริ่มใช้แอป · MC ที่ยังไม่เคยเข้าใช้ไม่นับ", async () => {
+  const { teamStats, rangeStats } = await import("../lib/stats.ts");
+  const { markBeforeStart, needsReport, startAbs } = await import("../lib/live-report.ts");
+  const now = dayIndex("2026-12-05") * 1440;
+  // h1 เริ่มใช้แอป 2 ธ.ค. 10:30 เวลาไทย (03:30 UTC)
+  const starts = new Map([["h1", startAbs("2026-12-02T03:30:00Z")]]);
+  assert.equal(starts.get("h1"), dayIndex("2026-12-02") * 1440 + 630);
+  const raw = [
+    s("old", "2026-12-01"), // ก่อนเริ่มใช้ → ไม่ต้องบันทึก
+    s("new", "2026-12-03"), // หลังเริ่มใช้ → ยังไม่บันทึก
+    s("rec", "2026-12-01", { report: { status: "DONE" } }), // บันทึกแล้ว นับตามปกติ
+    s("h2", "2026-12-03", { hostId: "h2" }), // h2 ยังไม่เคยเข้าใช้
+  ];
+  const list = markBeforeStart(raw, starts);
+  assert.deepEqual(list.filter((x) => needsReport(x, now)).map((x) => x.id), ["new"]);
+  const t = teamStats(list, "2026-12-01", "2026-12-07", now);
+  assert.equal(t.unrecorded, 1);
+  assert.equal(t.recorded, 1);
+  assert.equal(rangeStats(list, "2026-12-01", "2026-12-07", now).unrecorded, 1);
+  // ยังโหลดเวลาเริ่มใช้ไม่ได้ → ไม่เตือนเลย
+  assert.equal(markBeforeStart(raw, null).filter((x) => needsReport(x, now)).length, 0);
+});

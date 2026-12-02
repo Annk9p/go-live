@@ -92,6 +92,7 @@ const DEV_HIDDEN = "live-schedule:dev-hidden-shops";
 const DEV_PUBLISHED = "live-schedule:dev-published";
 const DEV_AVATARS = "live-schedule:dev-avatars";
 const DEV_FEEDBACK = "live-schedule:dev-feedback";
+const DEV_STARTS = "live-schedule:dev-starts";
 type DevFeedback = FeedbackItem & { image: string };
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
@@ -106,6 +107,9 @@ export const backend = {
       const all = devUsers();
       all[u] ??= { username: u, display_name: u, host_id: u === "admin" ? null : `host_${u}`, role: u === "admin" ? "ADMIN" : "EMPLOYEE", active: true, must_change: false };
       storage.set(DEV_USERS, all);
+      const starts = storage.get<Record<string, string>>(DEV_STARTS) ?? {};
+      starts[u] ??= new Date().toISOString();
+      storage.set(DEV_STARTS, starts);
       session.set(`dev:${u}`);
       return { ok: true, user: all[u] };
     }
@@ -175,6 +179,18 @@ export const backend = {
       return { ok: true, now: new Date().toISOString(), avatars };
     }
     return rpc("gl_avatars", { p_token: token, p_since: since });
+  },
+
+  /** เวลาที่ MC แต่ละคนเริ่มใช้แอปครั้งแรก — รอบที่จบก่อนหน้านั้นไม่ต้องบันทึกผล */
+  async mcStarts(): Promise<Result<{ starts: { host_id: string; started_at: string }[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const users = devUsers();
+      const starts = Object.entries(storage.get<Record<string, string>>(DEV_STARTS) ?? {})
+        .flatMap(([u, at]) => (users[u]?.host_id ? [{ host_id: users[u].host_id!, started_at: at }] : []));
+      return { ok: true, starts };
+    }
+    return rpc("gl_mc_starts", { p_token: token });
   },
 
   /** ตั้ง/ลบรูปโปรไฟล์ของตัวเอง (dataUrl ว่าง = ลบ) */

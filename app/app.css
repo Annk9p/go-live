@@ -1648,3 +1648,7 @@ body { background: var(--g-page) fixed; }
 .ls-team-sum__head .ox-segment { max-width: 100%; overflow-x: auto; }
 .ls-team-sum__warn { color: #c81e1e; font-weight: 700; }
 .ls-team-sum__note { margin-top: var(--omnix-space-2); }
+
+/* สรุปผลงานทีม: ชื่อ MC + วันที่เริ่มใช้แอป */
+.ls-team-sum__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.ls-team-sum__who .ox-xs { white-space: nowrap; }

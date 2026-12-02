@@ -73,7 +73,7 @@ export function rangeStats(list: Schedule[], from: string, to: string, nowAbs?: 
     st.byDay[i] += m;
     const sales = s.report?.sales;
     if (sales != null) { st.sales += sales; st.salesN++; sh.sales += sales; sh.salesN++; st.salesByDay[i] += sales; }
-    else if (!s.report && nowAbs != null && absInterval(s)[1] <= nowAbs) st.unrecorded++;
+    else if (!s.report && !s.beforeStart && nowAbs != null && absInterval(s)[1] <= nowAbs) st.unrecorded++;
     st.byShop.set(s.shopId, sh);
   }
   return st;
@@ -124,7 +124,7 @@ export function teamStats(list: Schedule[], from: string, to: string, nowAbs?: n
       x.count++; x.minutes += m;
       if (ended) x.ended++;
       if (s.report) { x.recorded++; if (s.report.status === "PARTIAL") x.partial++; }
-      else if (ended && nowAbs != null) x.unrecorded++;
+      else if (ended && nowAbs != null && !s.beforeStart) x.unrecorded++;
     }
     st.byHost.set(s.hostId, h);
     st.byDay[i] += m;

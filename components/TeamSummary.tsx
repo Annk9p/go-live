@@ -11,7 +11,7 @@ import { Avatar, PageHead, Segment } from "./ui";
 type Sort = "minutes" | "count" | "partial";
 
 export function TeamSummary() {
-  const { db } = useStore();
+  const { db, mcStartOf } = useStore();
   const today = todayBangkok();
   const [preset, setPreset] = useState<RangePreset>("month");
   const [[from, to], setRange] = useState<[string, string]>(() => presetRange("month", today));
@@ -93,7 +93,11 @@ export function TeamSummary() {
             {rows.map((r) => (
               <tr key={r.id}>
                 <td><span className="ox-row" style={{ flexWrap: "nowrap", gap: 8 }}>
-                  {r.m && <Avatar member={r.m} />}<span className="ls-truncate">{r.m?.name ?? r.id}</span>
+                  {r.m && <Avatar member={r.m} />}
+                  <span className="ls-team-sum__who">
+                    <span className="ls-truncate">{r.m?.name ?? r.id}</span>
+                    <StartNote at={mcStartOf(r.id)} />
+                  </span>
                 </span></td>
                 <td className="is-num">{fmtN.format(r.count)}</td>
                 <td className="is-num">{fmtH(r.minutes / 60)}</td>
@@ -107,7 +111,15 @@ export function TeamSummary() {
           </tbody>
         </table>
       </div>
-      <p className="ox-xs ox-muted ls-team-sum__note">% ไม่ครบ = รอบที่บันทึกว่า “ไลฟ์ไม่ครบเวลา” ÷ รอบที่บันทึกผลแล้ว · ไลฟ์ไม่ครบแสดงเป็น ไม่ครบ/บันทึกแล้ว · สีแดง = ไม่ครบตั้งแต่ 20% หรือมีรอบที่ยังไม่บันทึก</p>
+      <p className="ox-xs ox-muted ls-team-sum__note">% ไม่ครบ = รอบที่บันทึกว่า “ไลฟ์ไม่ครบเวลา” ÷ รอบที่บันทึกผลแล้ว · ไลฟ์ไม่ครบแสดงเป็น ไม่ครบ/บันทึกแล้ว · สีแดง = ไม่ครบตั้งแต่ 20% หรือมีรอบที่ยังไม่บันทึก · นับ “ยังไม่บันทึก” เฉพาะรอบที่จบหลัง MC เริ่มใช้แอป ไม่นับย้อนหลัง</p>
     </>
   );
+}
+
+/** วันที่ MC เริ่มใช้แอป — รอบก่อนหน้านั้นไม่นับว่ายังไม่บันทึก */
+function StartNote({ at }: { at: string | null | undefined }) {
+  if (at === undefined) return null;
+  if (at === null) return <span className="ox-xs ox-muted">ยังไม่เคยเข้าใช้แอป</span>;
+  const d = new Date(Date.parse(at) + 7 * 3600_000).toISOString().slice(0, 10);
+  return <span className="ox-xs ox-muted">เริ่มใช้แอป {fmtDY(d)}</span>;
 }

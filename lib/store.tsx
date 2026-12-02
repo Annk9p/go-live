@@ -10,7 +10,7 @@ import { detectConflicts, type ConflictResult } from "./conflicts";
 import { diffScope, inScope, replaceScope, type RowError } from "./import";
 import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
-import { applyReports, reportWindowStart, type LiveReport } from "./live-report";
+import { applyReports, markBeforeStart, reportWindowStart, startAbs, type LiveReport } from "./live-report";
 import { backend, backendMode, errorText, type AuthUser } from "./backend";
 
 const AVATAR_KEY = "live-schedule:avatars";
@@ -52,6 +52,8 @@ export interface Store {
   avatarOf(memberId: string): string | undefined;
   /** ตั้ง/ลบรูปโปรไฟล์ของตัวเอง (ว่าง = ลบ) */
   setMyAvatar(dataUrl: string): Promise<string | null>;
+  /** เวลาที่ MC เริ่มใช้แอป (ISO) · null = ยังไม่เคยเข้าใช้ · undefined = ยังโหลดไม่เสร็จ */
+  mcStartOf(hostId: string): string | null | undefined;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
@@ -102,6 +104,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     setAvatars(new Map(Object.entries(map)));
   }, []);
   useEffect(() => { void refreshAvatars(); }, [refreshAvatars]);
+  // เวลาเริ่มใช้แอปของ MC แต่ละคน — รอบที่จบก่อนหน้านั้นไม่ต้องบันทึกผล (ไม่นับย้อนหลัง)
+  const [mcStarts, setMcStarts] = useState<Map<string, string> | null>(null);
+  const refreshStarts = useCallback(async () => {
+    const r = await backend.mcStarts();
+    if (r.ok) setMcStarts(new Map(r.starts.map((x) => [x.host_id, x.started_at])));
+  }, []);
+  useEffect(() => { void refreshStarts(); }, [refreshStarts]);
+  const mcStartOf = useCallback((hostId: string) => (mcStarts ? mcStarts.get(hostId) ?? null : undefined), [mcStarts]);
   const myAvatarKey = user.host_id ?? `user:${user.username}`;
 
   useEffect(() => {
@@ -154,9 +164,9 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     const d = ref.current;
     setHiddenShops(new Set(hs));
     if (pub && d) commit(bindUser(applyPublished(d, pub), user));
-    await Promise.all([refreshReports(), refreshAvatars()]);
+    await Promise.all([refreshReports(), refreshAvatars(), refreshStarts()]);
     return !!pub;
-  }, [commit, refreshReports, refreshAvatars, user]);
+  }, [commit, refreshReports, refreshAvatars, refreshStarts, user]);
 
   const setMyAvatar = useCallback(async (dataUrl: string) => {
     const r = await backend.setAvatar(dataUrl);
@@ -321,7 +331,8 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }), [commit]);
 
   // ตารางที่แสดงผล = ตารางจากชีต + บันทึกผล · ไม่บันทึกส่วนนี้ลงเครื่อง
-  const view = useMemo(() => (db ? { ...db, schedules: applyReports(db.schedules, reports) } : null), [db, reports]);
+  const startsAbs = useMemo(() => (mcStarts ? new Map([...mcStarts].map(([h, iso]) => [h, startAbs(iso)])) : null), [mcStarts]);
+  const view = useMemo(() => (db ? { ...db, schedules: markBeforeStart(applyReports(db.schedules, reports), startsAbs) } : null), [db, reports, startsAbs]);
 
   const derived = useMemo(() => {
     const db = view;
@@ -342,7 +353,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden, avatarOf, setMyAvatar }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

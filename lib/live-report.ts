@@ -1,7 +1,7 @@
 // บันทึกผลรอบไลฟ์ (เก็บที่ Supabase) — ส่วนที่เป็นตรรกะล้วน ใช้ได้ทั้งหน้าเว็บและเทสต์
 // 1 รอบไลฟ์ (Schedule ID) = 1 บันทึก · MC เจ้าของรอบ / คนที่รับไลฟ์แทน / แอดมิน แก้ได้
 import type { Member, PlatformCode, Schedule } from "./types.ts";
-import { absInterval, toMinutes } from "./time.ts";
+import { absInterval, dayIndex, toMinutes } from "./time.ts";
 
 export type ReportStatus = "DONE" | "PARTIAL" | "CANCELLED" | "HANDOVER";
 
@@ -80,8 +80,28 @@ export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, 
   return me.role === "ADMIN" || me.id === ownerHostId || (!!report && me.id === report.liveHostId);
 }
 
-/** รอบที่จบแล้วแต่ยังไม่มีบันทึก */
-export const needsReport = (s: Schedule, nowAbs: number) => !s.report && s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs;
+/** รอบที่จบแล้วแต่ยังไม่มีบันทึก (ไม่นับรอบก่อน MC เริ่มใช้แอป) */
+export const needsReport = (s: Schedule, nowAbs: number) => !s.report && !s.beforeStart && s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs;
+
+/** เวลาเริ่มใช้แอปของ MC (ISO) → นาทีสัมบูรณ์ตามเวลาไทย เทียบกับ absInterval ได้ */
+export function startAbs(iso: string): number {
+  const ms = Date.parse(iso) + 7 * 3600_000;
+  const day = new Date(ms).toISOString().slice(0, 10);
+  return dayIndex(day) * 1440 + Math.floor((ms % 86_400_000) / 60_000);
+}
+
+/**
+ * ทำเครื่องหมายรอบที่ไม่ต้องบันทึกผล: จบก่อน MC เจ้าของรอบเริ่มใช้แอป หรือ MC ยังไม่เคยเข้าใช้
+ * starts = null (ยังโหลดไม่เสร็จ/โหลดไม่ได้) → ยังไม่เตือนรอบไหนเลย ดีกว่าเตือนผิด
+ */
+export function markBeforeStart(schedules: Schedule[], starts: Map<string, number> | null): Schedule[] {
+  return schedules.map((s) => {
+    if (s.report) return s;
+    const st = starts?.get(s.origHostId ?? s.hostId);
+    const before = st === undefined || absInterval(s)[1] < st;
+    return before ? { ...s, beforeStart: true } : s;
+  });
+}
 
 /**
  * รวมบันทึกเข้ากับตารางจากชีต:

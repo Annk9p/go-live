@@ -74,6 +74,8 @@ export interface Schedule {
   /** MC เจ้าของรอบตามชีต เมื่อรอบถูกส่งต่อให้คนอื่นไลฟ์แทน */
   origHostId?: string;
   origHostName?: string;
+  /** รอบที่จบก่อน MC เริ่มใช้แอป (หรือ MC ยังไม่เคยเข้าใช้) — ไม่ต้องบันทึกผล ไม่นับเป็น "ยังไม่บันทึก" */
+  beforeStart?: boolean;
 }
 
 export interface ImportScope {
