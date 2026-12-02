@@ -10,7 +10,7 @@ import {
 } from "@/lib/time";
 import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
-import { Button, EmptyState, HostDot, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
+import { Button, EmptyState, HostDot, KpiCard, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
 import { MonthOverview } from "./MonthOverview";
 import { ReportBadge, ReportForm, ReportSection } from "./LiveReport";
 import { needsReport } from "@/lib/live-report";
@@ -347,20 +347,6 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
 /* ---------- การ์ด KPI ---------- */
 const pctChange = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
-function KpiCard({ icon, label, value, delta, deltaLabel, tone }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: "primary" | "blue" | "violet" | "amber" | "ok" | "danger" }) {
-  const has = delta != null && isFinite(delta);
-  return (
-    <div className={`ls-kpi${tone ? ` is-${tone}` : ""}`}>
-      <div className="ls-kpi__label"><span className="ls-kpi__ico">{icon}</span><span>{label}</span></div>
-      <div className="ls-kpi__value ox-num">{value}</div>
-      {has && (
-        <div className={`ls-kpi__delta ${delta! >= 0 ? "is-up" : "is-down"}`}>
-          <span aria-hidden>{delta! >= 0 ? "▲" : "▼"}</span> {delta! >= 0 ? "+" : ""}{Math.round(delta!)}% {deltaLabel}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ---------- Shop: เลือกได้หลายร้าน ---------- */
 function ShopMultiSelect({ options, value, onChange, showPlatform }: { options: Shop[]; value: string[]; onChange: (v: string[]) => void; showPlatform: boolean }) {

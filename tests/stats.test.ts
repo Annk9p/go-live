@@ -73,3 +73,25 @@ test("ยังไม่บันทึก: นับเฉพาะรอบท
   // ยังโหลดเวลาเริ่มใช้ไม่ได้ → ไม่เตือนเลย
   assert.equal(markBeforeStart(raw, null).filter((x) => needsReport(x, now)).length, 0);
 });
+
+test("stats: รายการเบื้องหลังการ์ดสรุปผลงานทีม ตรงกับตัวเลขในการ์ด", async () => {
+  const { teamStats, teamRows } = await import("../lib/stats.ts");
+  const list = [
+    s("a", "2026-12-01", { report: { status: "DONE" } }),
+    s("b", "2026-12-01", { startTime: "13:00", endTime: "15:00", report: { status: "PARTIAL" } }),
+    s("c", "2026-12-02"),
+    s("d", "2026-12-02", { beforeStart: true }),
+    s("e", "2026-12-02", { status: "CANCELLED" }),
+    s("f", "2026-12-09"),
+    s("g", "2026-11-30"),
+  ];
+  const nowAbs = dayIndex("2026-12-03") * 1440;
+  const st = teamStats(list, "2026-12-01", "2026-12-31", nowAbs);
+  const rows = (k: any) => teamRows(list, "2026-12-01", "2026-12-31", nowAbs, k).map((x: any) => x.id);
+  assert.deepEqual(rows("count"), ["f", "c", "d", "b", "a"]);
+  assert.equal(rows("count").length, st.count);
+  assert.deepEqual(rows("partial"), ["b"]);
+  assert.equal(rows("partial").length, st.partial);
+  assert.deepEqual(rows("unrecorded"), ["c"]);
+  assert.equal(rows("unrecorded").length, st.unrecorded);
+});

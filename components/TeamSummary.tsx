@@ -1,13 +1,15 @@
 "use client";
 // สรุปผลงานทีม (แอดมิน) — ข้อมูลการไลฟ์ล้วน ไม่มียอดขาย: จำนวนรอบ · ชั่วโมงไลฟ์ · % ไลฟ์ไม่ครบเวลา ต่อ MC
-import { BarChart } from "./icons";
+import { BarChart, Edit, Time, Video } from "./icons";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { dayIndex, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
-import { partialRate, presetRange, previousRange, teamStats, type RangePreset } from "@/lib/stats";
-import { PLATFORMS, type PlatformCode } from "@/lib/types";
-import { ChartCard, Kpi, LineSeries, fmtH, fmtN, pct, useTokens } from "./charts";
-import { Avatar, PageHead, Segment } from "./ui";
+import { absInterval, dayIndex, durationMinutes, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { partialRate, presetRange, previousRange, teamRows, teamStats, type RangePreset, type TeamRowKind } from "@/lib/stats";
+import { PLATFORMS, type PlatformCode, type Schedule } from "@/lib/types";
+import { REPORT_LABEL, actualMinutes } from "@/lib/live-report";
+import { ChartCard, LineSeries, fmtH, fmtN, pct, useTokens } from "./charts";
+import { Avatar, EmptyState, KpiCard, Modal, PageHead, PlatformMark, Segment } from "./ui";
+import { EventModal } from "./ScheduleBoard";
 
 type Sort = "minutes" | "count" | "partial";
 
@@ -18,6 +20,8 @@ export function TeamSummary() {
   const [[from, to], setRange] = useState<[string, string]>(() => presetRange("month", today));
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
   const [sort, setSort] = useState<Sort>("minutes");
+  const [detail, setDetail] = useState<TeamRowKind | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const t = useTokens();
 
   const choosePreset = (p: RangePreset) => { setPreset(p); if (p !== "custom") setRange(presetRange(p, today)); };
@@ -64,13 +68,13 @@ export function TeamSummary() {
         <span className="ox-filter-bar__meta">{cur.days.length} วัน · ไม่นับรอบที่ยกเลิก · เวลา Asia/Bangkok</span>
       </div>
 
-      <div className="ox-kpi-grid">
-        <Kpi label="จำนวนรอบไลฟ์" value={fmtN.format(cur.count)} delta={pct(cur.count, prev.count)} deltaLabel={cmp} note={`จบแล้ว ${fmtN.format(cur.ended)} รอบ`} />
-        <Kpi label="ชั่วโมงไลฟ์" value={fmtH(cur.minutes / 60)} delta={pct(cur.minutes, prev.minutes)} deltaLabel={cmp} note={`MC ที่ไลฟ์ ${fmtN.format(cur.hosts)} คน`} />
-        <Kpi label="% ไลฟ์ไม่ครบเวลา" value={rate === null ? "—" : `${rate.toFixed(1)}%`} goodWhenDown
-          delta={rate !== null && prevRate !== null ? rate - prevRate : null} deltaLabel={cmp}
+      <div className="ls-kpis">
+        <KpiCard onClick={() => setDetail("count")} tone="primary" icon={<Video size={22} />} label="จำนวนรอบไลฟ์" value={fmtN.format(cur.count)} delta={pct(cur.count, prev.count)} deltaLabel={cmp} digits={1} note={`จบแล้ว ${fmtN.format(cur.ended)} รอบ`} />
+        <KpiCard onClick={() => setDetail("minutes")} tone="blue" icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={fmtH(cur.minutes / 60)} delta={pct(cur.minutes, prev.minutes)} deltaLabel={cmp} digits={1} note={`MC ที่ไลฟ์ ${fmtN.format(cur.hosts)} คน`} />
+        <KpiCard onClick={() => setDetail("partial")} tone="amber" icon={<BarChart size={22} />} label="% ไลฟ์ไม่ครบเวลา" value={rate === null ? "—" : `${rate.toFixed(1)}%`} goodWhenDown
+          delta={rate !== null && prevRate !== null ? rate - prevRate : null} deltaLabel={cmp} digits={1}
           note={cur.recorded ? `${fmtN.format(cur.partial)} จาก ${fmtN.format(cur.recorded)} รอบที่บันทึกผล` : "ยังไม่มีรอบที่บันทึกผล"} />
-        <Kpi label="ยังไม่บันทึกผล" value={fmtN.format(cur.unrecorded)} tone={cur.unrecorded ? "danger" : undefined}
+        <KpiCard onClick={() => setDetail("unrecorded")} tone={cur.unrecorded ? "danger" : "ok"} icon={<Edit size={22} />} label="ยังไม่บันทึกผล" value={fmtN.format(cur.unrecorded)}
           note={cur.ended ? `จาก ${fmtN.format(cur.ended)} รอบที่จบแล้ว` : "ยังไม่มีรอบที่จบ"} />
       </div>
 
@@ -113,6 +117,14 @@ export function TeamSummary() {
         </table>
       </div>
       <p className="ox-xs ox-muted ls-team-sum__note">% ไม่ครบ = รอบที่บันทึกว่า “ไลฟ์ไม่ครบเวลา” ÷ รอบที่บันทึกผลแล้ว · ไลฟ์ไม่ครบแสดงเป็น ไม่ครบ/บันทึกแล้ว · สีแดง = ไม่ครบตั้งแต่ 20% หรือมีรอบที่ยังไม่บันทึก · นับ “ยังไม่บันทึก” เฉพาะรอบที่จบหลัง MC เริ่มใช้แอป ไม่นับย้อนหลัง</p>
+      {detail && (
+        // ซ่อนไว้ (ไม่ปิด) ตอนเปิดรายละเอียดรอบ เพื่อกลับมาที่ตำแหน่งเดิมในรายการ
+        <div hidden={!!openId}>
+          <KpiDetail kind={detail} rows={teamRows(pool, from, to, nowAbs, detail)} rangeLabel={rangeLabel} nowAbs={nowAbs}
+            onClose={() => { if (!openId) setDetail(null); }} onOpen={setOpenId} />
+        </div>
+      )}
+      {openId && <EventModal id={openId} onClose={() => setOpenId(null)} onOpen={setOpenId} />}
     </>
   );
 }
@@ -123,4 +135,63 @@ function StartNote({ at }: { at: string | null | undefined }) {
   if (at === null) return <span className="ox-xs ox-muted">ยังไม่เคยเข้าใช้แอป</span>;
   const d = new Date(Date.parse(at) + 7 * 3600_000).toISOString().slice(0, 10);
   return <span className="ox-xs ox-muted">เริ่มใช้แอป {fmtDY(d)}</span>;
+}
+
+/* ---------- รายการเบื้องหลังตัวเลขในการ์ด ---------- */
+const DETAIL: Record<TeamRowKind, { title: string; empty: string; hint: string }> = {
+  count: { title: "รอบไลฟ์ทั้งหมด", empty: "ไม่มีรอบไลฟ์", hint: "ไม่นับรอบที่ยกเลิก" },
+  minutes: { title: "ชั่วโมงไลฟ์ตามตาราง", empty: "ไม่มีรอบไลฟ์", hint: "ชั่วโมงตามตารางของแต่ละรอบ · ไม่นับรอบที่ยกเลิก" },
+  partial: { title: "รอบที่ไลฟ์ไม่ครบเวลา", empty: "ไม่มีรอบที่บันทึกว่าไลฟ์ไม่ครบเวลา", hint: "เวลาที่ไลฟ์จริงตามที่ MC บันทึก" },
+  unrecorded: { title: "รอบที่ยังไม่บันทึกผล", empty: "บันทึกผลครบทุกรอบแล้ว", hint: "เฉพาะรอบที่จบหลัง MC เริ่มใช้แอป · กดที่รอบเพื่อดูรายละเอียด" },
+};
+
+const fmtDur = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h ? (r ? `${h} ชม. ${r} น.` : `${h} ชม.`) : `${r} น.`; };
+
+function KpiDetail({ kind, rows, rangeLabel, nowAbs, onClose, onOpen }: { kind: TeamRowKind; rows: Schedule[]; rangeLabel: string; nowAbs: number; onClose: () => void; onOpen: (id: string) => void }) {
+  const { membersById } = useStore();
+  const d = DETAIL[kind];
+  const total = rows.reduce((t, s) => t + durationMinutes(s), 0);
+  const summary = kind === "minutes" ? `${fmtH(total / 60)} จาก ${fmtN.format(rows.length)} รอบ` : `${fmtN.format(rows.length)} รอบ`;
+  return (
+    <Modal wide onClose={onClose} title={<span className="ls-kd__title">{d.title}<span className="ox-xs ox-muted">{summary} · {rangeLabel}</span></span>}>
+      <p className="ox-xs ox-muted ls-kd__hint">{d.hint}</p>
+      {rows.length === 0 ? <EmptyState title={d.empty}>ในช่วง {rangeLabel}</EmptyState> : (
+        <ul className="ls-kd">
+          {rows.map((s) => {
+            const m = membersById.get(s.hostId);
+            const dur = durationMinutes(s);
+            const act = kind === "partial" && s.report ? actualMinutes(s.report) : null;
+            const ended = absInterval(s)[1] <= nowAbs;
+            return (
+              <li key={s.id}>
+                <button type="button" className="ls-kd__row" onClick={() => onOpen(s.id)}>
+                  <span className="ls-kd__when"><strong>{fmtD(s.date)}</strong><span className="ox-num">{s.startTime}–{s.endTime}</span></span>
+                  <span className="ls-kd__who">
+                    {m ? <Avatar member={m} /> : null}
+                    <span className="ls-kd__names">
+                      <span className="ls-truncate">{m?.name ?? s.hostName}</span>
+                      <span className="ls-kd__shop ox-xs ox-muted"><PlatformMark platform={s.platform} size={14} /><span className="ls-truncate">{s.shopName}</span></span>
+                    </span>
+                  </span>
+                  <span className="ls-kd__end">
+                    {act != null
+                      ? <span className="ox-num ls-kd__dur">ไลฟ์จริง {fmtDur(act)} <span className="ox-muted">/ {fmtDur(dur)}</span></span>
+                      : <span className="ox-num ls-kd__dur">{fmtDur(dur)}</span>}
+                    {kind !== "partial" && <StatusChip s={s} ended={ended} />}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
+function StatusChip({ s, ended }: { s: Schedule; ended: boolean }) {
+  if (s.report) return <span className={`ox-badge${s.report.status === "DONE" ? " ox-badge--success" : s.report.status === "PARTIAL" ? " ox-badge--warning" : " ox-badge--info"}`}>{REPORT_LABEL[s.report.status]}</span>;
+  if (!ended) return <span className="ox-badge">ยังไม่ถึงเวลา</span>;
+  if (s.beforeStart) return <span className="ox-badge">ก่อนเริ่มใช้แอป</span>;
+  return <span className="ox-badge ox-badge--danger">ยังไม่บันทึก</span>;
 }

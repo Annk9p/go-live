@@ -132,3 +132,17 @@ export function teamStats(list: Schedule[], from: string, to: string, nowAbs?: n
   st.hosts = st.byHost.size;
   return st;
 }
+
+/** รายการรอบที่อยู่เบื้องหลังตัวเลขแต่ละการ์ดในหน้าสรุปผลงานทีม (นับแบบเดียวกับ teamStats) — เรียงล่าสุดก่อน */
+export type TeamRowKind = "count" | "minutes" | "partial" | "unrecorded";
+export function teamRows(list: Schedule[], from: string, to: string, nowAbs: number | undefined, kind: TeamRowKind): Schedule[] {
+  const a = dayIndex(from), b = dayIndex(to);
+  return list.filter((s) => {
+    if (s.status === "CANCELLED") return false;
+    const d = dayIndex(s.date);
+    if (d < a || d > b) return false;
+    if (kind === "partial") return s.report?.status === "PARTIAL";
+    if (kind === "unrecorded") return nowAbs != null && !s.report && !s.beforeStart && absInterval(s)[1] <= nowAbs;
+    return true;
+  }).sort((x, y) => (y.date + y.startTime).localeCompare(x.date + x.startTime));
+}

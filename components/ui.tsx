@@ -4,7 +4,7 @@ import { TiktokLogo } from "./icons";
 import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { Member, PlatformCode } from "@/lib/types";
 import { platformByCode } from "@/lib/types";
-import { CheckCircle, ErrorCircle, X } from "./icons";
+import { CheckCircle, ChevronRight, ErrorCircle, X } from "./icons";
 
 export const CONTROL_CLASS = "ox-control";
 
@@ -30,6 +30,27 @@ export function SectionTitle({ title, children }: { title: ReactNode; children?:
  * หัวหน้าเพจมาตรฐานของ GO LIVE — พื้นไล่เฉดชมพูอ่อน · ไอคอนใหญ่ในกรอบมุมโค้ง · เส้นแบ่ง · หัวข้อใหญ่ + คำอธิบาย
  * platform = ใช้โลโก้และสี Accent ของ Platform นั้น · icon = ไอคอนบนกรอบสีแดง GO LIVE
  */
+/** การ์ด KPI สีอ่อน + ไอคอน — ใช้แบบเดียวกันทุกหน้า */
+export type KpiTone = "primary" | "blue" | "violet" | "amber" | "ok" | "danger";
+export function KpiCard({ icon, label, value, delta, deltaLabel, tone, note, goodWhenDown, digits = 0, onClick }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: KpiTone; note?: ReactNode; goodWhenDown?: boolean; digits?: number; onClick?: () => void }) {
+  const has = delta != null && isFinite(delta);
+  const up = has && delta! >= 0;
+  const good = goodWhenDown ? !up : up;
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag className={`ls-kpi${tone ? ` is-${tone}` : ""}${onClick ? " is-link" : ""}`} {...(onClick ? { type: "button" as const, onClick, "aria-label": `${label} ${value} · ดูรายการ` } : {})}>
+      <div className="ls-kpi__label"><span className="ls-kpi__ico">{icon}</span><span>{label}</span>{onClick && <ChevronRight size={18} className="ls-kpi__go" aria-hidden />}</div>
+      <div className="ls-kpi__value ox-num">{value}</div>
+      {has && (
+        <div className={`ls-kpi__delta ${good ? "is-up" : "is-down"}`}>
+          <span aria-hidden>{up ? "▲" : "▼"}</span> {up ? "+" : ""}{delta!.toFixed(digits)}% {deltaLabel}
+        </div>
+      )}
+      {note && <div className="ls-kpi__note">{note}</div>}
+    </Tag>
+  );
+}
+
 export function PageHead({ title, desc, children, icon, platform }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; icon?: ReactNode; platform?: PlatformCode }) {
   const accent = platform ? platform.toLowerCase() : "live";
   return (
