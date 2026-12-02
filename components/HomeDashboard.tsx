@@ -8,12 +8,12 @@ import { useStore } from "@/lib/store";
 import { homeOverview, elapsedText } from "@/lib/home";
 import { conflictKey, REASON_LABEL, type ConflictReason } from "@/lib/conflicts";
 import { dayIndex, nowBangkokMinutes, todayBangkok } from "@/lib/time";
-import { fmtLongIn, fmtTsIn, useLang } from "@/lib/i18n";
-import { platformByCode, type Schedule } from "@/lib/types";
+import { fmtLongIn, useLang } from "@/lib/i18n";
+import { PLATFORMS, platformByCode, type PlatformCode, type Schedule } from "@/lib/types";
 import { Avatar, KpiCard, PageHead, PlatformMark } from "./ui";
 import { EventModal } from "./ScheduleBoard";
 import { useSystemStatus } from "./AppShell";
-import { Calendar, CheckCircle, ChevronRight, Error as ErrorIcon, Group, InfoCircle, Live, OnAir, Store as StoreIcon, Sync, Time, Video } from "./icons";
+import { Calendar, CheckCircle, ChevronRight, Error as ErrorIcon, Group, InfoCircle, Layers, Live, OnAir, Store as StoreIcon, Sync, Time, Video } from "./icons";
 
 function useNow() {
   const read = () => { const today = todayBangkok(); return { today, nowAbs: dayIndex(today) * 1440 + nowBangkokMinutes() }; };
@@ -33,19 +33,18 @@ export function HomeDashboard() {
   const sync = useSystemStatus();
   const { t, lang } = useLang();
   const [open, setOpen] = useState<string | null>(null);
-  const o = useMemo(() => homeOverview(db.schedules, db.shops, conflicts.pairs, today, nowAbs), [db.schedules, db.shops, conflicts.pairs, today, nowAbs]);
+  // มุมมอง Platform: กรองทุกส่วนของหน้าพร้อมกัน (ค่าเริ่มต้น = ทั้งหมด)
+  const [pf, setPf] = useState<PlatformCode | null>(null);
+  const o = useMemo(() => homeOverview(db.schedules, db.shops, conflicts.pairs, today, nowAbs, pf), [db.schedules, db.shops, conflicts.pairs, today, nowAbs, pf]);
 
   const teamToday = `/schedule/team?date=${today}&view=list&cal=day`;
-  const syncedAt = db.published?.generatedAt;
   const mc = (s: Schedule) => membersById.get(s.hostId);
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   return (
     <>
       <PageHead icon={<Live />} title={t("ภาพรวมการไลฟ์", "Live overview")} desc={<>{t("ศูนย์ควบคุมการไลฟ์ · วันนี้", "Live control center · Today,")} {fmtLongIn(lang, today)}</>}>
-        <span className={`ls-home-sync is-${sync.tone}`} role="status">
-          <span className="ls-home-sync__dot" aria-hidden />{sync.text}{syncedAt && <span className="ls-home-sync__at">· {fmtTsIn(lang, syncedAt)}</span>}
-        </span>
+        <PlatformSegment value={pf} onChange={setPf} />
       </PageHead>
 
       <div className="ls-kpis has-conflict ls-home-kpis">
@@ -164,6 +163,24 @@ export function HomeDashboard() {
 
       {open && <EventModal id={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
     </>
+  );
+}
+
+/** ทั้งหมด | Shopee | TikTok — Segmented control */
+function PlatformSegment({ value, onChange }: { value: PlatformCode | null; onChange: (v: PlatformCode | null) => void }) {
+  const { t } = useLang();
+  const opts: { v: PlatformCode | null; label: string; icon: ReactNode }[] = [
+    { v: null, label: t("ทั้งหมด", "All"), icon: <Layers size={20} /> },
+    ...PLATFORMS.map((p) => ({ v: p.code, label: p.name, icon: <PlatformMark platform={p.code} size={24} /> })),
+  ];
+  return (
+    <div className="ls-pfseg" role="group" aria-label={t("มุมมอง Platform", "Platform view")}>
+      {opts.map((x) => (
+        <button key={x.v ?? "all"} type="button" className={value === x.v ? "is-active" : undefined} aria-pressed={value === x.v} onClick={() => onChange(x.v)}>
+          <span className="ls-pfseg__ico" aria-hidden>{x.icon}</span>{x.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

@@ -29,7 +29,14 @@ export interface HomeOverview {
 /** รอบที่ยกเลิก — ในชีต หรือ MC บันทึกผลว่ายกเลิก */
 const cancelled = (s: Schedule) => s.status === "CANCELLED" || s.report?.status === "CANCELLED";
 
-export function homeOverview(schedules: Schedule[], shops: Shop[], pairs: Array<[string, string]>, today: string, nowAbs: number): HomeOverview {
+/**
+ * platform = null → ทุก Platform · ระบุ = นับเฉพาะ Platform นั้นในทุกส่วน (KPI, กำลังไลฟ์, ถัดไป, สถานะ Platform, แจ้งเตือน)
+ * Conflict: นับคู่ที่มีรอบใดรอบหนึ่งอยู่ใน Platform ที่เลือก (MC คนเดียวกันไลฟ์ข้าม Platform ก็ยังเห็น)
+ */
+export function homeOverview(all: Schedule[], allShops: Shop[], pairs: Array<[string, string]>, today: string, nowAbs: number, platform: PlatformCode | null = null): HomeOverview {
+  const inPf = (x: { platform: PlatformCode }) => !platform || x.platform === platform;
+  const schedules = platform ? all.filter(inPf) : all;
+  const shops = platform ? allShops.filter(inPf) : allShops;
   const yesterday = addDays(today, -1);
   const todays: Schedule[] = [];
   const live: Schedule[] = [];
@@ -46,7 +53,7 @@ export function homeOverview(schedules: Schedule[], shops: Shop[], pairs: Array<
   live.sort(byStart);
   const upcoming = todays.filter((s) => !cancelled(s) && absInterval(s)[0] > nowAbs).sort(byStart);
 
-  const byPlatform = PLATFORMS.map(({ code }) => {
+  const byPlatform = PLATFORMS.filter((p) => !platform || p.code === platform).map(({ code }) => {
     const list = todays.filter((s) => s.platform === code);
     return {
       platform: code,
@@ -56,10 +63,10 @@ export function homeOverview(schedules: Schedule[], shops: Shop[], pairs: Array<
     };
   });
 
-  const ids = new Map(schedules.map((s) => [s.id, s]));
+  const ids = new Map(all.map((s) => [s.id, s]));
   const conflicts = pairs
     .map(([a, b]) => [ids.get(a), ids.get(b)] as const)
-    .filter((p): p is readonly [Schedule, Schedule] => !!p[0] && !!p[1] && (p[0].date === today || p[1].date === today))
+    .filter((p): p is readonly [Schedule, Schedule] => !!p[0] && !!p[1] && (p[0].date === today || p[1].date === today) && (inPf(p[0]) || inPf(p[1])))
     .map(([a, b]) => (absInterval(a)[0] <= absInterval(b)[0] ? [a, b] : [b, a]) as [Schedule, Schedule])
     .sort((x, y) => absInterval(x[0])[0] - absInterval(y[0])[0]);
 

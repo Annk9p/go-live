@@ -1934,3 +1934,21 @@ button.ls-home-alert:hover, a.ls-home-alert:hover { background: var(--omnix-surf
 @media (max-width: 479px) {
   .ls-header .ls-refresh-btn, .ls-header .ls-bell { width: 36px; min-width: 36px; }
 }
+
+/* ===== หน้าหลัก: เลือกมุมมอง Platform (Segmented control) ===== */
+.ls-pfseg { flex: 0 0 auto; }
+.ls-pfseg { display: inline-flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px; background: var(--omnix-surface); border: 1px solid color-mix(in srgb, var(--omnix-fg) 8%, transparent); box-shadow: 0 10px 24px -16px rgb(15 37 69 / .28), 0 1px 2px rgb(15 37 69 / .05); }
+.ls-pfseg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; min-width: 112px; padding: 0 20px; border: 0; border-radius: 999px; background: transparent; color: var(--omnix-fg); font: inherit; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background-color .15s, color .15s, box-shadow .15s; }
+.ls-pfseg button:hover:not(.is-active) { background: var(--omnix-surface-2); }
+.ls-pfseg button.is-active { background: var(--ls-live, #e1122d); color: #fff; box-shadow: 0 8px 18px -8px rgb(225 18 45 / .6); }
+.ls-pfseg__ico { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; }
+.ls-pfseg__ico .ls-app-ico, .ls-pfseg__ico > span { border-radius: 7px; }
+.ls-pfseg button.is-active .ls-pfseg__ico .ls-app-ico { box-shadow: 0 0 0 2px rgb(255 255 255 / .85); }
+@media (max-width: 767px) {
+  .ls-hero__actions > .ls-pfseg { display: flex; width: 100%; }
+  .ls-pfseg button { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 8px; font-size: 15px; }
+}
+@media (max-width: 359px) { .ls-pfseg button { gap: 6px; font-size: 14px; } }
+/* Shopee: ใช้โลโก้รูปภาพ (ไล่สีส้ม→แดงในตัว) เต็มกรอบ */
+.ls-app-ico--shopee { background: transparent; }
+.ls-app-ico > img { display: block; width: 100%; height: 100%; object-fit: cover; }

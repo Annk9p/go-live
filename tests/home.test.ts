@@ -46,3 +46,31 @@ test("home: Conflict เฉพาะคู่ที่เกี่ยวกั�
   assert.equal(elapsedText(s("z", "2026-12-02", "08:28", "10:00"), at("2026-12-02", "09:00")), "ไลฟ์แล้ว 32 นาที");
   assert.equal(elapsedText(s("z", "2026-12-02", "07:28", "10:00"), at("2026-12-02", "09:00"), "en"), "Live for 1 h 32 min");
 });
+
+test("home: กรอง Platform — ทุกส่วนนับเฉพาะ Platform ที่เลือก · MC ไม่นับซ้ำ", () => {
+  const list = [
+    s("s1", "2026-12-02", "08:00", "10:00", { hostId: "h1" }),
+    s("s2", "2026-12-02", "12:00", "14:00", { hostId: "h1" }),                               // MC เดิม → นับ 1 คน
+    s("s3", "2026-12-01", "10:00", "12:00", { hostId: "h3" }),                               // เมื่อวาน Shopee
+    s("t1", "2026-12-02", "08:30", "11:00", { platform: "TIKTOK", shopId: "t1", hostId: "h1" }), // ซ้อนกับ s1 (MC เดียวกัน)
+    s("t2", "2026-12-02", "15:00", "16:00", { platform: "TIKTOK", shopId: "t1", hostId: "h2" }),
+  ];
+  const shops = [shop("s1", "SHOPEE"), shop("sx", "SHOPEE"), shop("t1", "TIKTOK"), shop("tx", "TIKTOK")];
+  const now = at("2026-12-02", "09:00");
+  const all = homeOverview(list, shops, [["s1", "t1"]], "2026-12-02", now);
+  const sp = homeOverview(list, shops, [["s1", "t1"]], "2026-12-02", now, "SHOPEE");
+  const tt = homeOverview(list, shops, [["s1", "t1"]], "2026-12-02", now, "TIKTOK");
+  assert.equal(all.today.length, 4); assert.equal(all.hosts, 2);
+  assert.deepEqual(sp.today.map((x) => x.id), ["s1", "s2"]);
+  assert.equal(sp.hosts, 1);
+  assert.equal(sp.yesterdayCount, 1); assert.equal(tt.yesterdayCount, 0);
+  assert.deepEqual(sp.live.map((x) => x.id), ["s1"]);
+  assert.deepEqual(tt.live.map((x) => x.id), ["t1"]);
+  assert.deepEqual(tt.upcoming.map((x) => x.id), ["t2"]);
+  assert.deepEqual(sp.byPlatform.map((x) => x.platform), ["SHOPEE"]);
+  assert.deepEqual(tt.byPlatform, [{ platform: "TIKTOK", planned: 2, live: 1, done: 0 }]);
+  assert.deepEqual(sp.idleShops.map((x) => x.id), ["sx"]);
+  assert.deepEqual(tt.idleShops.map((x) => x.id), ["tx"]);
+  // Conflict ข้าม Platform เห็นได้จากทั้งสองมุมมอง
+  assert.equal(sp.conflicts.length, 1); assert.equal(tt.conflicts.length, 1);
+});
