@@ -8,12 +8,13 @@ import { useVisibility } from "@/lib/visibility";
 import { useNotifications, type NotiTone } from "@/lib/notifications";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
-import { fmtLong, fmtTs, todayBangkok } from "@/lib/time";
+import { todayBangkok } from "@/lib/time";
 import { Avatar, AvatarSourceCtx, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
 import { AvatarEditor } from "./AvatarEditor";
 import { FeedbackProvider, useFeedback } from "./Feedback";
 import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
+import { LangProvider, LangToggle, fmtLongIn, fmtTsIn, useLang } from "@/lib/i18n";
 import { backend, errorText } from "@/lib/backend";
 import type { PublishedData } from "@/lib/published";
 import { DEFAULT_SHEET_ID, readSheet, sheetIdFromUrl } from "@/lib/sheet-sync";
@@ -21,12 +22,13 @@ import { EyeIcon } from "./LiveReport";
 import appIcon from "@/assets/go-live-icon.png";
 import {
   BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, Cog, Error as ErrorIcon, File, Grid, Group,
-  Import, InfoCircle, Menu, Moon, Refresh, Shield, Store as StoreIcon, Sun, User, X,
+  Home as HomeIcon, Import, InfoCircle, Menu, Moon, Refresh, Shield, Store as StoreIcon, Sun, User, X,
 } from "./icons";
 
 export function AppShell({ children }: { children: ReactNode }) {
   // ต้องล็อกอินก่อนเห็นข้อมูลใด ๆ · เปลี่ยนบัญชี = สร้าง Store ใหม่ทั้งหมด (key)
   return (
+    <LangProvider>
     <ToastProvider>
       <AuthProvider>
         {(user) => (
@@ -36,6 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </AuthProvider>
     </ToastProvider>
+    </LangProvider>
   );
 }
 
@@ -86,7 +89,7 @@ function Shell({ children }: { children: ReactNode }) {
     <AvatarSourceCtx.Provider value={avatarOf}>
     <FeedbackProvider>
     <div className="ox-app ls-app">
-      <Suspense fallback={<aside className="ls-sidebar" aria-label="เมนูหลัก" />}><Sidebar open={open} onClose={() => setOpen(false)} /></Suspense>
+      <Suspense fallback={<aside className="ls-sidebar" />}><Sidebar open={open} onClose={() => setOpen(false)} /></Suspense>
       <div className={`ls-mask${open ? " is-open" : ""}`} onClick={() => setOpen(false)} aria-hidden />
       <div className="ls-content">
         <Suspense fallback={<header className="ls-header" />}><Header onMenu={() => setOpen((v) => !v)} open={open} /></Suspense>
@@ -108,24 +111,27 @@ function Shell({ children }: { children: ReactNode }) {
 function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const pathname = usePathname();
   const shopId = useSearchParams().get("id");
-  const { shopsById } = useStore();
+  const { shopsById, isAdmin } = useStore();
+  const { t } = useLang();
   const shopPf = pathname === "/shop" && shopId ? shopsById.get(shopId)?.platform : undefined;
   const items: { href: string; label: string; icon: ReactNode; active: boolean }[] = [
-    { href: "/schedule/me", label: "ของฉัน", icon: <User size={24} />, active: pathname === "/schedule/me" },
-    { href: "/schedule/team", label: "ทีม", icon: <Group size={24} />, active: pathname === "/schedule/team" },
+    isAdmin
+      ? { href: "/", label: t("หน้าหลัก", "Home"), icon: <HomeIcon size={24} />, active: pathname === "/" }
+      : { href: "/schedule/me", label: t("ของฉัน", "Mine"), icon: <User size={24} />, active: pathname === "/schedule/me" },
+    { href: "/schedule/team", label: t("ทีม", "Team"), icon: <Group size={24} />, active: pathname === "/schedule/team" },
     { href: "/platform/shopee", label: "Shopee", icon: <PlatformMark platform="SHOPEE" size={26} />, active: pathname === "/platform/shopee" || shopPf === "SHOPEE" },
     { href: "/platform/tiktok", label: "TikTok", icon: <PlatformMark platform="TIKTOK" size={26} />, active: pathname === "/platform/tiktok" || shopPf === "TIKTOK" },
   ];
   const otherActive = !menuOpen && !items.some((i) => i.active);
   return (
-    <nav className="ls-tabbar" aria-label="เมนูหลัก (มือถือ)">
+    <nav className="ls-tabbar" aria-label={t("เมนูหลัก (มือถือ)", "Main menu (mobile)")}>
       {items.map((i) => (
         <Link key={i.href} href={i.href} className={`ls-tabbar__item${i.active && !menuOpen ? " is-active" : ""}`} aria-current={i.active ? "page" : undefined}>
           {i.icon}<span>{i.label}</span>
         </Link>
       ))}
       <button type="button" className={`ls-tabbar__item${menuOpen || otherActive ? " is-active" : ""}`} aria-expanded={menuOpen} onClick={onMenu}>
-        <Menu size={24} /><span>เมนู</span>
+        <Menu size={24} /><span>{t("เมนู", "Menu")}</span>
       </button>
     </nav>
   );
@@ -133,8 +139,10 @@ function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void
 
 /* ================= Sidebar ================= */
 function Brand() {
+  const { isAdmin } = useStore();
+  const { t } = useLang();
   return (
-    <Link href="/schedule/me" className="ls-brand" aria-label="GO LIVE — ไปที่ตารางไลฟ์ของฉัน">
+    <Link href={isAdmin ? "/" : "/schedule/me"} className="ls-brand" aria-label={isAdmin ? t("GO LIVE — ไปที่หน้าหลัก", "GO LIVE — go to Home") : t("GO LIVE — ไปที่ตารางไลฟ์ของฉัน", "GO LIVE — go to My schedule")}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={appIcon.src} width={40} height={40} alt="" className="ls-brand__icon" />
       <span className="ls-brand__text"><strong className="ls-brand__name">GO <span className="ls-brand__live">LIVE</span></strong><span>TEAM WORKSPACE</span></span>
@@ -160,13 +168,14 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
   const pathname = usePathname();
   const { shopsById, hiddenShops, setShopHidden, isAdmin } = useStore();
   const toast = useToast();
+  const { t } = useLang();
   const [busyShop, setBusyShop] = useState<string | null>(null);
   // แอดมิน: ซ่อน/แสดงร้านให้พนักงานได้จากเมนูนี้ (ใช้ค่าเดียวกับปุ่มในภาพรวมเดือน)
   const toggleHidden = async (id: string, name: string, hide: boolean) => {
     setBusyShop(id);
     const ok = await setShopHidden(id, hide);
     setBusyShop(null);
-    toast(ok ? "success" : "danger", ok ? (hide ? `ซ่อน ${name} จากพนักงานแล้ว` : `แสดง ${name} ให้พนักงานเห็นแล้ว`) : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+    toast(ok ? "success" : "danger", ok ? (hide ? t(`ซ่อน ${name} จากพนักงานแล้ว`, `${name} hidden from staff`) : t(`แสดง ${name} ให้พนักงานเห็นแล้ว`, `${name} is now visible to staff`)) : t("บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง", "Couldn’t save. Please try again."));
   };
   const shopId = useSearchParams().get("id");
   const currentShop = pathname === "/shop" && shopId ? shopId : null;
@@ -180,33 +189,33 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
     <div className={`ls-pf-group pf-${platform}${here ? " is-here" : ""}`}>
       <button type="button" className="ls-nav-toggle" aria-expanded={expanded} aria-controls={`nav-${p.slug}`} onClick={toggle}>
         <PlatformMark platform={platform} /><span>{p.name}</span>
-        <span className="ls-nav-count ox-num" aria-label={`${shops.length} ร้าน`}>{shops.length}</span>
+        <span className="ls-nav-count ox-num" aria-label={t(`${shops.length} ร้าน`, `${shops.length} shops`)}>{shops.length}</span>
         <ChevronDown size={16} className="ls-chev" />
       </button>
       {expanded && (
         <div className="ls-subnav" id={`nav-${p.slug}`}>
-          <NavItem href={`/platform/${p.slug}`} icon={<Grid size={14} />}>ตาราง {p.name} รวม</NavItem>
-          {shops.length > 0 && <div className="ls-subnav__label">ร้านค้า</div>}
+          <NavItem href={`/platform/${p.slug}`} icon={<Grid size={14} />}>{t(`ตาราง ${p.name} รวม`, `All ${p.name} schedules`)}</NavItem>
+          {shops.length > 0 && <div className="ls-subnav__label">{t("ร้านค้า", "Shops")}</div>}
           {shops.map((s) => {
             const active = currentShop === s.id;
             const hidden = hiddenShops.has(s.id);
             return (
               <div key={s.id} className={`ls-shop-row${hidden ? " is-hidden" : ""}`}>
-                <Link href={`/shop?id=${s.id}`} className={`ox-nav-item ls-shop-link${active ? " is-active" : ""}${s.active ? "" : " is-inactive"}`} aria-current={active ? "page" : undefined} title={s.active ? s.name : `${s.name} (ปิดใช้งาน)`}>
-                  <StoreIcon size={14} /><span className="ls-truncate">{s.name}</span>{!s.active && <span className="ox-xs ox-muted">ปิด</span>}
+                <Link href={`/shop?id=${s.id}`} className={`ox-nav-item ls-shop-link${active ? " is-active" : ""}${s.active ? "" : " is-inactive"}`} aria-current={active ? "page" : undefined} title={s.active ? s.name : t(`${s.name} (ปิดใช้งาน)`, `${s.name} (inactive)`)}>
+                  <StoreIcon size={14} /><span className="ls-truncate">{s.name}</span>{!s.active && <span className="ox-xs ox-muted">{t("ปิด", "Off")}</span>}
                 </Link>
                 {isAdmin && (
                   <button type="button" className="ls-shop-eye" disabled={busyShop === s.id}
                     onClick={() => void toggleHidden(s.id, s.name, !hidden)}
-                    aria-label={hidden ? `แสดง ${s.name} ให้พนักงาน` : `ซ่อน ${s.name} จากพนักงาน`}
-                    title={hidden ? "พนักงานไม่เห็นร้านนี้ · กดเพื่อแสดง" : "พนักงานเห็นร้านนี้ · กดเพื่อซ่อน"}>
+                    aria-label={hidden ? t(`แสดง ${s.name} ให้พนักงาน`, `Show ${s.name} to staff`) : t(`ซ่อน ${s.name} จากพนักงาน`, `Hide ${s.name} from staff`)}
+                    title={hidden ? t("พนักงานไม่เห็นร้านนี้ · กดเพื่อแสดง", "Hidden from staff · click to show") : t("พนักงานเห็นร้านนี้ · กดเพื่อซ่อน", "Visible to staff · click to hide")}>
                     <EyeIcon off={hidden} size={16} />
                   </button>
                 )}
               </div>
             );
           })}
-          {shops.length === 0 && <span className="ox-xs ox-muted ls-subnav__empty">ยังไม่มีร้าน</span>}
+          {shops.length === 0 && <span className="ox-xs ox-muted ls-subnav__empty">{t("ยังไม่มีร้าน", "No shops yet")}</span>}
         </div>
       )}
     </div>
@@ -216,41 +225,43 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { isAdmin } = useStore();
   const { newCount: newFeedback } = useFeedback();
+  const { t } = useLang();
   return (
-    <aside className={`ls-sidebar${open ? " is-open" : ""}`} aria-label="เมนูหลัก">
+    <aside className={`ls-sidebar${open ? " is-open" : ""}`} aria-label={t("เมนูหลัก", "Main menu")}>
       <div className="ls-sidebar__top">
         <Brand />
-        <Button variant="ghost" icon className="ls-sidebar__close" aria-label="ปิดเมนู" onClick={onClose}><X size={18} /></Button>
+        <Button variant="ghost" icon className="ls-sidebar__close" aria-label={t("ปิดเมนู", "Close menu")} onClick={onClose}><X size={18} /></Button>
       </div>
       <nav className="ls-sidebar__nav">
-        <div className="ls-nav-label">ตารางไลฟ์</div>
-        <NavItem href="/schedule/me" icon={<User size={16} />}>ตารางไลฟ์ของฉัน</NavItem>
-        <NavItem href="/schedule/team" icon={<Calendar size={16} />}>ตารางไลฟ์ทีม</NavItem>
+        {isAdmin && <NavItem href="/" exact icon={<HomeIcon size={16} />}>{t("หน้าหลัก", "Home")}</NavItem>}
+        <div className="ls-nav-label">{t("ตารางไลฟ์", "Live schedule")}</div>
+        <NavItem href="/schedule/me" icon={<User size={16} />}>{t("ตารางไลฟ์ของฉัน", "My schedule")}</NavItem>
+        <NavItem href="/schedule/team" icon={<Calendar size={16} />}>{t("ตารางไลฟ์ทีม", "Team schedule")}</NavItem>
 
-        <div className="ls-nav-label">แพลตฟอร์ม</div>
+        <div className="ls-nav-label">{t("แพลตฟอร์ม", "Platforms")}</div>
         <PlatformGroup platform="SHOPEE" />
         <PlatformGroup platform="TIKTOK" />
 
-        <div className="ls-nav-label">ข้อมูลทีม</div>
-        <NavItem href="/team/members" icon={<Group size={16} />}>สมาชิกในทีม</NavItem>
-        <NavItem href="/team/summary" icon={<BarChart size={16} />}>{isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"}</NavItem>
+        <div className="ls-nav-label">{t("ข้อมูลทีม", "Team")}</div>
+        <NavItem href="/team/members" icon={<Group size={16} />}>{t("สมาชิกในทีม", "Team members")}</NavItem>
+        <NavItem href="/team/summary" icon={<BarChart size={16} />}>{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</NavItem>
 
         {isAdmin && (
           <>
-            <div className="ls-nav-label">จัดการระบบ</div>
-            <NavItem href="/admin/dashboard" icon={<Grid size={16} />}>ภาพรวมระบบ</NavItem>
-            <NavItem href="/admin/import" icon={<Import size={16} />}>นำเข้าข้อมูล</NavItem>
-            <NavItem href="/admin/shops" icon={<StoreIcon size={16} />}>จัดการร้านค้า</NavItem>
-            <NavItem href="/admin/members" icon={<Shield size={16} />}>จัดการพนักงาน</NavItem>
-            <NavItem href="/admin/reports" icon={<File size={16} />}>รายงาน</NavItem>
-            <NavItem href="/admin/settings" icon={<Cog size={16} />}>ตั้งค่าระบบ</NavItem>
+            <div className="ls-nav-label">{t("จัดการระบบ", "Admin")}</div>
+            <NavItem href="/admin/dashboard" icon={<Grid size={16} />}>{t("ภาพรวมระบบ", "System overview")}</NavItem>
+            <NavItem href="/admin/import" icon={<Import size={16} />}>{t("นำเข้าข้อมูล", "Import data")}</NavItem>
+            <NavItem href="/admin/shops" icon={<StoreIcon size={16} />}>{t("จัดการร้านค้า", "Manage shops")}</NavItem>
+            <NavItem href="/admin/members" icon={<Shield size={16} />}>{t("จัดการพนักงาน", "Manage staff")}</NavItem>
+            <NavItem href="/admin/reports" icon={<File size={16} />}>{t("รายงาน", "Reports")}</NavItem>
+            <NavItem href="/admin/settings" icon={<Cog size={16} />}>{t("ตั้งค่าระบบ", "Settings")}</NavItem>
           </>
         )}
 
-        <div className="ls-nav-label">ช่วยเหลือ</div>
+        <div className="ls-nav-label">{t("ช่วยเหลือ", "Help")}</div>
         <NavItem href="/feedback" icon={<ChatIcon size={16} />}
-          badge={isAdmin && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={`${newFeedback} ข้อความใหม่`}>{newFeedback}</span> : null}>
-          {isAdmin ? "ข้อความจากทีม" : "แจ้งปัญหา / ติดต่อ"}
+          badge={isAdmin && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={t(`${newFeedback} ข้อความใหม่`, `${newFeedback} new messages`)}>{newFeedback}</span> : null}>
+          {isAdmin ? t("ข้อความจากทีม", "Team messages") : t("แจ้งปัญหา / ติดต่อ", "Report a problem")}
         </NavItem>
       </nav>
       <WorkspaceCard />
@@ -261,21 +272,22 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
 /** การ์ดท้าย Sidebar: สถานะพื้นที่ทำงาน (ข้อมูลตัวอย่าง / Auto Sync) + ผู้ที่เข้าสู่ระบบ */
 function WorkspaceCard() {
   const { db, me, isAdmin, hasDemo } = useStore();
-  const sync = db.settings.autoSyncEnabled ? `Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที` : "Auto Sync ปิดอยู่";
+  const { t, lang } = useLang();
+  const sync = db.settings.autoSyncEnabled ? t(`Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที`, `Auto Sync every ${db.settings.autoSyncIntervalMin} min`) : t("Auto Sync ปิดอยู่", "Auto Sync off");
   return (
     <div className={`ls-ws-card${isAdmin ? "" : " is-user"}`}>
       {/* สถานะข้อมูล/การซิงก์ แสดงเฉพาะแอดมิน */}
       {isAdmin && <>
-        <div className="ls-ws-card__title">สถานะพื้นที่ทำงาน</div>
+        <div className="ls-ws-card__title">{t("สถานะพื้นที่ทำงาน", "Workspace status")}</div>
         <div className="ls-ws-card__line">
-          {db.published ? <>ข้อมูลจริงจาก Google Sheets</> : hasDemo ? <>ข้อมูลตัวอย่าง · โหมดทดลอง</> : <>ข้อมูลจริง · {sync}</>}
+          {db.published ? t("ข้อมูลจริงจาก Google Sheets", "Live data from Google Sheets") : hasDemo ? t("ข้อมูลตัวอย่าง · โหมดทดลอง", "Sample data · trial mode") : <>{t("ข้อมูลจริง", "Live data")} · {sync}</>}
         </div>
-        <div className="ls-ws-card__line">{db.published ? <>ซิงก์ล่าสุด {fmtTs(db.published.generatedAt)}</> : hasDemo ? sync : null}</div>
+        <div className="ls-ws-card__line">{db.published ? <>{t("ซิงก์ล่าสุด", "Last sync")} {fmtTsIn(lang, db.published.generatedAt)}</> : hasDemo ? sync : null}</div>
       </>}
-      <div className="ls-ws-card__k">เข้าสู่ระบบเป็น</div>
+      <div className="ls-ws-card__k">{t("เข้าสู่ระบบเป็น", "Signed in as")}</div>
       <div className="ls-ws-card__me">
         <Avatar member={me} />
-        <span style={{ minWidth: 0 }}><span className="ls-truncate" style={{ display: "block", fontWeight: 600 }}>{me.name}</span><span className="ox-xs ox-muted">{isAdmin ? "ผู้ดูแลระบบ" : "พนักงาน"}{me.isHost ? " · MC" : ""}</span></span>
+        <span style={{ minWidth: 0 }}><span className="ls-truncate" style={{ display: "block", fontWeight: 600 }}>{me.name}</span><span className="ox-xs ox-muted">{isAdmin ? t("ผู้ดูแลระบบ", "Admin") : t("พนักงาน", "Staff")}{me.isHost ? " · MC" : ""}</span></span>
       </div>
     </div>
   );
@@ -287,24 +299,26 @@ type Crumb = { label: ReactNode; href?: string };
 function useCrumbs(): Crumb[] {
   const pathname = usePathname();
   const { shopsById, isAdmin } = useStore();
+  const { t } = useLang();
   const shopParam = useSearchParams().get("id") ?? "";
   const seg = pathname.split("/").filter(Boolean);
   const pages: Record<string, [string, string]> = {
-    "/schedule/me": ["ตารางไลฟ์", "ตารางไลฟ์ของฉัน"], "/schedule/team": ["ตารางไลฟ์", "ตารางไลฟ์ทีม"],
-    "/team/members": ["ข้อมูลทีม", "สมาชิกในทีม"], "/team/summary": ["ข้อมูลทีม", isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"],
-    "/admin/dashboard": ["จัดการระบบ", "ภาพรวมระบบ"], "/admin/import": ["จัดการระบบ", "นำเข้าข้อมูล"],
-    "/admin/shops": ["จัดการระบบ", "จัดการร้านค้า"], "/admin/members": ["จัดการระบบ", "จัดการพนักงาน"],
-    "/admin/reports": ["จัดการระบบ", "รายงาน"], "/admin/settings": ["จัดการระบบ", "ตั้งค่าระบบ"],
-    "/feedback": ["ช่วยเหลือ", "แจ้งปัญหา"],
+    "/schedule/me": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ของฉัน", "My schedule")], "/schedule/team": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ทีม", "Team schedule")],
+    "/team/members": [t("ข้อมูลทีม", "Team"), t("สมาชิกในทีม", "Team members")], "/team/summary": [t("ข้อมูลทีม", "Team"), isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")],
+    "/admin/dashboard": [t("จัดการระบบ", "Admin"), t("ภาพรวมระบบ", "System overview")], "/admin/import": [t("จัดการระบบ", "Admin"), t("นำเข้าข้อมูล", "Import data")],
+    "/admin/shops": [t("จัดการระบบ", "Admin"), t("จัดการร้านค้า", "Manage shops")], "/admin/members": [t("จัดการระบบ", "Admin"), t("จัดการพนักงาน", "Manage staff")],
+    "/admin/reports": [t("จัดการระบบ", "Admin"), t("รายงาน", "Reports")], "/admin/settings": [t("จัดการระบบ", "Admin"), t("ตั้งค่าระบบ", "Settings")],
+    "/feedback": [t("ช่วยเหลือ", "Help"), t("แจ้งปัญหา", "Report a problem")],
+    "/": [t("หน้าหลัก", "Home"), t("ภาพรวมการไลฟ์", "Live overview")],
   };
   if (pages[pathname]) return [{ label: pages[pathname][0] }, { label: pages[pathname][1] }];
   if (seg[0] === "platform") {
     const p = platformBySlug(seg[1] ?? "");
-    return p ? [{ label: <><PlatformMark platform={p.code} />{p.name}</> }, { label: `ตาราง ${p.name} รวม` }] : [{ label: "ไม่พบหน้า" }];
+    return p ? [{ label: <><PlatformMark platform={p.code} />{p.name}</> }, { label: t(`ตาราง ${p.name} รวม`, `All ${p.name} schedules`) }] : [{ label: t("ไม่พบหน้า", "Page not found") }];
   }
   if (seg[0] === "shop") {
     const shop = shopsById.get(shopParam);
-    if (!shop) return [{ label: "ร้านค้า" }, { label: "ไม่พบร้าน" }];
+    if (!shop) return [{ label: t("ร้านค้า", "Shops") }, { label: t("ไม่พบร้าน", "Shop not found") }];
     const p = platformByCode(shop.platform);
     return [{ label: <><PlatformMark platform={p.code} />{p.name}</>, href: `/platform/${p.slug}` }, { label: shop.name }];
   }
@@ -312,26 +326,28 @@ function useCrumbs(): Crumb[] {
 }
 
 /** สถานะระบบจากข้อมูลจริง: แหล่ง Auto Sync ที่ล้มเหลว / การนำเข้าล่าสุดไม่ผ่าน */
-function useSystemStatus(): { tone: "ok" | "warn"; text: string } {
+export function useSystemStatus(): { tone: "ok" | "warn"; text: string } {
   const { db } = useStore();
+  const { t } = useLang();
   const badTabs = db.published?.tabs.filter((t) => t.status === "ERROR_KEPT").length ?? 0;
-  if (badTabs) return { tone: "warn", text: `ชีตมีข้อผิดพลาด ${badTabs} แท็บ` };
+  if (badTabs) return { tone: "warn", text: t(`ชีตมีข้อผิดพลาด ${badTabs} แท็บ`, `${badTabs} sheet tab(s) with errors`) };
   if (db.published) {
     const ageMin = (Date.now() - new Date(db.published.generatedAt).getTime()) / 60000;
-    if (ageMin > 120) return { tone: "warn", text: "ซิงก์ชีตล่าช้า" };
-    return { tone: "ok", text: "ซิงก์ชีตแล้ว" };
+    if (ageMin > 120) return { tone: "warn", text: t("ซิงก์ชีตล่าช้า", "Sheet sync delayed") };
+    return { tone: "ok", text: t("ซิงก์ชีตแล้ว", "Sheet synced") };
   }
   const failing = db.sources.filter((s) => s.enabled && s.lastStatus && /ล้มเหลว|ไม่ผ่าน/.test(s.lastStatus));
-  if (failing.length) return { tone: "warn", text: `Auto Sync มีปัญหา ${failing.length} แหล่ง` };
+  if (failing.length) return { tone: "warn", text: t(`Auto Sync มีปัญหา ${failing.length} แหล่ง`, `Auto Sync failing on ${failing.length} source(s)`) };
   const last = db.imports[0];
-  if (last && last.status === "REJECTED") return { tone: "warn", text: "นำเข้าล่าสุดไม่ผ่านการตรวจ" };
-  return { tone: "ok", text: "ระบบทำงานปกติ" };
+  if (last && last.status === "REJECTED") return { tone: "warn", text: t("นำเข้าล่าสุดไม่ผ่านการตรวจ", "Last import failed checks") };
+  return { tone: "ok", text: t("ระบบทำงานปกติ", "All systems normal") };
 }
 
 function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const crumbs = useCrumbs();
   const { isAdmin, db: db0 } = useStore();
   const status = useSystemStatus();
+  const { t, lang } = useLang();
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => setToday(todayBangkok()), []);
   const title = crumbs[crumbs.length - 1];
@@ -339,16 +355,16 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const pill = <><span className="ls-status__dot" aria-hidden />{status.text}</>;
   return (
     <header className="ls-header">
-      <Button variant="ghost" icon className="ls-burger" aria-label={open ? "ปิดเมนู" : "เปิดเมนู"} aria-expanded={open} onClick={onMenu}>
+      <Button variant="ghost" icon className="ls-burger" aria-label={open ? t("ปิดเมนู", "Close menu") : t("เปิดเมนู", "Open menu")} aria-expanded={open} onClick={onMenu}>
         <Menu size={20} />
       </Button>
       {/* มือถือ: โลโก้แอปแทนเมนู ☰ (เมนูอยู่ที่แถบล่าง) */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <Link href="/schedule/me" className="ls-header__logo" aria-label="GO LIVE — ตารางไลฟ์ของฉัน"><img src={appIcon.src} width={40} height={40} alt="" /></Link>
+      <Link href="/schedule/me" className="ls-header__logo" aria-label={t("GO LIVE — ตารางไลฟ์ของฉัน", "GO LIVE — My schedule")}><img src={appIcon.src} width={40} height={40} alt="" /></Link>
       <div className="ls-header__title">
         <div className="ls-header__h">{title.label}</div>
         <nav aria-label="Breadcrumb" className="ls-header__sub">
-          {today && <span className="ls-hide-sm">{fmtLong(today)}</span>}
+          {today && <span className="ls-hide-sm">{fmtLongIn(lang, today)}</span>}
           {parents.map((c, i) => (
             <span key={i} className="ls-header__crumb">
               <span className="ls-hide-sm" aria-hidden>·</span>
@@ -358,7 +374,8 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
         </nav>
       </div>
       <span className="ls-header__spacer" />
-      {isAdmin && <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title="ดูสถานะการนำเข้าและ Auto Sync">{pill}</Link>}
+      {isAdmin && <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title={t("ดูสถานะการนำเข้าและ Auto Sync", "View import and Auto Sync status")}>{pill}</Link>}
+      <LangToggle />
       <RefreshButton />
       <Notifications />
       <ProfileMenu />
@@ -391,19 +408,20 @@ function Notifications() {
   const { open, setOpen, ref } = usePopover();
   const { items, unread, seen, markAll, markOne } = useNotifications();
   const router = useRouter();
+  const { t, lang } = useLang();
   return (
     <div className="ls-pop" ref={ref}>
-      <Button variant="ghost" icon aria-label={unread ? `การแจ้งเตือน ${unread} รายการใหม่` : "การแจ้งเตือน"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="ls-bell">
+      <Button variant="ghost" icon aria-label={unread ? t(`การแจ้งเตือน ${unread} รายการใหม่`, `Notifications: ${unread} new`) : t("การแจ้งเตือน", "Notifications")} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} className="ls-bell">
         <Bell size={20} />{unread > 0 && <span className="ls-bell__count ox-num">{unread > 9 ? "9+" : unread}</span>}
       </Button>
       {open && (
-        <div className="ls-pop__panel ls-noti" role="dialog" aria-label="การแจ้งเตือน">
+        <div className="ls-pop__panel ls-noti" role="dialog" aria-label={t("การแจ้งเตือน", "Notifications")}>
           <div className="ls-pop__head">
-            <strong>การแจ้งเตือน</strong>
-            {unread > 0 && <Button variant="ghost" size="sm" onClick={markAll}><CheckDouble size={14} />อ่านทั้งหมดแล้ว</Button>}
+            <strong>{t("การแจ้งเตือน", "Notifications")}</strong>
+            {unread > 0 && <Button variant="ghost" size="sm" onClick={markAll}><CheckDouble size={14} />{t("อ่านทั้งหมดแล้ว", "Mark all read")}</Button>}
           </div>
           {items.length === 0 ? (
-            <div className="ls-noti__empty"><Check size={20} /><span>ไม่มีการแจ้งเตือน</span><span className="ox-xs ox-muted">ไม่มีเวลาซ้อนทับและการนำเข้าที่ต้องติดตาม</span></div>
+            <div className="ls-noti__empty"><Check size={20} /><span>{t("ไม่มีการแจ้งเตือน", "No notifications")}</span><span className="ox-xs ox-muted">{t("ไม่มีเวลาซ้อนทับและการนำเข้าที่ต้องติดตาม", "No overlaps or imports to follow up")}</span></div>
           ) : (
             <ul className="ls-noti__list">
               {items.map((n) => (
@@ -413,7 +431,7 @@ function Notifications() {
                     <span className="ls-noti__body">
                       <span className="ls-noti__title">{n.title}</span>
                       <span className="ls-noti__detail">{n.detail}</span>
-                      {n.at.includes("Z") && <span className="ls-noti__at">{fmtTs(n.at)}</span>}
+                      {n.at.includes("Z") && <span className="ls-noti__at">{fmtTsIn(lang, n.at)}</span>}
                     </span>
                   </button>
                 </li>
@@ -435,6 +453,7 @@ function ProfileMenu() {
   const [changing, setChanging] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
   const feedback = useFeedback();
+  const { t } = useLang();
   useEffect(() => {
     const saved = storage.get<"light" | "dark">("live-schedule:theme");
     apply(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -446,15 +465,15 @@ function ProfileMenu() {
   }
   return (
     <div className="ls-pop" ref={ref}>
-      <button type="button" className="ls-profile-btn ls-profile-pill" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`เมนูโปรไฟล์: ${me.name}`}>
+      <button type="button" className="ls-profile-btn ls-profile-pill" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t(`เมนูโปรไฟล์: ${me.name}`, `Profile menu: ${me.name}`)}>
         <Avatar member={me} large />
         <span className="ls-profile-pill__name">{me.nickname || me.name}</span>
         <ChevronDown size={16} className="ls-profile-pill__chev" />
       </button>
       {open && (
-        <div className="ls-pop__panel ls-menu" role="menu" aria-label="เมนูโปรไฟล์">
+        <div className="ls-pop__panel ls-menu" role="menu" aria-label={t("เมนูโปรไฟล์", "Profile menu")}>
           <div className="ls-menu__me">
-            <button type="button" className="ls-avatar-edit" onClick={() => { setOpen(false); setEditingPhoto(true); }} aria-label="เปลี่ยนรูปโปรไฟล์" title="เปลี่ยนรูปโปรไฟล์">
+            <button type="button" className="ls-avatar-edit" onClick={() => { setOpen(false); setEditingPhoto(true); }} aria-label={t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")} title={t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")}>
               <Avatar member={me} large /><span className="ls-avatar-edit__cam" aria-hidden><Camera /></span>
             </button>
             <div style={{ minWidth: 0 }}>
@@ -467,22 +486,22 @@ function ProfileMenu() {
             </div>
           </div>
           <div className="ls-menu__sep" />
-          <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />ตารางไลฟ์ของฉัน</Link>
-          <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />{isAdmin ? "สรุปผลงานทีม" : "สรุปผลงานของฉัน"}</Link>
+          <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />{t("ตารางไลฟ์ของฉัน", "My schedule")}</Link>
+          <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</Link>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
-            {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? "ใช้ธีมสว่าง" : "ใช้ธีมมืด"}
+            {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? t("ใช้ธีมสว่าง", "Light theme") : t("ใช้ธีมมืด", "Dark theme")}
           </button>
           <div className="ls-menu__sep" />
-          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setEditingPhoto(true); }}><Camera size={16} />เปลี่ยนรูปโปรไฟล์</button>
-          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); feedback.open("BUG"); }}><ChatIcon size={16} />แจ้งปัญหา / ติดต่อผู้พัฒนา</button>
-          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />เปลี่ยนรหัสผ่าน</button>
-          <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />ออกจากระบบ</button>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setEditingPhoto(true); }}><Camera size={16} />{t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")}</button>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); feedback.open("BUG"); }}><ChatIcon size={16} />{t("แจ้งปัญหา / ติดต่อผู้พัฒนา", "Report a problem / contact developer")}</button>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />{t("เปลี่ยนรหัสผ่าน", "Change password")}</button>
+          <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />{t("ออกจากระบบ", "Sign out")}</button>
         </div>
       )}
       {editingPhoto && <AvatarEditor onClose={() => setEditingPhoto(false)} />}
       {changing && (
-        <Modal title="เปลี่ยนรหัสผ่าน" onClose={() => setChanging(false)}>
-          <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", "เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ"); }} />
+        <Modal title={t("เปลี่ยนรหัสผ่าน", "Change password")} onClose={() => setChanging(false)}>
+          <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", t("เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ", "Password changed · other devices will be signed out")); }} />
         </Modal>
       )}
     </div>
@@ -524,6 +543,7 @@ async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: strin
 function useRefreshAction() {
   const { refreshAll, isAdmin } = useStore();
   const toast = useToast();
+  const { t } = useLang();
   const [busy, setBusy] = useState(false);
   const run = useCallback(async () => {
     if (refreshing) return;
@@ -535,20 +555,21 @@ function useRefreshAction() {
     // ให้เห็นการหมุนอย่างน้อยครู่หนึ่ง (รู้ว่ากดติด)
     await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - started))));
     refreshing = false; setBusy(false);
-    if (sync && !sync.ok) { toast("danger", `ซิงก์จากชีตไม่สำเร็จ: ${sync.message}`); return; }
-    if (!ok) { toast("danger", "โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง"); return; }
-    if (sync?.kept.length) toast("warning", `ซิงก์แล้ว แต่แท็บ ${sync.kept.join(", ")} มีข้อผิดพลาด จึงคงข้อมูลเดิมไว้ (ดูรายละเอียดที่หน้านำเข้าข้อมูล)`);
-    else if (sync) toast("success", sync.changed ? "ซิงก์จากชีตแล้ว · อัปเดตตารางล่าสุดให้ทุกคนแล้ว" : "ซิงก์จากชีตแล้ว · ตารางเป็นข้อมูลล่าสุดอยู่แล้ว");
-    else toast("success", "อัปเดตข้อมูลล่าสุดแล้ว");
-  }, [refreshAll, isAdmin, toast]);
+    if (sync && !sync.ok) { toast("danger", t(`ซิงก์จากชีตไม่สำเร็จ: ${sync.message}`, `Sheet sync failed: ${sync.message}`)); return; }
+    if (!ok) { toast("danger", t("โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง", "Couldn’t load data. Please try again.")); return; }
+    if (sync?.kept.length) toast("warning", t(`ซิงก์แล้ว แต่แท็บ ${sync.kept.join(", ")} มีข้อผิดพลาด จึงคงข้อมูลเดิมไว้ (ดูรายละเอียดที่หน้านำเข้าข้อมูล)`, `Synced, but tab ${sync.kept.join(", ")} has errors so its previous data was kept (see Import data)`));
+    else if (sync) toast("success", sync.changed ? t("ซิงก์จากชีตแล้ว · อัปเดตตารางล่าสุดให้ทุกคนแล้ว", "Synced from sheet · schedule updated for everyone") : t("ซิงก์จากชีตแล้ว · ตารางเป็นข้อมูลล่าสุดอยู่แล้ว", "Synced from sheet · schedule already up to date"));
+    else toast("success", t("อัปเดตข้อมูลล่าสุดแล้ว", "Data refreshed"));
+  }, [refreshAll, isAdmin, toast, t]);
   return { busy, run };
 }
 
 function RefreshButton() {
   const { busy, run } = useRefreshAction();
   const { isAdmin } = useStore();
+  const { t } = useLang();
   return (
-    <button type="button" className="ls-refresh-btn" aria-label={isAdmin ? "ซิงก์จากชีตทันที" : "รีเฟรชข้อมูล"} title={isAdmin ? "ซิงก์จาก Google Sheets ทันที" : "รีเฟรชข้อมูล"} disabled={busy} onClick={() => void run()}>
+    <button type="button" className="ls-refresh-btn" aria-label={isAdmin ? t("ซิงก์จากชีตทันที", "Sync from sheet now") : t("รีเฟรชข้อมูล", "Refresh data")} title={isAdmin ? t("ซิงก์จาก Google Sheets ทันที", "Sync from Google Sheets now") : t("รีเฟรชข้อมูล", "Refresh data")} disabled={busy} onClick={() => void run()}>
       <Refresh size={22} className={busy ? "is-spin" : undefined} />
     </button>
   );
@@ -557,6 +578,7 @@ function RefreshButton() {
 /** มือถือ: อยู่บนสุดของหน้าแล้วลากลง ≥ 70px แล้วปล่อย = รีเฟรช (ไม่ทำงานถ้ากำลังเลื่อนในตาราง/เปิดหน้าต่างอยู่) */
 function PullToRefresh() {
   const { busy, run } = useRefreshAction();
+  const { t } = useLang();
   const [pull, setPull] = useState(0);
   const startY = useRef<number | null>(null);
   const pullRef = useRef(0);
@@ -605,7 +627,7 @@ function PullToRefresh() {
   return (
     <div className={`ls-ptr${pull >= 70 || busy ? " is-ready" : ""}`} style={{ transform: `translate(-50%, ${shown}px)` }} role="status" aria-live="polite">
       <Refresh size={22} className={busy ? "is-spin" : undefined} style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }} />
-      <span className="sr-only">{busy ? "กำลังรีเฟรช" : pull >= 70 ? "ปล่อยเพื่อรีเฟรช" : "ดึงลงเพื่อรีเฟรช"}</span>
+      <span className="sr-only">{busy ? t("กำลังรีเฟรช", "Refreshing") : pull >= 70 ? t("ปล่อยเพื่อรีเฟรช", "Release to refresh") : t("ดึงลงเพื่อรีเฟรช", "Pull to refresh")}</span>
     </div>
   );
 }

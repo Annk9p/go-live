@@ -32,6 +32,8 @@ export interface BoardProps {
   initialOpen?: string;
   /** มุมมองเริ่มต้นของหน้านี้ (ผู้ใช้สลับเองแล้วระบบจำไว้ต่อหน้า) */
   defaultView?: View;
+  /** เปิดด้วยมุมมองนี้เสมอ (จากลิงก์ เช่น หน้าหลัก → รายการของวันนี้) โดยไม่ใช้ค่าที่จำไว้ */
+  initialView?: { view: View; cal?: CalMode };
   /** มุมมองที่ให้เลือกบนมือถือ (แถบเดียวรวมมุมมอง + ช่วงเวลา) */
   mobileViews?: View[];
   /** ซ่อนส่วน Conflict (ช่องสรุป + แถบแจ้งเตือน) — การตรวจ Conflict ในระบบยังทำงานตามเดิม */
@@ -56,15 +58,15 @@ function useIsMobile() {
 
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
-export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "overview", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
+export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "overview", initialView, mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
   const { db, membersById, shopsById, conflicts, schedulesById, isAdmin, hiddenShops } = useStore();
   // ร้านที่แอดมินซ่อน: พนักงานไม่เห็นในหน้าตารางรวม/หน้าร้าน (ตารางไลฟ์ของฉันยังเห็นรอบของตัวเอง)
   const shopVisible = useCallback((id: string) => isAdmin || pageKey === "me" || !hiddenShops.has(id), [isAdmin, pageKey, hiddenShops]);
   const { schedules } = useVisibility();
   const today = todayBangkok();
 
-  const [view, setView] = useState<View>(defaultView);
-  const [cal, setCal] = useState<CalMode>("week");
+  const [view, setView] = useState<View>(initialView?.view ?? defaultView);
+  const [cal, setCal] = useState<CalMode>(initialView?.cal ?? "week");
   const [date, setDate] = useState(initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : today);
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
   const [shops, setShops] = useState<string[]>([]); // ว่าง = ทุกร้าน
@@ -79,10 +81,11 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
 
   // จำรูปแบบการแสดงผลของแต่ละหน้า (ไม่จำตัวกรอง — เปิดหน้าใหม่ได้ค่าเริ่มต้นตามสเปกเสมอ)
   useEffect(() => {
+    if (initialView) return;
     const v = storage.get<{ view: View; cal: CalMode }>(`live-schedule:view3:${pageKey}`);
     // มุมมอง Matrix ถูกเอาออกแล้ว — ค่าที่จำไว้เดิมเปลี่ยนเป็นภาพรวมเดือน
     if (v) { setView((v.view as string) === "matrix" ? "overview" : v.view); setCal(v.cal); }
-  }, [pageKey]);
+  }, [pageKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { storage.set(`live-schedule:view3:${pageKey}`, { view, cal }); }, [pageKey, view, cal]);
 
   /* ---------- กรองข้อมูล ---------- */

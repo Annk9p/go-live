@@ -32,7 +32,7 @@ export function SectionTitle({ title, children }: { title: ReactNode; children?:
  */
 /** การ์ด KPI สีอ่อน + ไอคอน — ใช้แบบเดียวกันทุกหน้า */
 export type KpiTone = "primary" | "blue" | "violet" | "amber" | "ok" | "danger";
-export function KpiCard({ icon, label, value, delta, deltaLabel, tone, note, goodWhenDown, digits = 0, onClick }: { icon: ReactNode; label: string; value: string; delta?: number | null; deltaLabel?: string; tone?: KpiTone; note?: ReactNode; goodWhenDown?: boolean; digits?: number; onClick?: () => void }) {
+export function KpiCard({ icon, label, value, delta, deltaLabel, tone, note, goodWhenDown, digits = 0, onClick, unit }: { icon: ReactNode; label: string; value: string; unit?: string; delta?: number | null; deltaLabel?: string; tone?: KpiTone; note?: ReactNode; goodWhenDown?: boolean; digits?: number; onClick?: () => void }) {
   const has = delta != null && isFinite(delta);
   const up = has && delta! >= 0;
   const good = goodWhenDown ? !up : up;
@@ -40,7 +40,7 @@ export function KpiCard({ icon, label, value, delta, deltaLabel, tone, note, goo
   return (
     <Tag className={`ls-kpi${tone ? ` is-${tone}` : ""}${onClick ? " is-link" : ""}`} {...(onClick ? { type: "button" as const, onClick, "aria-label": `${label} ${value} · ดูรายการ` } : {})}>
       <div className="ls-kpi__label"><span className="ls-kpi__ico">{icon}</span><span>{label}</span>{onClick && <ChevronRight size={18} className="ls-kpi__go" aria-hidden />}</div>
-      <div className="ls-kpi__value ox-num">{value}</div>
+      <div className="ls-kpi__value ox-num">{value}{unit && <span className="ls-kpi__unit">{unit}</span>}</div>
       {has && (
         <div className={`ls-kpi__delta ${good ? "is-up" : "is-down"}`}>
           <span aria-hidden>{up ? "▲" : "▼"}</span> {up ? "+" : ""}{delta!.toFixed(digits)}% {deltaLabel}
