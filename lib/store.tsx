@@ -42,6 +42,9 @@ export interface Store {
   refreshReports(): Promise<void>;
   /** ดึงตารางไลฟ์ล่าสุด + บันทึกผล จากเซิร์ฟเวอร์ (ปุ่มรีเฟรช / ดึงลงเพื่อรีเฟรช) · คืน false ถ้าโหลดไม่สำเร็จ */
   refreshAll(): Promise<boolean>;
+  /** ร้านที่แอดมินซ่อนจากพนักงาน — พนักงาน: ไม่แสดงในหน้าตารางรวม/หน้าร้าน/เมนู · แอดมิน: แสดงพร้อมป้าย */
+  hiddenShops: Set<string>;
+  setShopHidden(shopId: string, hidden: boolean): Promise<boolean>;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
@@ -79,6 +82,7 @@ function bindUser(d: Db, user: AuthUser): Db {
 export function StoreProvider({ children, user }: { children: ReactNode; user: AuthUser }) {
   const [db, setDbState] = useState<Db | null>(null);
   const ref = useRef<Db | null>(null);
+  const [hiddenShops, setHiddenShops] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     let alive = true;
@@ -86,8 +90,9 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
       const saved = storage.get<Db>(KEY);
       const base = saved && saved.version === DB_VERSION ? saved : buildMockDb();
       // ข้อมูลกลางจาก Google Sheets (สร้างโดย GitHub Actions) — ถ้ามี ใช้แทนข้อมูลตัวอย่างทั้งหมด
-      const pub = await backend.getSchedule();
+      const { data: pub, hiddenShops: hs } = await backend.getSchedule();
       const init = bindUser(pub ? applyPublished(base, pub) : base, user);
+      setHiddenShops(new Set(hs));
       if (!alive) return;
       ref.current = init;
       setDbState(init);
@@ -125,12 +130,20 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, []);
 
   const refreshAll = useCallback(async () => {
-    const pub = await backend.getSchedule();
+    const { data: pub, hiddenShops: hs } = await backend.getSchedule();
     const d = ref.current;
+    setHiddenShops(new Set(hs));
     if (pub && d) commit(bindUser(applyPublished(d, pub), user));
     await refreshReports();
     return !!pub;
   }, [commit, refreshReports, user]);
+
+  const setShopHidden = useCallback(async (shopId: string, hidden: boolean) => {
+    const r = await backend.setShopHidden(shopId, hidden);
+    if (!r.ok) return false;
+    setHiddenShops((cur) => { const n = new Set(cur); if (hidden) n.add(shopId); else n.delete(shopId); return n; });
+    return true;
+  }, []);
 
   const cur = () => ref.current!;
   const actorName = (d: Db) => d.members.find((m) => m.id === d.currentUserId)?.name ?? "unknown";
@@ -298,7 +311,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/Host/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

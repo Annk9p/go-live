@@ -1564,3 +1564,26 @@ body { background: var(--g-page) fixed; }
   .ls-agenda__title { font-size: 20px; }
   .ls-agenda__side { flex-direction: column; align-items: flex-end; }
 }
+
+/* ---------- ภาพรวมเดือน: ย่อ/ขยายร้าน · แอดมินซ่อน/แสดงร้านให้พนักงาน ---------- */
+.ls-mo2__title { gap: 8px; }
+.ls-mo2__collapse { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--omnix-surface); box-shadow: 0 1px 4px rgb(29 29 31 / .1); color: var(--omnix-fg); cursor: pointer; flex: 0 0 auto; transition: transform .18s; }
+.ls-mo2__block.is-collapsed .ls-mo2__collapse { transform: rotate(-90deg); }
+.ls-mo2__name-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; font: inherit; color: var(--omnix-fg); cursor: pointer; }
+.ls-mo2__name-btn strong { font-size: 17px; font-weight: 700; }
+.ls-mo2__free { margin-left: auto; }
+.ls-mo2__title .ox-muted.ls-mo2__free { margin-left: auto; }
+.ls-mo2__block.is-collapsed { padding: 10px 12px; border-radius: 16px; background: var(--omnix-surface); border: 1px solid var(--ls-card-border); box-shadow: var(--ls-card-shadow); }
+.ls-mo2__hidden-badge { background: #fef3c7; color: #92400e; }
+.ls-mo2__block.is-hidden-shop .ls-mo2__scroll { opacity: .72; }
+.ls-mo2__vis { border: 1px solid var(--omnix-border); background: var(--omnix-surface); color: var(--omnix-fg); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ls-mo2__vis:hover { background: var(--omnix-surface-2); }
+.ls-mo2__vis.is-hidden { background: var(--g-red, var(--ls-live)); color: #fff; border-color: transparent; }
+.ls-mo2__allbtn { border: 1px solid var(--omnix-border); background: var(--omnix-surface); border-radius: 999px; padding: 0 14px; height: 40px; font: inherit; font-size: 13px; font-weight: 600; color: var(--omnix-fg); cursor: pointer; white-space: nowrap; margin-left: auto; }
+.ls-mo2__allbtn + .ls-mo2__zoom { margin-left: 8px; }
+@media (max-width: 767px) {
+  .ls-mo2__free { width: auto; margin-left: auto; font-size: 12px; }
+  .ls-mo2__title { flex-wrap: wrap; }
+  .ls-mo2__vis { order: 5; }
+}
+.ls-nav-hidden { margin-left: auto; padding: 0 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 600; }

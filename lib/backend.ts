@@ -76,6 +76,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<Result
 /* ---------- โหมดทดสอบในเครื่อง (dev เท่านั้น · รหัสทุกบัญชี = 1234 · ชื่อผู้ใช้ admin = แอดมิน · ชื่ออื่น = Host "host_<ชื่อ>") ---------- */
 const DEV_REPORTS = "live-schedule:dev-reports";
 const DEV_USERS = "live-schedule:dev-users";
+const DEV_HIDDEN = "live-schedule:dev-hidden-shops";
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
 const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
@@ -128,14 +129,33 @@ export const backend = {
     return rpc("gl_save_user", { p_token: token, p_username: u.username, p_display_name: u.display_name, p_host_id: u.host_id, p_role: u.role, p_active: u.active, p_password: u.password ?? null });
   },
 
-  /** ตารางไลฟ์จากชีต (ต้องล็อกอิน) */
-  async getSchedule(): Promise<PublishedData | null> {
+  /** ตารางไลฟ์จากชีต (ต้องล็อกอิน) · พนักงานได้เฉพาะร้านที่ไม่ถูกซ่อน (+ รอบของตัวเอง) · ได้รายชื่อร้านที่ซ่อนด้วย */
+  async getSchedule(): Promise<{ data: PublishedData | null; hiddenShops: string[] }> {
+    const valid = (d: PublishedData | null) => (d && d.version === 1 && Array.isArray(d.schedules) ? d : null);
     if (backendMode === "local-dev") {
-      try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); return r.ok ? ((await r.json()) as PublishedData) : null; } catch { return null; }
+      let d: PublishedData | null = null;
+      try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); d = r.ok ? ((await r.json()) as PublishedData) : null; } catch { d = null; }
+      const hidden = storage.get<string[]>(DEV_HIDDEN) ?? [];
+      const me = devMe();
+      if (!d || me?.role === "ADMIN" || !hidden.length) return { data: valid(d), hiddenShops: hidden };
+      const schedules = d.schedules.filter((x) => !hidden.includes(x.shopId) || x.hostId === me?.host_id);
+      return { data: valid({ ...d, schedules, shops: d.shops.filter((x) => !hidden.includes(x.id) || schedules.some((y) => y.shopId === x.id)) }), hiddenShops: hidden };
     }
-    const r = await rpc<{ data: PublishedData | null }>("gl_get_schedule", { p_token: token });
-    const d = r.ok ? (r as { data: PublishedData | null }).data : null;
-    return d && d.version === 1 && Array.isArray(d.schedules) ? d : null;
+    const r = await rpc<{ data: PublishedData | null; hidden_shops: string[] }>("gl_get_schedule", { p_token: token });
+    if (!r.ok) return { data: null, hiddenShops: [] };
+    const x = r as { data: PublishedData | null; hidden_shops?: string[] };
+    return { data: valid(x.data), hiddenShops: x.hidden_shops ?? [] };
+  },
+
+  /** แอดมิน: ซ่อน/แสดงตารางของร้านให้พนักงาน */
+  async setShopHidden(shopId: string, hidden: boolean): Promise<Result> {
+    if (backendMode === "local-dev") {
+      const cur = new Set(storage.get<string[]>(DEV_HIDDEN) ?? []);
+      if (hidden) cur.add(shopId); else cur.delete(shopId);
+      storage.set(DEV_HIDDEN, [...cur]);
+      return { ok: true };
+    }
+    return rpc("gl_set_shop_hidden", { p_token: token, p_shop_id: shopId, p_hidden: hidden });
   },
 
   /** บันทึกผลรอบไลฟ์ · ยอดขายมาเฉพาะรอบที่ผู้ใช้มีสิทธิ์เห็น (ของตัวเอง / แอดมินเห็นทั้งหมด) */

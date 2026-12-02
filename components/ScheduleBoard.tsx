@@ -1,6 +1,6 @@
 "use client";
 // หน้าตารางไลฟ์ (ใช้ร่วมกันทุกหน้า): ตัวกรอง → แจ้งเตือน Conflict → ภาพรวมเดือน / Calendar View (วัน/สัปดาห์/เดือน)
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { PLATFORMS, STATUS_LABEL, type Member, type PlatformCode, type Schedule, type Shop } from "@/lib/types";
@@ -57,7 +57,9 @@ function useIsMobile() {
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
 export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "overview", mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
-  const { db, membersById, shopsById, conflicts, schedulesById } = useStore();
+  const { db, membersById, shopsById, conflicts, schedulesById, isAdmin, hiddenShops } = useStore();
+  // ร้านที่แอดมินซ่อน: พนักงานไม่เห็นในหน้าตารางรวม/หน้าร้าน (ตารางไลฟ์ของฉันยังเห็นรอบของตัวเอง)
+  const shopVisible = useCallback((id: string) => isAdmin || pageKey === "me" || !hiddenShops.has(id), [isAdmin, pageKey, hiddenShops]);
   const { schedules } = useVisibility();
   const today = todayBangkok();
 
@@ -84,7 +86,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   useEffect(() => { storage.set(`live-schedule:view3:${pageKey}`, { view, cal }); }, [pageKey, view, cal]);
 
   /* ---------- กรองข้อมูล ---------- */
-  const pageRows = useMemo(() => schedules.filter(base), [schedules, base]);
+  const pageRows = useMemo(() => schedules.filter((s) => base(s) && shopVisible(s.shopId)), [schedules, base, shopVisible]);
   const pool = useMemo(() => {
     const allDay = fromH === 0 && toH === 24;
     return pageRows.filter((s) => {
@@ -152,8 +154,8 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   /* ---------- ตัวเลือกในตัวกรอง ---------- */
   const shopChoices = useMemo(() => {
     const list = shopOptions ?? db.shops;
-    return list.filter((s) => platform === "ALL" || s.platform === platform);
-  }, [shopOptions, db.shops, platform]);
+    return list.filter((s) => (platform === "ALL" || s.platform === platform) && shopVisible(s.id));
+  }, [shopOptions, db.shops, platform, shopVisible]);
   const hostChoices = useMemo(() => {
     const ids = new Set(pageRows.map((s) => s.hostId));
     return db.members
@@ -163,8 +165,8 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   // ร้านที่นับในภาพรวมเดือน: ร้านของหน้านี้ (หรือร้านที่มีตารางในหน้านี้) ตาม Platform ที่กรอง
   const overviewShops = useMemo(() => {
     const ids = new Set(pageRows.map((s) => s.shopId));
-    return (shopOptions ?? db.shops.filter((x) => ids.has(x.id))).filter((x) => (platform === "ALL" || x.platform === platform) && (x.active || ids.has(x.id)));
-  }, [shopOptions, db.shops, pageRows, platform]);
+    return (shopOptions ?? db.shops.filter((x) => ids.has(x.id))).filter((x) => (platform === "ALL" || x.platform === platform) && (x.active || ids.has(x.id)) && shopVisible(x.id));
+  }, [shopOptions, db.shops, pageRows, platform, shopVisible]);
   const stats = useMemo(() => {
     const live = inRange.filter((s) => s.status !== "CANCELLED");
     return {

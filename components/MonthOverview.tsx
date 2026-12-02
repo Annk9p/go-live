@@ -5,9 +5,13 @@
 // Conflict (ระบบเดิม): ชื่อที่ซ้อนเวลาแสดงเป็นสีแดง · แตะชื่อเพื่อเปิดรายละเอียด
 import { useEffect, useMemo, useRef, useState } from "react";
 import { storage } from "@/lib/storage";
+import { useToast } from "./ui";
+
+const COLLAPSE_KEY = "live-schedule:mo-collapsed";
 import type { Member, Schedule, Shop } from "@/lib/types";
 import { absInterval, dayIndex, daysInMonth, fromDayIndex } from "@/lib/time";
 import { PlatformMark } from "./ui";
+import { ChevronDown } from "./icons";
 import { useStore } from "@/lib/store";
 
 const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
@@ -20,7 +24,17 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   hosts: Map<string, Member>; fromH: number; toH: number; today: string; onOpen: (id: string) => void;
   conflictIds?: Map<string, string[]>;
 }) {
-  const { me } = useStore();
+  const { me, isAdmin, hiddenShops, setShopHidden } = useStore();
+  const toast = useToast();
+  // ย่อ/ขยายตารางแต่ละร้าน (ของแต่ละคน จำไว้ในเครื่อง)
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  useEffect(() => { setCollapsed(new Set(storage.get<string[]>(COLLAPSE_KEY) ?? [])); }, []);
+  const saveCollapsed = (n: Set<string>) => { setCollapsed(n); storage.set(COLLAPSE_KEY, [...n]); };
+  const toggleCollapse = (id: string) => { const n = new Set(collapsed); if (n.has(id)) n.delete(id); else n.add(id); saveCollapsed(n); };
+  const toggleHidden = async (id: string, name: string, hide: boolean) => {
+    const ok = await setShopHidden(id, hide);
+    toast(ok ? "success" : "danger", ok ? (hide ? `ซ่อนตาราง ${name} จากพนักงานแล้ว` : `แสดงตาราง ${name} ให้พนักงานเห็นแล้ว`) : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง");
+  };
   const dates = useMemo(() => Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${pad(i + 1)}`), [month]);
   const hours = useMemo(() => Array.from({ length: Math.max(1, toH - fromH) }, (_, i) => fromH + i), [fromH, toH]);
   const byHost = hostFilter !== "ALL";
@@ -86,6 +100,11 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
             <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
           </div>
         </details>
+        {lanes.length > 1 && (
+          <button type="button" className="ls-mo2__allbtn" onClick={() => saveCollapsed(lanes.every((l) => collapsed.has(l.id)) ? new Set() : new Set(lanes.map((l) => l.id)))}>
+            {lanes.every((l) => collapsed.has(l.id)) ? "ขยายทุกร้าน" : "ย่อทุกร้าน"}
+          </button>
+        )}
         <div className="ls-mo2__zoom" role="group" aria-label="ขนาดตาราง">
           <button type="button" onClick={() => changeZoom(zoom - 1)} disabled={zoom === 1} aria-label="ย่อตาราง">−</button>
           <span aria-live="polite">{zoom === 1 ? "เล็ก" : zoom === 2 ? "กลาง" : "ใหญ่"}</span>
@@ -96,7 +115,9 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
         <div className="ox-alert ox-alert--info ls-mo2__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ls-mo2__idle-shop"><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
       )}
       {lanes.map((l) => (
-        <LaneTable key={l.id} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id} />
+        <LaneTable key={l.id} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id}
+          collapsed={collapsed.has(l.id)} onToggleCollapse={() => toggleCollapse(l.id)}
+          admin={isAdmin && !l.byHost ? { hidden: hiddenShops.has(l.id), onToggle: (hide) => void toggleHidden(l.id, l.name, hide) } : undefined} />
       ))}
     </div>
   );
@@ -108,7 +129,10 @@ interface Seg { start: number; len: number; names: { key: string; label: string;
 const WORK_FROM = 8, WORK_TO = 18; // เวลางาน 08:00–18:00
 const slotLabel = (h: number) => `${pad(h)}:00-${pad((h + 1) % 24)}:00`;
 
-function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId }: {
+function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId, collapsed, onToggleCollapse, admin }: {
+  collapsed: boolean; onToggleCollapse: () => void;
+  /** แอดมิน: ซ่อน/แสดงตารางร้านนี้ให้พนักงาน */
+  admin?: { hidden: boolean; onToggle: (hide: boolean) => void };
   lane: Lane; dates: string[]; hours: number[]; cover: Map<string, Map<number, Schedule[]>>; hosts: Map<string, Member>;
   today: string; onOpen: (id: string) => void; conflictIds?: Map<string, string[]>; meId: string;
 }) {
@@ -122,7 +146,7 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
     const corner = box.querySelector<HTMLElement>("th.ls-mo2__corner")?.offsetWidth ?? 64;
     box.scrollLeft = el ? Math.max(0, el.offsetLeft - corner - 2 * el.offsetWidth) : 0;
     box.scrollTop = 0;
-  }, [dates]);
+  }, [dates, collapsed]);
 
   // ต่อวัน: รวมชั่วโมงที่ติดกันและมีชื่อชุดเดียวกันเป็น 1 กรอบ (rowSpan)
   const segs = useMemo(() => {
@@ -158,13 +182,25 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
   }, [dates, hours, cover, lane, hosts, conflictIds, meId]);
 
   return (
-    <section className={`ls-mo2__block${lane.platform ? ` pf-${lane.platform}` : ""}`} aria-label={`ตาราง ${lane.name}`}>
+    <section className={`ls-mo2__block${lane.platform ? ` pf-${lane.platform}` : ""}${collapsed ? " is-collapsed" : ""}${admin?.hidden ? " is-hidden-shop" : ""}`} aria-label={`ตาราง ${lane.name}`}>
       <div className="ls-mo2__title">
-        {lane.platform && <PlatformMark platform={lane.platform} size={20} />}
-        <strong>{lane.name}</strong>
-        <span className="ox-muted ox-num">ว่าง {freeHours.toLocaleString("th-TH")} ชม. ในเดือนนี้</span>
+        <button type="button" className="ls-mo2__collapse" onClick={onToggleCollapse} aria-expanded={!collapsed} aria-label={collapsed ? `ขยายตาราง ${lane.name}` : `ย่อตาราง ${lane.name}`}>
+          <ChevronDown size={18} />
+        </button>
+        <button type="button" className="ls-mo2__name-btn" onClick={onToggleCollapse}>
+          {lane.platform && <PlatformMark platform={lane.platform} size={20} />}
+          <strong>{lane.name}</strong>
+        </button>
+        {admin?.hidden && <span className="ox-badge ls-mo2__hidden-badge">ซ่อนจากพนักงาน</span>}
+        <span className="ox-muted ox-num ls-mo2__free">ว่าง {freeHours.toLocaleString("th-TH")} ชม. ในเดือนนี้</span>
+        {admin && (
+          <button type="button" className={`ls-mo2__vis${admin.hidden ? " is-hidden" : ""}`} onClick={() => admin.onToggle(!admin.hidden)}
+            title={admin.hidden ? "พนักงานไม่เห็นตารางร้านนี้ · กดเพื่อแสดง" : "พนักงานเห็นตารางร้านนี้ · กดเพื่อซ่อน"}>
+            {admin.hidden ? "แสดงให้พนักงาน" : "ซ่อนจากพนักงาน"}
+          </button>
+        )}
       </div>
-      <div className="ls-mo2__scroll" ref={scroller}>
+      {!collapsed && <div className="ls-mo2__scroll" ref={scroller}>
         <table className="ls-mo2__table">
           <thead>
             <tr>
@@ -213,7 +249,7 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
             })}
           </tbody>
         </table>
-      </div>
+      </div>}
     </section>
   );
 }

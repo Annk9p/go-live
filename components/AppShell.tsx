@@ -147,7 +147,7 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
   const shops = shopsOf(platform);
   const key = `live-schedule:nav:${p.slug}`;
   const pathname = usePathname();
-  const { shopsById } = useStore();
+  const { shopsById, hiddenShops } = useStore();
   const shopId = useSearchParams().get("id");
   const currentShop = pathname === "/shop" && shopId ? shopId : null;
   const here = pathname === `/platform/${p.slug}` || (!!currentShop && shopsById.get(currentShop)?.platform === platform);
@@ -172,6 +172,7 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
             return (
               <Link key={s.id} href={`/shop?id=${s.id}`} className={`ox-nav-item ls-shop-link${active ? " is-active" : ""}${s.active ? "" : " is-inactive"}`} aria-current={active ? "page" : undefined} title={s.active ? s.name : `${s.name} (ปิดใช้งาน)`}>
                 <StoreIcon size={14} /><span className="ls-truncate">{s.name}</span>{!s.active && <span className="ox-xs ox-muted">ปิด</span>}
+                {hiddenShops.has(s.id) && <span className="ox-xs ls-nav-hidden" title="ซ่อนจากพนักงาน">ซ่อน</span>}
               </Link>
             );
           })}
