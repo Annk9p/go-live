@@ -1667,14 +1667,15 @@ body { background: var(--g-page) fixed; }
 /* พื้นไล่เฉดชมพูอ่อน + เส้นคลื่นจาง ๆ ด้านขวา · จางลงด้านล่างใต้การ์ดถัดไป */
 .ls-hero::before {
   content: ""; position: absolute; z-index: -1; pointer-events: none;
-  left: -24px; right: -24px; top: -40px; bottom: -64px; border-radius: 0 0 28px 28px;
+  left: -24px; right: -24px; top: -40px; bottom: -190px; border-radius: 0 0 28px 28px;
   background:
     var(--hero-waves) right -40px top -10px / min(820px, 70%) auto no-repeat,
-    radial-gradient(520px 240px at 4% 40%, color-mix(in srgb, var(--hero-glow) 13%, transparent), transparent 72%),
+    radial-gradient(520px 240px at 4% 110px, color-mix(in srgb, var(--hero-glow) 13%, transparent), transparent 72%),
     radial-gradient(640px 280px at 96% 0%, var(--hero-tint), transparent 72%),
     var(--hero-bg);
-  -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent);
-  mask-image: linear-gradient(180deg, #000 58%, transparent);
+  /* จางลงเป็นสีพื้นหลังแบบค่อยเป็นค่อยไป (ease-out) ใต้ Header — ไม่มีขอบแข็ง */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 34%, rgb(0 0 0 / .82) 46%, rgb(0 0 0 / .56) 58%, rgb(0 0 0 / .32) 70%, rgb(0 0 0 / .14) 82%, rgb(0 0 0 / .04) 92%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 34%, rgb(0 0 0 / .82) 46%, rgb(0 0 0 / .56) 58%, rgb(0 0 0 / .32) 70%, rgb(0 0 0 / .14) 82%, rgb(0 0 0 / .04) 92%, transparent 100%);
 }
 @supports (overflow: clip) {
   .ox-main { overflow-x: clip; }
@@ -1705,7 +1706,7 @@ body { background: var(--g-page) fixed; }
 
 @media (max-width: 767px) {
   .ls-hero { gap: 14px; padding-top: 2px; }
-  .ls-hero::before { top: -24px; bottom: -48px; background-size: 520px auto, auto, auto, auto; background-position: right -120px top -6px, 0 0, 0 0, 0 0; }
+  .ls-hero::before { top: -24px; bottom: -140px; background-size: 520px auto, auto, auto, auto; background-position: right -120px top -6px, 0 0, 0 0, 0 0; }
   .ls-hero__icon { width: 56px; height: 56px; border-radius: 16px; box-shadow: 0 0 0 3px rgb(255 255 255 / .65), 0 10px 22px -12px color-mix(in srgb, var(--hero-glow) 80%, transparent); }
   .ls-hero__icon > .ls-app-ico, .ls-hero__tile { border-radius: 16px; }
   .ls-hero__tile svg { width: 28px; height: 28px; }
@@ -1739,3 +1740,16 @@ body { background: var(--g-page) fixed; }
 .ls-kpi.is-ok { background: var(--kpi-green); border-color: rgb(34 197 94 / .12); }
 .ls-kpi.is-danger { background: var(--kpi-danger); border-color: rgb(220 38 38 / .18); }
 .ls-hello-kpis .ox-kpi.is-highlight { background: var(--kpi-red); }
+
+/* Header: ไล่เฉดขาวจากมุมซ้ายบนเฉียงลงขวา ให้ฝั่งซ้ายสว่างละมุน */
+.ls-main-inner { --ls-pad-x: 16px; }
+@media (min-width: 768px) { .ls-main-inner { --ls-pad-x: clamp(20px, 2.4vw, 48px); } }
+.ls-hero { --hero-sheen: rgb(255 255 255 / .97); }
+:root.dark .ls-hero, :root[data-theme="dark"] .ls-hero { --hero-sheen: transparent; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not(.light) .ls-hero { --hero-sheen: transparent; } }
+.ls-hero::after {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: calc(-1 * var(--ls-pad-x)); top: -40px; width: min(1240px, 92%); height: calc(100% + 170px);
+  background: radial-gradient(120% 105% at 0% 0%, var(--hero-sheen) 0%, var(--hero-sheen) 14%, color-mix(in srgb, var(--hero-sheen) 82%, transparent) 32%, color-mix(in srgb, var(--hero-sheen) 50%, transparent) 50%, color-mix(in srgb, var(--hero-sheen) 20%, transparent) 66%, transparent 80%);
+}
+@media (max-width: 767px) { .ls-hero::after { top: -24px; width: 110%; height: calc(100% + 110px); } }
