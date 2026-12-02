@@ -5,7 +5,7 @@ import { PLATFORMS, type PlatformCode } from "@/lib/types";
 import { durationMinutes, fmtMonthName, todayBangkok } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/ui";
-import { Download } from "@/components/icons";
+import { Download, BarChart } from "@/components/icons";
 import { fmtH, fmtN } from "@/components/charts";
 import { fmtBaht } from "@/lib/live-report";
 
@@ -50,7 +50,7 @@ function Reports() {
 
   return (
     <>
-      <PageHead title="รายงาน" desc={`สรุปชั่วโมงไลฟ์ ${fmtMonthName(month)} แยกตาม MC / ร้าน / วัน`}>
+      <PageHead icon={<BarChart />} title="รายงาน" desc={`สรุปชั่วโมงไลฟ์ ${fmtMonthName(month)} แยกตาม MC / ร้าน / วัน`}>
         <Button onClick={exportCsv} disabled={!table.length}><Download size={16} />ดาวน์โหลด CSV</Button>
       </PageHead>
       <div className="ox-filter-bar">

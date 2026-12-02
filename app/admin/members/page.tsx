@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import type { Member, Role } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction, useToast } from "@/components/ui";
-import { Edit, Plus, Search } from "@/components/icons";
+import { Edit, Plus, Search, Shield } from "@/components/icons";
 import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
 import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
@@ -90,7 +90,7 @@ function MembersInner() {
 
   return (
     <>
-      <PageHead title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว MC">
+      <PageHead icon={<Shield />} title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว MC">
         {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
         <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
       </PageHead>

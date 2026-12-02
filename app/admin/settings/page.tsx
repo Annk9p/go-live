@@ -1,4 +1,5 @@
 "use client";
+import { Cog } from "@/components/icons";
 import { useStore } from "@/lib/store";
 import { fmtTs } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
@@ -15,7 +16,7 @@ function Settings() {
   const hours = Array.from({ length: 25 }, (_, i) => i);
   return (
     <>
-      <PageHead title="ตั้งค่าระบบ" desc="การซิงก์ สิทธิ์การมองเห็น การแสดงผล และบันทึกการใช้งาน (Audit Log)" />
+      <PageHead icon={<Cog />} title="ตั้งค่าระบบ" desc="การซิงก์ สิทธิ์การมองเห็น การแสดงผล และบันทึกการใช้งาน (Audit Log)" />
       <div className="ls-two-col">
         <Card>
           <SectionTitle title="การซิงก์ข้อมูล" />

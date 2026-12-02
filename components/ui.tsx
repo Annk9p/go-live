@@ -26,15 +26,26 @@ export function SectionTitle({ title, children }: { title: ReactNode; children?:
   return <div className="ox-section-title"><h2>{title}</h2>{children && <div className="ox-row">{children}</div>}</div>;
 }
 
-export function PageHead({ title, desc, children }: { title: ReactNode; desc?: ReactNode; children?: ReactNode }) {
+/**
+ * หัวหน้าเพจมาตรฐานของ GO LIVE — พื้นไล่เฉดชมพูอ่อน · ไอคอนใหญ่ในกรอบมุมโค้ง · เส้นแบ่ง · หัวข้อใหญ่ + คำอธิบาย
+ * platform = ใช้โลโก้และสี Accent ของ Platform นั้น · icon = ไอคอนบนกรอบสีแดง GO LIVE
+ */
+export function PageHead({ title, desc, children, icon, platform }: { title: ReactNode; desc?: ReactNode; children?: ReactNode; icon?: ReactNode; platform?: PlatformCode }) {
+  const accent = platform ? platform.toLowerCase() : "live";
   return (
-    <div className="ox-page-head">
-      <div className="ox-stack" style={{ gap: 4 }}>
-        <h1 className="ox-page-title">{title}</h1>
-        {desc && <p className="ox-muted">{desc}</p>}
+    <header className={`ls-hero is-${accent}`}>
+      {(platform || icon) && (
+        <>
+          <span className="ls-hero__icon">{platform ? <PlatformMark platform={platform} size={76} /> : <span className="ls-hero__tile">{icon}</span>}</span>
+          <span className="ls-hero__sep" aria-hidden />
+        </>
+      )}
+      <div className="ls-hero__text">
+        <h1 className="ls-hero__title">{title}</h1>
+        {desc && <p className="ls-hero__desc">{desc}</p>}
       </div>
-      {children && <div className="ox-page-head__actions">{children}</div>}
-    </div>
+      {children && <div className="ls-hero__actions">{children}</div>}
+    </header>
   );
 }
 

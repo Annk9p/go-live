@@ -6,7 +6,7 @@ import { PLATFORMS, type PlatformCode, type Shop } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, EmptyState, Field, Modal, PageHead, PlatformBadge, PlatformMark, SectionTitle, Segment, Toggle, useAction } from "@/components/ui";
 import { todayBangkok } from "@/lib/time";
-import { Edit, Plus, Search, Trash } from "@/components/icons";
+import { Edit, Plus, Search, Trash, Store } from "@/components/icons";
 
 export default function ShopsPage() {
   return <AdminOnly><ShopsInner /></AdminOnly>;
@@ -36,7 +36,7 @@ function ShopsInner() {
 
   return (
     <>
-      <PageHead title="จัดการร้านค้า" desc="ร้านแยกตาม Platform — เพิ่มร้านแล้วจะแสดงใน Sidebar ใต้ Platform ที่เลือกทันที">
+      <PageHead icon={<Store />} title="จัดการร้านค้า" desc="ร้านแยกตาม Platform — เพิ่มร้านแล้วจะแสดงใน Sidebar ใต้ Platform ที่เลือกทันที">
         <Button variant="primary" onClick={() => setEdit({ platform: pf === "ALL" ? "SHOPEE" : pf, name: "", active: true })}><Plus size={16} />เพิ่มร้าน</Button>
       </PageHead>
 

@@ -1,4 +1,5 @@
 "use client";
+import { Grid } from "@/components/icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
@@ -47,7 +48,7 @@ function Dashboard() {
 
   return (
     <>
-      <PageHead title="ภาพรวมระบบ" desc="สรุปตารางไลฟ์ Conflict และสถานะการนำเข้าข้อมูล">
+      <PageHead icon={<Grid />} title="ภาพรวมระบบ" desc="สรุปตารางไลฟ์ Conflict และสถานะการนำเข้าข้อมูล">
         <Link className="ox-btn ox-btn--secondary" href="/admin/import">นำเข้าข้อมูล</Link>
       </PageHead>
       <div className="ox-filter-bar">

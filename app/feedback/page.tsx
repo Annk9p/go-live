@@ -2,6 +2,7 @@
 // แจ้งปัญหา / ติดต่อผู้พัฒนา
 // - พนักงาน: ส่งข้อความใหม่ + ดูข้อความของตัวเอง สถานะ และคำตอบจากแอดมิน
 // - แอดมิน: กล่องข้อความจากทุกคน · กรองตามสถานะ · ตอบกลับ · เปลี่ยนสถานะ
+import { Chat } from "@/components/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { backend, errorText, type FeedbackItem, type FeedbackStatus } from "@/lib/backend";
 import { useStore } from "@/lib/store";
@@ -34,7 +35,7 @@ export default function FeedbackPage() {
 
   return (
     <>
-      <PageHead title={isAdmin ? "ข้อความจากทีม" : "แจ้งปัญหา / ติดต่อผู้พัฒนา"}
+      <PageHead icon={<Chat />} title={isAdmin ? "ข้อความจากทีม" : "แจ้งปัญหา / ติดต่อผู้พัฒนา"}
         desc={isAdmin ? "ปัญหาการใช้งาน ข้อเสนอแนะ และข้อความถึงผู้พัฒนาจากทุกคน · ตอบกลับแล้วผู้ส่งจะเห็นในหน้านี้" : "เจอปัญหา อยากเสนอแนะ หรือมีเรื่องอยากบอก ส่งถึงผู้ดูแลระบบได้เลย · คำตอบจะแสดงที่นี่"}>
         <Button variant="primary" onClick={() => open("BUG")}>ส่งข้อความใหม่</Button>
       </PageHead>

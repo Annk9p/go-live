@@ -1652,3 +1652,90 @@ body { background: var(--g-page) fixed; }
 /* สรุปผลงานทีม: ชื่อ MC + วันที่เริ่มใช้แอป */
 .ls-team-sum__who { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
 .ls-team-sum__who .ox-xs { white-space: nowrap; }
+
+/* ---------- หัวหน้าเพจมาตรฐาน (Hero) — ใช้ทุกหน้า · ต่างกันแค่โลโก้/ไอคอน ชื่อ และสี Accent ---------- */
+.ls-hero {
+  --hero-glow: #e1122d;
+  --hero-waves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 820 220' fill='none'%3E%3Cpath d='M0 170C180 120 300 210 470 150S720 40 820 70' stroke='white' stroke-opacity='.75' stroke-width='1.5'/%3E%3Cpath d='M60 214C230 150 360 232 520 172S740 82 820 112' stroke='white' stroke-opacity='.55' stroke-width='1.2'/%3E%3Cpath d='M180 220C350 168 470 222 610 160S780 88 820 98V220Z' fill='white' fill-opacity='.38'/%3E%3C/svg%3E");
+  --hero-bg: linear-gradient(100deg, #fff1f4 0%, #ffe1e8 40%, #fbdcef 72%, #efe3ff 100%);
+  --hero-tint: rgb(236 72 153 / .18);
+  position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 24px; padding: 12px 0 10px; margin: 0;
+}
+/* Shopee: ส้ม–ชมพูอ่อน · TikTok: ฟ้า–ม่วงอ่อน */
+.ls-hero.is-shopee { --hero-glow: #f97316; --hero-tint: rgb(244 114 182 / .16); --hero-bg: linear-gradient(100deg, #fff4ea 0%, #ffe6d5 38%, #ffe0e6 72%, #fde2ee 100%); }
+.ls-hero.is-tiktok { --hero-glow: #22d3ee; --hero-tint: rgb(167 139 250 / .20); --hero-bg: linear-gradient(100deg, #eefaff 0%, #ddf2ff 36%, #e6e6ff 68%, #f1e4ff 100%); }
+/* พื้นไล่เฉดชมพูอ่อน + เส้นคลื่นจาง ๆ ด้านขวา · จางลงด้านล่างใต้การ์ดถัดไป */
+.ls-hero::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none;
+  left: -24px; right: -24px; top: -40px; bottom: -64px; border-radius: 0 0 28px 28px;
+  background:
+    var(--hero-waves) right -40px top -10px / min(820px, 70%) auto no-repeat,
+    radial-gradient(520px 240px at 4% 40%, color-mix(in srgb, var(--hero-glow) 13%, transparent), transparent 72%),
+    radial-gradient(640px 280px at 96% 0%, var(--hero-tint), transparent 72%),
+    var(--hero-bg);
+  -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent);
+  mask-image: linear-gradient(180deg, #000 58%, transparent);
+}
+@supports (overflow: clip) {
+  .ox-main { overflow-x: clip; }
+  .ls-hero::before { left: -100vw; right: -100vw; border-radius: 0; }
+}
+:root.dark .ls-hero, :root[data-theme="dark"] .ls-hero { --hero-bg: linear-gradient(100deg, #24101a 0%, #2a1220 45%, #261428 75%, #1f1630 100%); }
+:root.dark .ls-hero.is-shopee, :root[data-theme="dark"] .ls-hero.is-shopee { --hero-bg: linear-gradient(100deg, #2a1608 0%, #2b130f 45%, #2a1119 75%, #26121f 100%); }
+:root.dark .ls-hero.is-tiktok, :root[data-theme="dark"] .ls-hero.is-tiktok { --hero-bg: linear-gradient(100deg, #0b1f2a 0%, #101b30 45%, #171936 75%, #1e1634 100%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not(.light) .ls-hero { --hero-bg: linear-gradient(100deg, #24101a 0%, #2a1220 45%, #261428 75%, #1f1630 100%); }
+  :root:not([data-theme="light"]):not(.light) .ls-hero.is-shopee { --hero-bg: linear-gradient(100deg, #2a1608 0%, #2b130f 45%, #2a1119 75%, #26121f 100%); }
+  :root:not([data-theme="light"]):not(.light) .ls-hero.is-tiktok { --hero-bg: linear-gradient(100deg, #0b1f2a 0%, #101b30 45%, #171936 75%, #1e1634 100%); }
+}
+
+/* กรอบไอคอนมุมโค้ง: Platform = โลโก้ของ Platform · หน้าอื่น = ไอคอนขาวบนพื้นแดง GO LIVE */
+.ls-hero__icon { flex: 0 0 auto; width: 76px; height: 76px; border-radius: 22px; box-shadow: 0 0 0 4px rgb(255 255 255 / .65), 0 16px 30px -16px color-mix(in srgb, var(--hero-glow) 80%, transparent), 0 2px 6px rgb(15 37 69 / .08); }
+.ls-hero__icon > .ls-app-ico, .ls-hero__tile { width: 100% !important; height: 100% !important; border-radius: 22px; }
+.ls-hero__tile { display: grid; place-items: center; color: #fff; background: linear-gradient(145deg, #ff5d72 0%, #e1122d 100%); }
+.ls-hero__tile svg { width: 38px; height: 38px; }
+:root.dark .ls-hero__icon, :root[data-theme="dark"] .ls-hero__icon { box-shadow: 0 0 0 4px rgb(255 255 255 / .06), 0 16px 30px -16px color-mix(in srgb, var(--hero-glow) 70%, transparent); }
+.ls-hero__sep { flex: 0 0 auto; width: 1px; height: 64px; background: color-mix(in srgb, var(--omnix-fg) 14%, transparent); }
+.ls-hero__text { flex: 1 1 280px; min-width: 0; }
+.ls-hero__title { margin: 0; font-size: clamp(26px, 2.5vw, 38px); font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; color: var(--omnix-fg); text-wrap: balance; }
+.ls-hero__title .ox-badge { font-size: 12px; letter-spacing: 0; vertical-align: middle; }
+.ls-hero__desc { margin: 6px 0 0; font-size: clamp(14px, 1.25vw, 18px); line-height: 1.45; color: var(--omnix-fg-muted); }
+.ls-hero__desc .ox-row { gap: 8px; }
+.ls-hero__actions { display: flex; flex-wrap: wrap; gap: var(--omnix-space-2); margin-left: auto; }
+
+@media (max-width: 767px) {
+  .ls-hero { gap: 14px; padding-top: 2px; }
+  .ls-hero::before { top: -24px; bottom: -48px; background-size: 520px auto, auto, auto, auto; background-position: right -120px top -6px, 0 0, 0 0, 0 0; }
+  .ls-hero__icon { width: 56px; height: 56px; border-radius: 16px; box-shadow: 0 0 0 3px rgb(255 255 255 / .65), 0 10px 22px -12px color-mix(in srgb, var(--hero-glow) 80%, transparent); }
+  .ls-hero__icon > .ls-app-ico, .ls-hero__tile { border-radius: 16px; }
+  .ls-hero__tile svg { width: 28px; height: 28px; }
+  .ls-hero__sep { height: 44px; }
+  .ls-hero__text { flex-basis: 0; }
+  .ls-hero__title { font-size: 22px; font-weight: 800; }
+  .ls-hero__desc { font-size: 13.5px; margin-top: 3px; }
+  .ls-hero__actions { flex-basis: 100%; margin-left: 0; }
+  .ls-hero__actions > * { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 380px) { .ls-hero__sep { display: none; } .ls-hero__title { font-size: 20px; } }
+.ls-main-inner { isolation: isolate; }
+
+/* การ์ด KPI สี: ไล่จากขาวเป็นหลัก แล้วค่อยมีสีอ่อน ๆ มุมขวาล่าง (ทุกหน้า) */
+:root {
+  --kpi-red:    linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #fff6f7 72%, #ffeef1 100%);
+  --kpi-blue:   linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #f6f9ff 72%, #eef3ff 100%);
+  --kpi-violet: linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #f9f6ff 72%, #f3eeff 100%);
+  --kpi-amber:  linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #fffaf4 72%, #fff3e6 100%);
+  --kpi-green:  linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #f5fcf8 72%, #ebf8f0 100%);
+  --kpi-danger: linear-gradient(135deg, #ffffff 0%, #ffffff 38%, #fff5f5 72%, #ffeded 100%);
+}
+:root.dark, :root[data-theme="dark"] {
+  --kpi-red: var(--g-red-soft); --kpi-blue: var(--g-blue-soft); --kpi-violet: var(--g-violet-soft);
+  --kpi-amber: var(--g-amber-soft); --kpi-green: var(--g-green-soft); --kpi-danger: var(--g-danger-soft);
+}
+.ls-kpi.is-primary { background: var(--kpi-red); border-color: rgb(225 18 45 / .10); }
+.ls-kpi.is-blue { background: var(--kpi-blue); border-color: rgb(37 99 235 / .09); }
+.ls-kpi.is-violet { background: var(--kpi-violet); border-color: rgb(124 58 237 / .09); }
+.ls-kpi.is-amber { background: var(--kpi-amber); border-color: rgb(249 115 22 / .10); }
+.ls-kpi.is-ok { background: var(--kpi-green); border-color: rgb(34 197 94 / .12); }
+.ls-kpi.is-danger { background: var(--kpi-danger); border-color: rgb(220 38 38 / .18); }
+.ls-hello-kpis .ox-kpi.is-highlight { background: var(--kpi-red); }

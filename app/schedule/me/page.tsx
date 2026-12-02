@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { ScheduleBoard, EventModal } from "@/components/ScheduleBoard";
-import { EmptyState, PlatformBadge, PlatformMark } from "@/components/ui";
+import { EmptyState, PageHead, PlatformBadge, PlatformMark } from "@/components/ui";
 import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon, Time, Video } from "@/components/icons";
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
 import { needsReport } from "@/lib/live-report";
@@ -53,14 +53,10 @@ function MyPage() {
   const name = me.nickname || me.name;
   return (
     <div className="ls-me-wrap">
-      <div className="ls-hello">
-        <div className="ls-hello__text">
-          <h1 className="ls-hello__h">{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></h1>
-          <p className="ox-muted">{me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}</p>
-        </div>
-        <LiveIllustration />
+      <PageHead icon={<Video />} title={<>{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></>}
+        desc={me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}>
         <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>
-      </div>
+      </PageHead>
 
       {!me.isHost ? (
         <EmptyState title="ยังไม่มีตารางไลฟ์ส่วนตัว" action={<Link className="ox-btn ox-btn--primary" href="/schedule/team">ไปที่ตารางไลฟ์ทีม</Link>}>ดูตารางของทุกคนได้ที่ “ตารางไลฟ์ทีม”</EmptyState>
@@ -162,23 +158,6 @@ function MyPage() {
       )}
       {detail && <EventModal id={detail} startEditing={editFirst} onClose={() => { setDetail(null); setEditFirst(false); }} onOpen={(id) => { setEditFirst(false); setDetail(id); }} />}
     </div>
-  );
-}
-
-/** ภาพประกอบเล็ก ๆ (ปฏิทิน + ปุ่มเล่น) สื่อถึงการไลฟ์ — ตกแต่งเท่านั้น ไม่แย่งความสำคัญจากข้อมูล */
-function LiveIllustration() {
-  return (
-    <svg className="ls-hello__art" viewBox="0 0 140 120" aria-hidden focusable="false">
-      <path d="M14 46l14-6M10 62h14" stroke="#e1122d" strokeWidth="6" strokeLinecap="round" opacity=".75" />
-      <g transform="rotate(8 86 64)">
-        <rect x="44" y="24" width="84" height="80" rx="16" fill="#fff" />
-        <rect x="44" y="24" width="84" height="80" rx="16" fill="none" stroke="#f3c6cb" strokeWidth="2" />
-        <path d="M44 40a16 16 0 0 1 16-16h52a16 16 0 0 1 16 16v8H44z" fill="#e1122d" />
-        <rect x="64" y="14" width="8" height="20" rx="4" fill="#c4c9d2" />
-        <rect x="100" y="14" width="8" height="20" rx="4" fill="#c4c9d2" />
-        <path d="M80 62v24l20-12z" fill="#e1122d" stroke="#e1122d" strokeWidth="6" strokeLinejoin="round" />
-      </g>
-    </svg>
   );
 }
 

@@ -8,7 +8,7 @@ import { fetchSheetCsv, runSync } from "@/lib/sync";
 import { fmtTs, todayBangkok } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, EmptyState, Field, Modal, PageHead, PlatformBadge, Segment, Toggle, useAction, useToast } from "@/components/ui";
-import { Download, Edit, Plus, Refresh, Sheet, Trash, Undo } from "@/components/icons";
+import { Download, Edit, Plus, Refresh, Sheet, Trash, Undo, Import } from "@/components/icons";
 
 type Tab = "sheet" | "manual" | "sync" | "history" | "errors";
 
@@ -26,7 +26,7 @@ function ImportInner() {
   useEffect(() => { if (qTab === "sheet" || qTab === "manual" || qTab === "sync" || qTab === "history" || qTab === "errors") setTab(qTab); }, [qTab]);
   return (
     <>
-      <PageHead title="นำเข้าข้อมูล" desc="Google Sheets คือแหล่งข้อมูลต้นทาง — ตรวจสอบก่อน Replace และแทนที่เฉพาะ Scope ที่เลือกเท่านั้น" />
+      <PageHead icon={<Import />} title="นำเข้าข้อมูล" desc="Google Sheets คือแหล่งข้อมูลต้นทาง — ตรวจสอบก่อน Replace และแทนที่เฉพาะ Scope ที่เลือกเท่านั้น" />
       <Segment<Tab> label="ส่วนของหน้า" value={tab} onChange={setTab} options={[
         ...(db.published ? [{ value: "sheet" as Tab, label: "Google Sheets (อัตโนมัติ)" }] : []),
         { value: "manual", label: "นำเข้าด้วยตนเอง" },

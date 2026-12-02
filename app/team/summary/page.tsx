@@ -1,6 +1,7 @@
 "use client";
 // สรุปผลงาน — กรองตามช่วงวันที่ (สัปดาห์นี้ / เดือนนี้ / เดือนก่อน / 30 วันล่าสุด / กำหนดเอง) · เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
 // ยอดขายเป็นข้อมูลส่วนตัว: MC เห็นของตัวเอง · แอดมินเห็น "สรุปผลงานทีม" (ข้อมูลการไลฟ์ ไม่มียอดขาย)
+import { BarChart } from "@/components/icons";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayIndex, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
@@ -52,7 +53,7 @@ function MySummary() {
 
   return (
     <>
-      <PageHead title="สรุปผลงานของฉัน" desc={<span className="ox-row"><Avatar member={subject} />{subject.name} · {rangeLabel}</span>} />
+      <PageHead icon={<BarChart />} title="สรุปผลงานของฉัน" desc={<span className="ox-row"><Avatar member={subject} />{subject.name} · {rangeLabel}</span>} />
       <div className="ox-filter-bar ls-sum-filter" role="group" aria-label="ตัวกรอง">
         {isAdmin && (
           <label className="ls-filter-field"><span className="ox-label">MC</span>

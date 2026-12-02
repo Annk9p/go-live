@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import { Avatar, Button, EmptyState, PageHead, PlatformBadge } from "@/components/ui";
-import { Search } from "@/components/icons";
+import { Search, Group } from "@/components/icons";
 import type { PlatformCode, Schedule } from "@/lib/types";
 
 type RoleF = "ALL" | "HOST" | "ADMIN" | "EMPLOYEE";
@@ -46,7 +46,7 @@ export default function TeamMembersPage() {
 
   return (
     <>
-      <PageHead title="สมาชิกในทีม" desc={`${db.members.filter((m) => m.isHost && m.active).length} MC ที่ใช้งาน · จำนวนไลฟ์และชั่วโมงของ ${fmtMonthName(month)}`}>
+      <PageHead icon={<Group />} title="สมาชิกในทีม" desc={`${db.members.filter((m) => m.isHost && m.active).length} MC ที่ใช้งาน · จำนวนไลฟ์และชั่วโมงของ ${fmtMonthName(month)}`}>
         {isAdmin && <Link className="ox-btn ox-btn--secondary" href="/admin/members">จัดการพนักงาน</Link>}
       </PageHead>
 

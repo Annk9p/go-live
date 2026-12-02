@@ -1,5 +1,6 @@
 "use client";
 // สรุปผลงานทีม (แอดมิน) — ข้อมูลการไลฟ์ล้วน ไม่มียอดขาย: จำนวนรอบ · ชั่วโมงไลฟ์ · % ไลฟ์ไม่ครบเวลา ต่อ MC
+import { BarChart } from "./icons";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { dayIndex, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
@@ -43,7 +44,7 @@ export function TeamSummary() {
 
   return (
     <>
-      <PageHead title="สรุปผลงานทีม" desc={`ข้อมูลการไลฟ์ของ MC ทุกคน · ${rangeLabel} · ไม่แสดงยอดขาย`} />
+      <PageHead icon={<BarChart />} title="สรุปผลงานทีม" desc={`ข้อมูลการไลฟ์ของ MC ทุกคน · ${rangeLabel} · ไม่แสดงยอดขาย`} />
       <div className="ox-filter-bar ls-sum-filter" role="group" aria-label="ตัวกรอง">
         <Segment<RangePreset> label="ช่วงเวลา" value={preset} onChange={choosePreset} options={[
           { value: "week", label: "สัปดาห์นี้" }, { value: "month", label: "เดือนนี้" }, { value: "lastMonth", label: "เดือนก่อน" },
