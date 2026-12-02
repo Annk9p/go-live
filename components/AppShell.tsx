@@ -235,7 +235,8 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
       <nav className="ls-sidebar__nav">
         {isAdmin && <NavItem href="/" exact icon={<HomeIcon size={16} />}>{t("หน้าหลัก", "Home")}</NavItem>}
         <div className="ls-nav-label">{t("ตารางไลฟ์", "Live schedule")}</div>
-        <NavItem href="/schedule/me" icon={<User size={16} />}>{t("ตารางไลฟ์ของฉัน", "My schedule")}</NavItem>
+        {/* แอดมินไม่มีตารางไลฟ์ของตัวเอง → ซ่อนเมนูนี้ (พนักงานยังเห็นตามเดิม) */}
+        {!isAdmin && <NavItem href="/schedule/me" icon={<User size={16} />}>{t("ตารางไลฟ์ของฉัน", "My schedule")}</NavItem>}
         <NavItem href="/schedule/team" icon={<Calendar size={16} />}>{t("ตารางไลฟ์ทีม", "Team schedule")}</NavItem>
 
         <div className="ls-nav-label">{t("แพลตฟอร์ม", "Platforms")}</div>
@@ -360,7 +361,7 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
       </Button>
       {/* มือถือ: โลโก้แอปแทนเมนู ☰ (เมนูอยู่ที่แถบล่าง) */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <Link href="/schedule/me" className="ls-header__logo" aria-label={t("GO LIVE — ตารางไลฟ์ของฉัน", "GO LIVE — My schedule")}><img src={appIcon.src} width={40} height={40} alt="" /></Link>
+      <Link href={isAdmin ? "/" : "/schedule/me"} className="ls-header__logo" aria-label={isAdmin ? t("GO LIVE — ไปที่หน้าหลัก", "GO LIVE — go to Home") : t("GO LIVE — ตารางไลฟ์ของฉัน", "GO LIVE — My schedule")}><img src={appIcon.src} width={40} height={40} alt="" /></Link>
       <div className="ls-header__title">
         <div className="ls-header__h">{title.label}</div>
         <nav aria-label="Breadcrumb" className="ls-header__sub">
@@ -486,7 +487,7 @@ function ProfileMenu() {
             </div>
           </div>
           <div className="ls-menu__sep" />
-          <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />{t("ตารางไลฟ์ของฉัน", "My schedule")}</Link>
+          {!isAdmin && <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />{t("ตารางไลฟ์ของฉัน", "My schedule")}</Link>}
           <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</Link>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? t("ใช้ธีมสว่าง", "Light theme") : t("ใช้ธีมมืด", "Dark theme")}
