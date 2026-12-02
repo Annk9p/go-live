@@ -9,9 +9,13 @@ import { useNotifications, type NotiTone } from "@/lib/notifications";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
 import { fmtLong, fmtTs, todayBangkok } from "@/lib/time";
-import { Avatar, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
+import { Avatar, AvatarSourceCtx, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
+import { AvatarEditor } from "./AvatarEditor";
 import { AuthProvider, ChangePasswordForm, useAuth } from "./Auth";
 import { AutoSync } from "./AutoSync";
+import { backend, errorText } from "@/lib/backend";
+import type { PublishedData } from "@/lib/published";
+import { DEFAULT_SHEET_ID, readSheet, sheetIdFromUrl } from "@/lib/sheet-sync";
 import { EyeIcon } from "./LiveReport";
 import appIcon from "@/assets/go-live-icon.png";
 import {
@@ -76,7 +80,9 @@ function Shell({ children }: { children: ReactNode }) {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [open]);
+  const { avatarOf } = useStore();
   return (
+    <AvatarSourceCtx.Provider value={avatarOf}>
     <div className="ox-app ls-app">
       <Suspense fallback={<aside className="ls-sidebar" aria-label="เมนูหลัก" />}><Sidebar open={open} onClose={() => setOpen(false)} /></Suspense>
       <div className={`ls-mask${open ? " is-open" : ""}`} onClick={() => setOpen(false)} aria-hidden />
@@ -90,6 +96,7 @@ function Shell({ children }: { children: ReactNode }) {
       <AutoSync />
       <PullToRefresh />
     </div>
+    </AvatarSourceCtx.Provider>
   );
 }
 
@@ -415,6 +422,7 @@ function ProfileMenu() {
   const toast = useToast();
   const [dark, setDark] = useState<boolean | null>(null);
   const [changing, setChanging] = useState(false);
+  const [editingPhoto, setEditingPhoto] = useState(false);
   useEffect(() => {
     const saved = storage.get<"light" | "dark">("live-schedule:theme");
     apply(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
@@ -434,7 +442,9 @@ function ProfileMenu() {
       {open && (
         <div className="ls-pop__panel ls-menu" role="menu" aria-label="เมนูโปรไฟล์">
           <div className="ls-menu__me">
-            <Avatar member={me} large />
+            <button type="button" className="ls-avatar-edit" onClick={() => { setOpen(false); setEditingPhoto(true); }} aria-label="เปลี่ยนรูปโปรไฟล์" title="เปลี่ยนรูปโปรไฟล์">
+              <Avatar member={me} large /><span className="ls-avatar-edit__cam" aria-hidden><Camera /></span>
+            </button>
             <div style={{ minWidth: 0 }}>
               <div className="ls-truncate" style={{ fontWeight: 600 }}>{me.name}</div>
               <div className="ox-xs ox-muted ls-truncate">@{user.username}</div>
@@ -451,10 +461,12 @@ function ProfileMenu() {
             {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? "ใช้ธีมสว่าง" : "ใช้ธีมมืด"}
           </button>
           <div className="ls-menu__sep" />
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setEditingPhoto(true); }}><Camera size={16} />เปลี่ยนรูปโปรไฟล์</button>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />เปลี่ยนรหัสผ่าน</button>
           <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />ออกจากระบบ</button>
         </div>
       )}
+      {editingPhoto && <AvatarEditor onClose={() => setEditingPhoto(false)} />}
       {changing && (
         <Modal title="เปลี่ยนรหัสผ่าน" onClose={() => setChanging(false)}>
           <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", "เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ"); }} />
@@ -464,29 +476,59 @@ function ProfileMenu() {
   );
 }
 
+/** ไอคอนกล้อง (เปลี่ยนรูป) */
+function Camera({ size = 12 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" />
+    </svg>
+  );
+}
+
 /* ================= รีเฟรชข้อมูล: ปุ่มใน Header + ดึงลงเพื่อรีเฟรช (มือถือ) ================= */
 let refreshing = false; // กันกดซ้ำ / ดึงซ้ำระหว่างกำลังโหลด
+/** แอดมิน: อ่าน Google Sheets ตอนนี้เลย → ส่งเข้าระบบ (ทุกคนได้ข้อมูลใหม่ทันที) · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิม */
+async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: string[] } | { ok: false; message: string }> {
+  const { data: prev } = await backend.getSchedule();
+  let data: PublishedData;
+  try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev); }
+  catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+  const changed = !prev || prev.hash !== data.hash;
+  if (changed) {
+    const r = await backend.adminPublish(data);
+    if (!r.ok) return { ok: false, message: errorText(r) };
+  }
+  return { ok: true, changed, kept: data.tabs.filter((t) => t.status === "ERROR_KEPT").map((t) => t.name) };
+}
+
 function useRefreshAction() {
-  const { refreshAll } = useStore();
+  const { refreshAll, isAdmin } = useStore();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const run = useCallback(async () => {
     if (refreshing) return;
     refreshing = true; setBusy(true);
     const started = Date.now();
+    // แอดมิน = ซิงก์จากชีตทันที · พนักงาน = โหลดข้อมูลล่าสุดจากระบบ
+    const sync = isAdmin ? await syncSheetNow() : null;
     const ok = await refreshAll();
     // ให้เห็นการหมุนอย่างน้อยครู่หนึ่ง (รู้ว่ากดติด)
     await new Promise((r) => setTimeout(r, Math.max(0, 500 - (Date.now() - started))));
     refreshing = false; setBusy(false);
-    toast(ok ? "success" : "danger", ok ? "อัปเดตข้อมูลล่าสุดแล้ว" : "โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง");
-  }, [refreshAll, toast]);
+    if (sync && !sync.ok) { toast("danger", `ซิงก์จากชีตไม่สำเร็จ: ${sync.message}`); return; }
+    if (!ok) { toast("danger", "โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง"); return; }
+    if (sync?.kept.length) toast("warning", `ซิงก์แล้ว แต่แท็บ ${sync.kept.join(", ")} มีข้อผิดพลาด จึงคงข้อมูลเดิมไว้ (ดูรายละเอียดที่หน้านำเข้าข้อมูล)`);
+    else if (sync) toast("success", sync.changed ? "ซิงก์จากชีตแล้ว · อัปเดตตารางล่าสุดให้ทุกคนแล้ว" : "ซิงก์จากชีตแล้ว · ตารางเป็นข้อมูลล่าสุดอยู่แล้ว");
+    else toast("success", "อัปเดตข้อมูลล่าสุดแล้ว");
+  }, [refreshAll, isAdmin, toast]);
   return { busy, run };
 }
 
 function RefreshButton() {
   const { busy, run } = useRefreshAction();
+  const { isAdmin } = useStore();
   return (
-    <button type="button" className="ls-refresh-btn" aria-label="รีเฟรชข้อมูล" title="รีเฟรชข้อมูล" disabled={busy} onClick={() => void run()}>
+    <button type="button" className="ls-refresh-btn" aria-label={isAdmin ? "ซิงก์จากชีตทันที" : "รีเฟรชข้อมูล"} title={isAdmin ? "ซิงก์จาก Google Sheets ทันที" : "รีเฟรชข้อมูล"} disabled={busy} onClick={() => void run()}>
       <Refresh size={22} className={busy ? "is-spin" : undefined} />
     </button>
   );

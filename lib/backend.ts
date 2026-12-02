@@ -15,7 +15,8 @@ export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "sup
 export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
-  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "NETWORK" | "OFF";
+  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "NETWORK" | "OFF";
+export type AvatarRow = { username: string; key: string; data: string };
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: ApiError };
 
 export const ERROR_TEXT: Record<ApiError, string> = {
@@ -32,6 +33,8 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   HOST_TAKEN: "Host คนนี้มีบัญชีอยู่แล้ว",
   NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
+  BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
+  BAD_IMAGE: "ไฟล์รูปไม่ถูกต้องหรือใหญ่เกินไป ลองเลือกรูปอื่น",
   NO_SALES: "กรุณากรอกยอดขาย",
   NO_NOTE: "กรุณาระบุเหตุผล",
   NETWORK: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง",
@@ -77,6 +80,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<Result
 const DEV_REPORTS = "live-schedule:dev-reports";
 const DEV_USERS = "live-schedule:dev-users";
 const DEV_HIDDEN = "live-schedule:dev-hidden-shops";
+const DEV_PUBLISHED = "live-schedule:dev-published";
+const DEV_AVATARS = "live-schedule:dev-avatars";
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
 const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
@@ -134,7 +139,8 @@ export const backend = {
     const valid = (d: PublishedData | null) => (d && d.version === 1 && Array.isArray(d.schedules) ? d : null);
     if (backendMode === "local-dev") {
       let d: PublishedData | null = null;
-      try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); d = r.ok ? ((await r.json()) as PublishedData) : null; } catch { d = null; }
+      d = storage.get<PublishedData>(DEV_PUBLISHED);
+      if (!d) { try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); d = r.ok ? ((await r.json()) as PublishedData) : null; } catch { d = null; } }
       const hidden = storage.get<string[]>(DEV_HIDDEN) ?? [];
       const me = devMe();
       if (!d || me?.role === "ADMIN" || !hidden.length) return { data: valid(d), hiddenShops: hidden };
@@ -145,6 +151,45 @@ export const backend = {
     if (!r.ok) return { data: null, hiddenShops: [] };
     const x = r as { data: PublishedData | null; hidden_shops?: string[] };
     return { data: valid(x.data), hiddenShops: x.hidden_shops ?? [] };
+  },
+
+  /** รูปโปรไฟล์ของทุกคน (เฉพาะที่เปลี่ยนหลัง since) · key = รหัส Host หรือ user:<ชื่อผู้ใช้> · data ว่าง = ลบรูปแล้ว */
+  async listAvatars(since: string | null): Promise<Result<{ now: string; avatars: AvatarRow[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const all = storage.get<Record<string, { data: string; at: string }>>(DEV_AVATARS) ?? {};
+      const users = devUsers();
+      const avatars = Object.entries(all).filter(([, v]) => !since || v.at > since)
+        .map(([username, v]) => ({ username, key: users[username]?.host_id ?? `user:${username}`, data: v.data }));
+      return { ok: true, now: new Date().toISOString(), avatars };
+    }
+    return rpc("gl_avatars", { p_token: token, p_since: since });
+  },
+
+  /** ตั้ง/ลบรูปโปรไฟล์ของตัวเอง (dataUrl ว่าง = ลบ) */
+  async setAvatar(dataUrl: string): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = storage.get<Record<string, { data: string; at: string }>>(DEV_AVATARS) ?? {};
+      all[me.username] = { data: dataUrl, at: new Date().toISOString() };
+      storage.set(DEV_AVATARS, all);
+      return { ok: true };
+    }
+    return rpc("gl_set_avatar", { p_token: token, p_data: dataUrl });
+  },
+
+  /** แอดมิน: ส่งข้อมูลที่อ่านจากชีตเข้าระบบทันที (ซิงก์ทันที) */
+  async adminPublish(data: PublishedData): Promise<Result<{ changed: boolean }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const prev = storage.get<PublishedData>(DEV_PUBLISHED);
+      storage.set(DEV_PUBLISHED, data);
+      return { ok: true, changed: prev?.hash !== data.hash };
+    }
+    return rpc("gl_admin_publish", { p_token: token, p_data: data });
   },
 
   /** แอดมิน: ซ่อน/แสดงตารางของร้านให้พนักงาน */

@@ -1597,3 +1597,17 @@ body { background: var(--g-page) fixed; }
 .ls-shop-row.is-hidden .ls-shop-eye { opacity: 1; color: #b45309; }
 .ls-shop-eye:disabled { cursor: progress; opacity: .3; }
 @media (hover: none) { .ls-shop-eye { opacity: 1; } }
+
+/* ===== รูปโปรไฟล์ ===== */
+.ls-avatar.has-img { background: var(--omnix-surface-2); overflow: hidden; }
+.ls-avatar > img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+.ls-avatar-edit { position: relative; padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; flex: none; }
+.ls-avatar-edit__cam { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--omnix-surface); color: var(--omnix-fg); border: 1px solid var(--omnix-border); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.ls-avatar-edit:hover .ls-avatar { filter: brightness(.92); }
+.ls-crop { display: flex; flex-direction: column; align-items: center; gap: var(--omnix-space-3); padding: var(--omnix-space-2) 0; }
+.ls-crop__frame { position: relative; overflow: hidden; border-radius: 50%; background: var(--omnix-surface-2); touch-action: none; cursor: grab; box-shadow: 0 0 0 4px var(--omnix-surface), 0 0 0 5px var(--omnix-border); user-select: none; }
+.ls-crop__frame:active { cursor: grabbing; }
+.ls-crop__frame > img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; }
+.ls-crop__zoom { display: flex; align-items: center; gap: var(--omnix-space-2); width: min(240px, 100%); }
+.ls-crop__zoom input { flex: 1; accent-color: var(--ls-live, #E1122D); }
+.ls-crop__current .ls-avatar { width: 112px; height: 112px; font-size: 40px; }

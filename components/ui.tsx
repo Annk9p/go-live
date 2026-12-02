@@ -137,12 +137,21 @@ export function HostDot({ color }: { color: string }) {
   return <span className="ls-host-dot" style={{ ["--c" as string]: color }} aria-hidden />;
 }
 
-export function Avatar({ member, large }: { member: Pick<Member, "nickname" | "name" | "color">; large?: boolean }) {
-  return <span className={`ls-avatar${large ? " ls-avatar--lg" : ""}`} style={{ ["--c" as string]: member.color }} aria-hidden>{(member.nickname || member.name).slice(0, 1)}</span>;
+/** แหล่งรูปโปรไฟล์ (AppShell ส่งมาจาก Store) · ไม่มีรูป = แสดงตัวอักษรแรกของชื่อ */
+export const AvatarSourceCtx = createContext<(memberId: string) => string | undefined>(() => undefined);
+
+export function Avatar({ member, large, src }: { member: Pick<Member, "id" | "nickname" | "name" | "color">; large?: boolean; src?: string | null }) {
+  const lookup = useContext(AvatarSourceCtx);
+  const url = src === undefined ? lookup(member.id) : src ?? undefined;
+  return (
+    <span className={`ls-avatar${large ? " ls-avatar--lg" : ""}${url ? " has-img" : ""}`} style={{ ["--c" as string]: member.color }} aria-hidden>
+      {url ? <img src={url} alt="" draggable={false} /> : (member.nickname || member.name).slice(0, 1)}
+    </span>
+  );
 }
 
 /* ---------- Toast ---------- */
-type Toast = { id: number; kind: "success" | "danger"; text: string };
+type Toast = { id: number; kind: "success" | "warning" | "danger"; text: string };
 const ToastCtx = createContext<(kind: Toast["kind"], text: string) => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);

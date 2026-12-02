@@ -11,7 +11,10 @@ import { diffScope, inScope, replaceScope, type RowError } from "./import";
 import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 import { applyReports, reportWindowStart, type LiveReport } from "./live-report";
-import { backend, backendMode, type AuthUser } from "./backend";
+import { backend, backendMode, errorText, type AuthUser } from "./backend";
+
+const AVATAR_KEY = "live-schedule:avatars";
+type AvatarCache = { since: string; map: Record<string, string> };
 
 const KEY = "live-schedule:db";
 const uid = (p: string) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -45,6 +48,10 @@ export interface Store {
   /** ร้านที่แอดมินซ่อนจากพนักงาน — พนักงาน: ไม่แสดงในหน้าตารางรวม/หน้าร้าน/เมนู · แอดมิน: แสดงพร้อมป้าย */
   hiddenShops: Set<string>;
   setShopHidden(shopId: string, hidden: boolean): Promise<boolean>;
+  /** รูปโปรไฟล์ (data URL) ของสมาชิก · undefined = ใช้ตัวอักษรย่อ */
+  avatarOf(memberId: string): string | undefined;
+  /** ตั้ง/ลบรูปโปรไฟล์ของตัวเอง (ว่าง = ลบ) */
+  setMyAvatar(dataUrl: string): Promise<string | null>;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
@@ -83,6 +90,19 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   const [db, setDbState] = useState<Db | null>(null);
   const ref = useRef<Db | null>(null);
   const [hiddenShops, setHiddenShops] = useState<Set<string>>(() => new Set());
+  // รูปโปรไฟล์: เก็บในเครื่องไว้ แล้วโหลดเฉพาะรูปที่เปลี่ยนใหม่จากเซิร์ฟเวอร์
+  const [avatars, setAvatars] = useState<Map<string, string>>(() => new Map(Object.entries(storage.get<AvatarCache>(AVATAR_KEY)?.map ?? {})));
+  const refreshAvatars = useCallback(async () => {
+    const cache = storage.get<AvatarCache>(AVATAR_KEY);
+    const r = await backend.listAvatars(cache?.since ?? null);
+    if (!r.ok) return;
+    const map = { ...(cache?.map ?? {}) };
+    for (const a of r.avatars) { if (a.data) map[a.key] = a.data; else delete map[a.key]; }
+    storage.set(AVATAR_KEY, { since: r.now, map });
+    setAvatars(new Map(Object.entries(map)));
+  }, []);
+  useEffect(() => { void refreshAvatars(); }, [refreshAvatars]);
+  const myAvatarKey = user.host_id ?? `user:${user.username}`;
 
   useEffect(() => {
     let alive = true;
@@ -134,9 +154,20 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     const d = ref.current;
     setHiddenShops(new Set(hs));
     if (pub && d) commit(bindUser(applyPublished(d, pub), user));
-    await refreshReports();
+    await Promise.all([refreshReports(), refreshAvatars()]);
     return !!pub;
-  }, [commit, refreshReports, user]);
+  }, [commit, refreshReports, refreshAvatars, user]);
+
+  const setMyAvatar = useCallback(async (dataUrl: string) => {
+    const r = await backend.setAvatar(dataUrl);
+    if (!r.ok) return errorText(r);
+    setAvatars((cur) => { const n = new Map(cur); if (dataUrl) n.set(myAvatarKey, dataUrl); else n.delete(myAvatarKey); return n; });
+    const cache = storage.get<AvatarCache>(AVATAR_KEY);
+    if (cache) { const map = { ...cache.map }; if (dataUrl) map[myAvatarKey] = dataUrl; else delete map[myAvatarKey]; storage.set(AVATAR_KEY, { ...cache, map }); }
+    return null;
+  }, [myAvatarKey]);
+  // แอดมินที่ไม่ได้เป็น Host ใช้รหัสสมาชิก mem_admin ในแอป → รูปผูกกับชื่อผู้ใช้แทน
+  const avatarOf = useCallback((memberId: string) => avatars.get(memberId === "mem_admin" ? myAvatarKey : memberId), [avatars, myAvatarKey]);
 
   const setShopHidden = useCallback(async (shopId: string, hidden: boolean) => {
     const r = await backend.setShopHidden(shopId, hidden);
@@ -311,7 +342,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden, avatarOf, setMyAvatar }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/Host/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */
