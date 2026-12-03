@@ -1,5 +1,7 @@
 # GO LIVE — Data Model (Phase 2)
 
+> เอกสารนี้อธิบาย Prisma schema รุ่นเดิม ยังไม่ใช่ schema ที่แอปใช้อ่านเขียนจริง ปัจจุบันแอปใช้ Supabase PostgreSQL ผ่าน `lib/backend.ts`; ดู [แนวทางย้ายข้อมูล](POSTGRES-MIGRATION.md)
+
 ไฟล์จริง: [`prisma/schema.prisma`](../prisma/schema.prisma) · SQL: [`prisma/migrations/0001_init/migration.sql`](../prisma/migrations/0001_init/migration.sql)
 ชนิดข้อมูลฝั่งหน้าเว็บ: [`lib/types.ts`](../lib/types.ts) (ชื่อฟิลด์ตรงกัน)
 
