@@ -25,6 +25,7 @@ function MyPage() {
   const { me, db, shopsById, conflicts, reportsState } = useStore();
   const q = useSearchParams();
   const date = q.get("date") ?? undefined, open = q.get("open") ?? undefined;
+  const fullSchedule = q.get("view") === "all";
   const base = useCallback((s: Schedule) => s.hostId === me.id, [me.id]);
   const [now, setNow] = useState<{ today: string; min: number } | null>(null);
   useEffect(() => { const f = () => setNow({ today: todayBangkok(), min: nowBangkokMinutes() }); f(); const id = setInterval(f, 60_000); return () => clearInterval(id); }, []);
@@ -54,8 +55,8 @@ function MyPage() {
   const name = me.nickname || me.name;
   return (
     <div className="ls-me-wrap">
-      {me.isHost && <MCHomeMobile mine={mine} onOpen={(id) => setDetail(id)} />}
-      <div className={me.isHost ? "ls-me-legacy" : undefined}>
+      {me.isHost && !fullSchedule && <MCHomeMobile mine={mine} onOpen={(id) => setDetail(id)} />}
+      <div className={me.isHost ? `ls-me-legacy${fullSchedule ? " is-mobile-full" : ""}` : undefined}>
       <PageHead icon={<Video />} title={<>{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></>}
         desc={me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}>
         <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>

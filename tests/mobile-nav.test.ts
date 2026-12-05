@@ -31,3 +31,10 @@ test("schedule shortcuts appear only on team and platform or shop schedules", ()
   for (const path of ["/schedule/team", "/platform/shopee", "/platform/tiktok", "/shop"]) assert.equal(showScheduleShortcuts(path), true);
   for (const path of ["/schedule/me", "/team/members", "/team/summary", "/profile"]) assert.equal(showScheduleShortcuts(path), false);
 });
+
+test("MC personal full schedule keeps the schedule tab and shortcuts active after a deep link", () => {
+  assert.equal(activeMcTab("/schedule/me", "all"), "schedule");
+  assert.equal(activeMcTab("/schedule/me", null), "home");
+  assert.equal(showScheduleShortcuts("/schedule/me", "all"), true);
+  assert.equal(showScheduleShortcuts("/schedule/me", null), false);
+});

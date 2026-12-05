@@ -6,8 +6,8 @@ export function effectiveNavMode(isAdmin: boolean, isHost: boolean, saved: NavMo
   return !isHost || (isAdmin && saved !== "mc") ? "admin" : "mc";
 }
 
-export function activeMcTab(pathname: string): McTab | null {
-  if (pathname === "/schedule/me") return "home";
+export function activeMcTab(pathname: string, view?: string | null): McTab | null {
+  if (pathname === "/schedule/me") return view === "all" ? "schedule" : "home";
   if (pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop" || pathname === "/team/members") return "schedule";
   if (pathname === "/team/summary") return "performance";
   if (pathname === "/announcements") return "announcements";
@@ -19,6 +19,6 @@ export function showPersonalSummary(isAdmin: boolean, isHost: boolean, view: str
   return !isAdmin || (isHost && view === "me");
 }
 
-export function showScheduleShortcuts(pathname: string): boolean {
-  return pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop";
+export function showScheduleShortcuts(pathname: string, view?: string | null): boolean {
+  return (pathname === "/schedule/me" && view === "all") || pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop";
 }

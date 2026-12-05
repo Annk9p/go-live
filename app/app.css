@@ -1520,6 +1520,7 @@ body { background: var(--g-page) fixed; }
 .ls-me-legacy { display: flex; flex-direction: column; gap: var(--omnix-space-5); }
 @media (max-width: 767px) {
   .ls-me-legacy { display: none; }
+  .ls-me-legacy.is-mobile-full { display: flex; }
   .ls-mc-home { display: grid; gap: 14px; color: #0f2545; }
   .ls-mc-home__hello { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 4px 0 6px; }
   .ls-mc-home__hello .ls-avatar { flex: 0 0 auto; width: 52px; height: 52px; font-size: 20px; }

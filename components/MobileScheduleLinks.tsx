@@ -5,7 +5,6 @@ import { useVisibility } from "@/lib/visibility";
 import { useMobileNavMode } from "./MobileNavMode";
 import { useLang } from "@/lib/i18n";
 import { showScheduleShortcuts } from "@/lib/mobile-nav";
-import { useStore } from "@/lib/store";
 
 export function MobileScheduleLinks() {
   const pathname = usePathname();
@@ -14,16 +13,15 @@ export function MobileScheduleLinks() {
   const shopId = searchParams.get("id") ?? "";
   const { mode } = useMobileNavMode();
   const { shops } = useVisibility();
-  const { me } = useStore();
   const { t } = useLang();
-  const shown = showScheduleShortcuts(pathname);
+  const shown = showScheduleShortcuts(pathname, searchParams.get("view"));
   if (mode !== "mc" || !shown) return null;
-  const mine = pathname === "/schedule/team" && searchParams.get("host") === me.id;
-  const myHref = `/schedule/team?host=${encodeURIComponent(me.id)}`;
+  const mine = pathname === "/schedule/me" && searchParams.get("view") === "all";
+  const myHref = "/schedule/me?view=all";
   return <nav className="ls-mobile-schedule-links" aria-label={t("ทางลัดตารางไลฟ์", "Schedule shortcuts")}>
     <div className="ls-mobile-schedule-links__tabs">
       <Link className={mine ? "is-active" : ""} href={myHref} aria-current={mine ? "page" : undefined}>{t("ตารางของฉัน", "My schedule")}</Link>
-      <Link className={pathname === "/schedule/team" && !mine ? "is-active" : ""} href="/schedule/team" aria-current={pathname === "/schedule/team" && !mine ? "page" : undefined}>{t("ตารางรวมทีม", "Team schedule")}</Link>
+      <Link className={pathname === "/schedule/team" ? "is-active" : ""} href="/schedule/team" aria-current={pathname === "/schedule/team" ? "page" : undefined}>{t("ตารางรวมทีม", "Team schedule")}</Link>
     </div>
     <div className="ls-mobile-schedule-links__more">
       <Link href="/platform/shopee" className={pathname === "/platform/shopee" ? "is-active" : ""}>Shopee</Link>

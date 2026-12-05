@@ -27,7 +27,7 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
   const nowAbs = clock && today ? dayIndex(today) * 1440 + nowBangkokMinutes(clock) : null;
   const view = useMemo(() => today && nowAbs !== null ? mcHomeOverview(mine, today, nowAbs) : null, [mine, today, nowAbs]);
   const shops = useMemo(() => [...new Set(mine.map((slot) => shopsById.get(slot.shopId)?.name ?? slot.shopName).filter(Boolean))], [mine, shopsById]);
-  const personalSchedule = `/schedule/team?host=${encodeURIComponent(me.id)}`;
+  const personalSchedule = "/schedule/me?view=all";
   const dateSchedule = today ? `${personalSchedule}&date=${today}` : personalSchedule;
   const next = view?.next;
   const countdownSeconds = next && clock && nowAbs !== null ? (absInterval(next)[0] - nowAbs) * 60 - clock.getUTCSeconds() : null;

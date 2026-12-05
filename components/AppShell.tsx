@@ -115,12 +115,13 @@ function Shell({ children }: { children: ReactNode }) {
 function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const pathname = usePathname();
   const { mode } = useMobileNavMode();
-  const shopId = useSearchParams().get("id");
+  const searchParams = useSearchParams();
+  const shopId = searchParams.get("id");
   const { shopsById, isAdmin } = useStore();
   const { t } = useLang();
   const shopPf = pathname === "/shop" && shopId ? shopsById.get(shopId)?.platform : undefined;
   if (mode === "mc") {
-    const current = activeMcTab(pathname);
+    const current = activeMcTab(pathname, searchParams.get("view"));
     const mcItems: { key: NonNullable<typeof current>; href: string; label: string; icon: ReactNode; badge?: number }[] = [
       { key: "home", href: "/schedule/me", label: t("หน้าแรก", "Home"), icon: <HomeOutline /> },
       { key: "schedule", href: "/schedule/team", label: t("ตารางไลฟ์", "Schedule"), icon: <CalendarDaysOutline /> },
