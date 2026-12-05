@@ -1,0 +1,16 @@
+export type NavMode = "mc" | "admin";
+export type McTab = "home" | "schedule" | "performance" | "announcements" | "profile";
+export const NAV_MODE_KEY = "live-schedule:nav-mode";
+
+export function effectiveNavMode(isAdmin: boolean, isHost: boolean, saved: NavMode | null): NavMode {
+  return !isHost || (isAdmin && saved !== "mc") ? "admin" : "mc";
+}
+
+export function activeMcTab(pathname: string): McTab | null {
+  if (pathname === "/schedule/me") return "home";
+  if (pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop" || pathname === "/team/members") return "schedule";
+  if (pathname === "/team/summary") return "performance";
+  if (pathname === "/announcements") return "announcements";
+  if (pathname === "/profile") return "profile";
+  return null;
+}

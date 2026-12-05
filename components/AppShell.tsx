@@ -19,6 +19,10 @@ import { backend, errorText } from "@/lib/backend";
 import type { PublishedData } from "@/lib/published";
 import { DEFAULT_SHEET_ID, readSheet, sheetIdFromUrl } from "@/lib/sheet-sync";
 import { EyeIcon } from "./LiveReport";
+import { MobileNavModeProvider, useMobileNavMode } from "./MobileNavMode";
+import { HomeOutline, CalendarDaysOutline, ChartOutline, MegaphoneOutline, UserRoundOutline } from "./MobileNavIcons";
+import { activeMcTab } from "@/lib/mobile-nav";
+import { MobileScheduleLinks } from "./MobileScheduleLinks";
 import appIcon from "@/assets/go-live-icon.png";
 import {
   BarChart, Bell, Calendar, Check, CheckCircle, CheckDouble, ChevronDown, Cog, Error as ErrorIcon, File, Grid, Group,
@@ -33,7 +37,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AuthProvider>
         {(user) => (
           <StoreProvider key={user.username} user={user}>
-            <Shell>{children}</Shell>
+            <MobileNavModeProvider><Shell>{children}</Shell></MobileNavModeProvider>
           </StoreProvider>
         )}
       </AuthProvider>
@@ -94,7 +98,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="ls-content">
         <Suspense fallback={<header className="ls-header" />}><Header onMenu={() => setOpen((v) => !v)} open={open} /></Suspense>
         <main className="ox-main" id="main">
-          <div className="ox-main__inner ls-main-inner">{children}</div>
+          <div className="ox-main__inner ls-main-inner"><Suspense fallback={null}><MobileScheduleLinks /></Suspense>{children}</div>
         </main>
       </div>
       <Suspense fallback={null}><BottomNav menuOpen={open} onMenu={() => setOpen((v) => !v)} /></Suspense>
@@ -107,13 +111,30 @@ function Shell({ children }: { children: ReactNode }) {
 }
 
 /* ================= แถบเมนูล่าง (มือถือ) ================= */
-/** มือถือเป็นหลัก: เมนูที่ใช้บ่อยอยู่ใต้นิ้วโป้ง · "เมนู" เปิดรายการทั้งหมด (ร้าน, ข้อมูลทีม, จัดการระบบ) */
+/** MC ใช้ 5 เมนูหลัก; โหมดแอดมินและพนักงานที่ไม่ใช่ MC คงเมนูเดิม */
 function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void }) {
   const pathname = usePathname();
+  const { mode } = useMobileNavMode();
   const shopId = useSearchParams().get("id");
   const { shopsById, isAdmin } = useStore();
   const { t } = useLang();
   const shopPf = pathname === "/shop" && shopId ? shopsById.get(shopId)?.platform : undefined;
+  if (mode === "mc") {
+    const current = activeMcTab(pathname);
+    const mcItems: { key: NonNullable<typeof current>; href: string; label: string; icon: ReactNode; badge?: number }[] = [
+      { key: "home", href: "/schedule/me", label: t("หน้าแรก", "Home"), icon: <HomeOutline /> },
+      { key: "schedule", href: "/schedule/team", label: t("ตารางไลฟ์", "Schedule"), icon: <CalendarDaysOutline /> },
+      { key: "performance", href: "/team/summary", label: t("ผลงาน", "Performance"), icon: <ChartOutline /> },
+      { key: "announcements", href: "/announcements", label: t("ประกาศ", "Announcements"), icon: <MegaphoneOutline /> },
+      { key: "profile", href: "/profile", label: t("โปรไฟล์", "Profile"), icon: <UserRoundOutline /> },
+    ];
+    return <nav className="ls-tabbar ls-tabbar--mc" aria-label={t("เมนูหลัก (มือถือ)", "Main menu (mobile)")}>
+      {mcItems.map((item) => <Link key={item.key} href={item.href} className={`ls-tabbar__item${current === item.key ? " is-active" : ""}`} aria-current={current === item.key ? "page" : undefined}>
+        <span className="ls-tabbar__icon">{item.icon}{item.badge != null && item.badge > 0 && <span className="ls-tabbar__badge">{item.badge > 9 ? "9+" : item.badge}</span>}</span>
+        <span>{item.label}</span>
+      </Link>)}
+    </nav>;
+  }
   const items: { href: string; label: string; icon: ReactNode; active: boolean }[] = [
     isAdmin
       ? { href: "/", label: t("หน้าหลัก", "Home"), icon: <HomeIcon size={24} />, active: pathname === "/" }

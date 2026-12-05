@@ -1503,6 +1503,40 @@ body { background: var(--g-page) fixed; }
   .ls-tabbar__item.is-active { background: var(--g-red-soft) !important; }
   .ls-hello { background: radial-gradient(120% 90% at 85% 10%, #ffe3e7 0%, rgb(255 227 231 / 0) 60%), radial-gradient(90% 80% at 0% 0%, #fff0e6 0%, rgb(255 240 230 / 0) 60%) !important; }
 }
+
+/* MC mobile navigation and schedule shortcuts */
+.ls-mobile-schedule-links { display: none; }
+.ls-profile-page { max-width: 720px; }
+.ls-profile-page__card { display: flex; align-items: center; gap: 16px; padding: 20px; margin-bottom: 14px; }
+.ls-profile-page__card .ls-avatar-edit .ls-avatar { width: 64px; height: 64px; }
+.ls-profile-page__settings { display: grid; gap: 4px; padding: 12px 16px; margin-bottom: 14px; }
+.ls-profile-page__settings > button, .ls-profile-page__lang { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 48px; border: 0; border-bottom: 1px solid #e8e8ed; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ls-profile-page__settings > button:last-child { border-bottom: 0; }
+.ls-profile-page__logout { color: #e1122d !important; }
+.ls-profile-page__modes { display: flex; gap: 8px; margin-top: 8px; }
+.ls-profile-page__modes button { flex: 1; min-height: 44px; border: 1px solid #e8e8ed; border-radius: 10px; background: #fff; color: #0f2545; font: inherit; cursor: pointer; }
+.ls-profile-page__modes button.is-active { color: #e1122d; border-color: #e1122d; background: #fcebec; }
+@media (max-width: 767px) {
+  .ls-tabbar--mc { grid-template-columns: repeat(5, minmax(0, 1fr)); background: #fff; border-top: 1px solid #e8e8ed; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ls-tabbar--mc .ls-tabbar__item { min-width: 0; color: #86868b; }
+  .ls-tabbar--mc .ls-tabbar__item.is-active { color: #e1122d; background: #fcebec !important; }
+  .ls-tabbar--mc .ls-tabbar__item > span:last-child { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ls-tabbar__icon { position: relative; display: inline-flex; }
+  .ls-tabbar__badge { position: absolute; top: -7px; right: -12px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: #e1122d; color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+  .ls-mobile-schedule-links { display: grid; gap: 8px; margin-bottom: 14px; }
+  .ls-mobile-schedule-links__tabs, .ls-mobile-schedule-links__more { display: flex; gap: 7px; min-width: 0; }
+  .ls-mobile-schedule-links__tabs > a { flex: 1; text-align: center; }
+  .ls-mobile-schedule-links a, .ls-mobile-schedule-links select { min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid #e8e8ed; border-radius: 10px; background: #fff; color: #0f2545; font: inherit; font-size: 12px; text-decoration: none; white-space: nowrap; }
+  .ls-mobile-schedule-links a.is-active { border-color: #e1122d; background: #fcebec; color: #e1122d; }
+  .ls-mobile-schedule-links__more > * { flex: 1 1 0; }
+  .ls-mobile-schedule-links__more select { max-width: 30%; }
+}
+@media (max-width: 360px) {
+  .ls-tabbar--mc { padding-left: 2px; padding-right: 2px; }
+  .ls-tabbar--mc .ls-tabbar__item { font-size: 10px; }
+  .ls-mobile-schedule-links__more { flex-wrap: wrap; }
+  .ls-mobile-schedule-links__more > * { flex: 1 1 calc(50% - 7px); max-width: none !important; }
+}
 /* แถบ Conflict / แจ้งเตือนรอบยังไม่บันทึก ไล่เฉดอ่อน */
 .ls-me-pending { background: linear-gradient(135deg, #fff8e8, #fff1d6); }
 .ls-sales__minis > div { background: rgb(255 255 255 / .75); border: 1px solid rgb(225 18 45 / .06); } :root.dark .ls-sales__minis > div, :root[data-theme="dark"] .ls-sales__minis > div { background: var(--omnix-surface-2); }
