@@ -14,3 +14,11 @@ export function activeMcTab(pathname: string): McTab | null {
   if (pathname === "/profile") return "profile";
   return null;
 }
+
+export function showPersonalSummary(isAdmin: boolean, isHost: boolean, view: string | null): boolean {
+  return !isAdmin || (isHost && view === "me");
+}
+
+export function showScheduleShortcuts(pathname: string): boolean {
+  return pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop";
+}

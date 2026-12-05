@@ -21,7 +21,7 @@ import { DEFAULT_SHEET_ID, readSheet, sheetIdFromUrl } from "@/lib/sheet-sync";
 import { EyeIcon } from "./LiveReport";
 import { MobileNavModeProvider, useMobileNavMode } from "./MobileNavMode";
 import { HomeOutline, CalendarDaysOutline, ChartOutline, MegaphoneOutline, UserRoundOutline } from "./MobileNavIcons";
-import { activeMcTab } from "@/lib/mobile-nav";
+import { activeMcTab, showPersonalSummary } from "@/lib/mobile-nav";
 import { MobileScheduleLinks } from "./MobileScheduleLinks";
 import appIcon from "@/assets/go-live-icon.png";
 import {
@@ -124,7 +124,7 @@ function BottomNav({ menuOpen, onMenu }: { menuOpen: boolean; onMenu: () => void
     const mcItems: { key: NonNullable<typeof current>; href: string; label: string; icon: ReactNode; badge?: number }[] = [
       { key: "home", href: "/schedule/me", label: t("หน้าแรก", "Home"), icon: <HomeOutline /> },
       { key: "schedule", href: "/schedule/team", label: t("ตารางไลฟ์", "Schedule"), icon: <CalendarDaysOutline /> },
-      { key: "performance", href: "/team/summary", label: t("ผลงาน", "Performance"), icon: <ChartOutline /> },
+      { key: "performance", href: "/team/summary?view=me", label: t("ผลงาน", "Performance"), icon: <ChartOutline /> },
       { key: "announcements", href: "/announcements", label: t("ประกาศ", "Announcements"), icon: <MegaphoneOutline /> },
       { key: "profile", href: "/profile", label: t("โปรไฟล์", "Profile"), icon: <UserRoundOutline /> },
     ];
@@ -338,13 +338,14 @@ type Crumb = { label: ReactNode; href?: string };
 
 function useCrumbs(): Crumb[] {
   const pathname = usePathname();
-  const { shopsById, isAdmin } = useStore();
+  const { shopsById, isAdmin, user } = useStore();
   const { t } = useLang();
-  const shopParam = useSearchParams().get("id") ?? "";
+  const searchParams = useSearchParams();
+  const shopParam = searchParams.get("id") ?? "";
   const seg = pathname.split("/").filter(Boolean);
   const pages: Record<string, [string, string]> = {
     "/schedule/me": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ของฉัน", "My schedule")], "/schedule/team": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ทีม", "Team schedule")],
-    "/team/members": [t("ข้อมูลทีม", "Team"), t("สมาชิกในทีม", "Team members")], "/team/summary": [t("ข้อมูลทีม", "Team"), isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")],
+    "/team/members": [t("ข้อมูลทีม", "Team"), t("สมาชิกในทีม", "Team members")], "/team/summary": [t("ข้อมูลทีม", "Team"), showPersonalSummary(isAdmin, !!user.host_id, searchParams.get("view")) ? t("สรุปผลงานของฉัน", "My performance") : t("สรุปผลงานทีม", "Team performance")],
     "/admin/dashboard": [t("จัดการระบบ", "Admin"), t("ภาพรวมระบบ", "System overview")], "/admin/import": [t("จัดการระบบ", "Admin"), t("นำเข้าข้อมูล", "Import data")],
     "/admin/shops": [t("จัดการระบบ", "Admin"), t("จัดการร้านค้า", "Manage shops")], "/admin/members": [t("จัดการระบบ", "Admin"), t("จัดการพนักงาน", "Manage staff")],
     "/admin/reports": [t("จัดการระบบ", "Admin"), t("รายงาน", "Reports")], "/admin/settings": [t("จัดการระบบ", "Admin"), t("ตั้งค่าระบบ", "Settings")],

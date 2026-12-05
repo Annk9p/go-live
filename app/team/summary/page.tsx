@@ -2,7 +2,8 @@
 // สรุปผลงาน — กรองตามช่วงวันที่ (สัปดาห์นี้ / เดือนนี้ / เดือนก่อน / 30 วันล่าสุด / กำหนดเอง) · เทียบกับช่วงก่อนหน้าที่ยาวเท่ากัน
 // ยอดขายเป็นข้อมูลส่วนตัว: MC เห็นของตัวเอง · แอดมินเห็น "สรุปผลงานทีม" (ข้อมูลการไลฟ์ ไม่มียอดขาย)
 import { BarChart } from "@/components/icons";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { dayIndex, fmtD, fmtDY, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import { presetRange, previousRange, rangeStats, type RangePreset } from "@/lib/stats";
@@ -11,19 +12,25 @@ import { platformByCode, type PlatformCode } from "@/lib/types";
 import { BarH, ChartCard, Kpi, LineSeries, fmtBahtShort, fmtH, fmtN, pct, useTokens } from "@/components/charts";
 import { Avatar, EmptyState, PageHead, Segment } from "@/components/ui";
 import { TeamSummary } from "@/components/TeamSummary";
+import { showPersonalSummary } from "@/lib/mobile-nav";
 
 type Preset = RangePreset;
 
 /** แอดมิน = สรุปผลงานทีม (ไม่มียอดขาย) · คนอื่น = สรุปผลงานของตัวเอง */
 export default function SummaryPage() {
-  const { isAdmin } = useStore();
-  return isAdmin ? <TeamSummary /> : <MySummary />;
+  return <Suspense fallback={<div className="ox-skeleton" style={{ height: 300 }} />}><SummaryContent /></Suspense>;
 }
 
-function MySummary() {
+function SummaryContent() {
+  const { isAdmin, user } = useStore();
+  const personal = showPersonalSummary(isAdmin, !!user.host_id, useSearchParams().get("view"));
+  return personal ? <MySummary personalOnly /> : <TeamSummary />;
+}
+
+function MySummary({ personalOnly = false }: { personalOnly?: boolean }) {
   const { db, me, isAdmin, shopsById, canSeeSales } = useStore();
   const [hostId, setHostId] = useState(me.isHost ? me.id : db.members.find((m) => m.isHost)?.id ?? me.id);
-  const subjectId = isAdmin ? hostId : me.id; // Employee ดูได้เฉพาะของตัวเอง
+  const subjectId = isAdmin && !personalOnly ? hostId : me.id; // มุมมองส่วนตัวใช้บัญชีที่ล็อกอินเสมอ
   const subject = db.members.find((m) => m.id === subjectId) ?? me;
   const today = todayBangkok();
   const [preset, setPreset] = useState<Preset>("month");
@@ -55,7 +62,7 @@ function MySummary() {
     <>
       <PageHead icon={<BarChart />} title="สรุปผลงานของฉัน" desc={<span className="ox-row"><Avatar member={subject} />{subject.name} · {rangeLabel}</span>} />
       <div className="ox-filter-bar ls-sum-filter" role="group" aria-label="ตัวกรอง">
-        {isAdmin && (
+        {isAdmin && !personalOnly && (
           <label className="ls-filter-field"><span className="ox-label">MC</span>
             <select className="ox-control" value={hostId} onChange={(e) => setHostId(e.target.value)}>
               {db.members.filter((m) => m.isHost).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}

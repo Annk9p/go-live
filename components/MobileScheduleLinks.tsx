@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useVisibility } from "@/lib/visibility";
 import { useMobileNavMode } from "./MobileNavMode";
 import { useLang } from "@/lib/i18n";
+import { showScheduleShortcuts } from "@/lib/mobile-nav";
 
 export function MobileScheduleLinks() {
   const pathname = usePathname();
@@ -12,7 +13,7 @@ export function MobileScheduleLinks() {
   const { mode } = useMobileNavMode();
   const { shops } = useVisibility();
   const { t } = useLang();
-  const shown = pathname === "/schedule/me" || pathname === "/schedule/team" || pathname.startsWith("/platform/") || pathname === "/shop" || pathname === "/team/members";
+  const shown = showScheduleShortcuts(pathname);
   if (mode !== "mc" || !shown) return null;
   return <nav className="ls-mobile-schedule-links" aria-label={t("ทางลัดตารางไลฟ์", "Schedule shortcuts")}>
     <div className="ls-mobile-schedule-links__tabs">
