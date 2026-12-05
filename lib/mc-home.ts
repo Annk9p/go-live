@@ -1,0 +1,26 @@
+import type { Schedule } from "./types.ts";
+import { absInterval } from "./time.ts";
+
+const cancelled = (slot: Schedule) => slot.status === "CANCELLED" || slot.report?.status === "CANCELLED";
+const byStart = (a: Schedule, b: Schedule) => absInterval(a)[0] - absInterval(b)[0] || a.id.localeCompare(b.id);
+
+/** ข้อมูลหน้าแรก MC: ผู้เรียกส่งเฉพาะรอบของบัญชีปัจจุบัน */
+export function mcHomeOverview(mine: Schedule[], today: string, nowAbs: number) {
+  const todayList = mine.filter((slot) => slot.date === today).sort(byStart);
+  const scheduled = todayList.filter((slot) => !cancelled(slot));
+  const next = mine.filter((slot) => !cancelled(slot) && absInterval(slot)[0] > nowAbs).sort(byStart)[0] ?? null;
+  return {
+    today: todayList,
+    total: scheduled.length,
+    completed: scheduled.filter((slot) => absInterval(slot)[1] <= nowAbs).length,
+    waiting: scheduled.filter((slot) => absInterval(slot)[0] > nowAbs).length,
+    next,
+  };
+}
+
+export function countdownText(seconds: number): string {
+  const value = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), remainder = value % 60;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return hours ? `${hours}:${two(minutes)}:${two(remainder)}` : `${two(minutes)}:${two(remainder)}`;
+}

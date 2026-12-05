@@ -10,6 +10,7 @@ import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon,
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
 import { needsReport } from "@/lib/live-report";
 import { MySalesCard } from "@/components/LiveReport";
+import { MCHomeMobile } from "@/components/MCHomeMobile";
 import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -53,6 +54,8 @@ function MyPage() {
   const name = me.nickname || me.name;
   return (
     <div className="ls-me-wrap">
+      {me.isHost && <MCHomeMobile mine={mine} onOpen={(id) => setDetail(id)} />}
+      <div className={me.isHost ? "ls-me-legacy" : undefined}>
       <PageHead icon={<Video />} title={<>{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></>}
         desc={me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}>
         <Link href="/schedule/team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>
@@ -156,6 +159,7 @@ function MyPage() {
           </section>
         </>
       )}
+      </div>
       {detail && <EventModal id={detail} startEditing={editFirst} onClose={() => { setDetail(null); setEditFirst(false); }} onOpen={(id) => { setEditFirst(false); setDetail(id); }} />}
     </div>
   );
