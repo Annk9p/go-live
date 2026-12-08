@@ -38,4 +38,7 @@ test("countdown shows real seconds remaining until the scheduled start", () => {
   assert.equal(countdownText(90), "01:30");
   assert.equal(countdownText(3661), "1:01:01");
   assert.equal(countdownText(-3), "00:00");
+  assert.equal(countdownText(29 * 3600 + 22 * 60 + 38), "1 วัน 5 ชม."); // เกิน 24 ชม. แสดงเป็นวัน + ชั่วโมง
+  assert.equal(countdownText(48 * 3600 + 59), "2 วัน");
+  assert.equal(countdownText(23 * 3600 + 59 * 60 + 59), "23:59:59");
 });

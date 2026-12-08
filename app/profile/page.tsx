@@ -35,7 +35,7 @@ export default function ProfilePage() {
       <button type="button" className="ls-avatar-edit" onClick={() => setEditingPhoto(true)} aria-label={t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")}>
         <Avatar member={me} large />
       </button>
-      <div><strong>{me.name}</strong><div className="ox-muted">@{user.username}</div><div className="ox-row"><span className="ox-badge">{isAdmin ? "Admin" : "Employee"}</span>{me.isHost && <span className="ox-badge">MC</span>}</div></div>
+      <div className="ls-profile-page__who"><strong>{me.name}</strong><div className="ox-muted">@{user.username}</div><div className="ls-profile-page__badges"><span className="ox-badge">{isAdmin ? "Admin" : "Employee"}</span>{me.isHost && <span className="ox-badge">MC</span>}</div></div>
     </div>
     {isAdmin && me.isHost && <div className="ox-card ls-profile-page__settings"><strong>{t("มุมมองเมนูมือถือ", "Mobile menu view")}</strong>
       <div className="ls-profile-page__modes" role="group" aria-label={t("มุมมองเมนูมือถือ", "Mobile menu view")}>

@@ -351,6 +351,7 @@ function useCrumbs(): Crumb[] {
     "/admin/shops": [t("จัดการระบบ", "Admin"), t("จัดการร้านค้า", "Manage shops")], "/admin/members": [t("จัดการระบบ", "Admin"), t("จัดการพนักงาน", "Manage staff")],
     "/admin/reports": [t("จัดการระบบ", "Admin"), t("รายงาน", "Reports")], "/admin/settings": [t("จัดการระบบ", "Admin"), t("ตั้งค่าระบบ", "Settings")],
     "/feedback": [t("ช่วยเหลือ", "Help"), t("แจ้งปัญหา", "Report a problem")],
+    "/announcements": [t("ข่าวสาร", "News"), t("ประกาศ", "Announcements")], "/profile": [t("บัญชีของฉัน", "My account"), t("โปรไฟล์", "Profile")],
     "/": [t("หน้าหลัก", "Home"), t("ภาพรวมการไลฟ์", "Live overview")],
   };
   if (pages[pathname]) return [{ label: pages[pathname][0] }, { label: pages[pathname][1] }];

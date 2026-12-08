@@ -22,5 +22,6 @@ export function countdownText(seconds: number): string {
   const value = Math.max(0, Math.floor(seconds));
   const hours = Math.floor(value / 3600), minutes = Math.floor((value % 3600) / 60), remainder = value % 60;
   const two = (n: number) => String(n).padStart(2, "0");
+  if (hours >= 24) { const days = Math.floor(hours / 24), rest = hours % 24; return rest ? `${days} วัน ${rest} ชม.` : `${days} วัน`; }
   return hours ? `${hours}:${two(minutes)}:${two(remainder)}` : `${two(minutes)}:${two(remainder)}`;
 }
