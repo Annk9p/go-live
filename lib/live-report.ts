@@ -3,11 +3,12 @@
 import type { Member, PlatformCode, Schedule } from "./types.ts";
 import { absInterval, dayIndex, toMinutes } from "./time.ts";
 
-export type ReportStatus = "DONE" | "PARTIAL" | "CANCELLED" | "HANDOVER";
+export type ReportStatus = "DONE" | "PARTIAL" | "RELIVE" | "CANCELLED" | "HANDOVER";
 
 export const REPORT_LABEL: Record<ReportStatus, string> = {
-  DONE: "ไลฟ์ครบ",
+  DONE: "ไลฟ์ครบเวลา",
   PARTIAL: "ไลฟ์ไม่ครบเวลา",
+  RELIVE: "รีไลฟ์",
   CANCELLED: "ยกเลิก",
   HANDOVER: "ส่งต่อให้คนอื่น",
 };
@@ -31,6 +32,15 @@ export interface LiveReport {
   actualStart: string | null;
   actualEnd: string | null;
   sales: number | null;
+  /** รีไลฟ์: นาที + ยอดขายของรอบที่ 1 และ 2 (sales = ยอดรวม 2 รอบ) */
+  reliveMin1?: number | null;
+  reliveMin2?: number | null;
+  reliveSales1?: number | null;
+  reliveSales2?: number | null;
+  /** ค่าคอมของคนที่ไลฟ์ (เห็นเฉพาะเจ้าตัว + แอดมิน · supabase/014) */
+  commission?: number | null;
+  commissionRate?: number | null;
+  commissionInHours?: boolean | null;
   note: string;
   recordedBy: string;
   recordedByName: string;
@@ -45,24 +55,87 @@ export interface ReportInput {
   actualEnd: string;
   sales: string;
   note: string;
+  /** รีไลฟ์ */
+  reliveMin1: string;
+  reliveMin2: string;
+  sales1: string;
+  sales2: string;
+}
+
+/** กติกาเวลาที่แอดมินกำหนด (gl_settings) */
+export interface ReportRules {
+  /** เวลาขั้นต่ำ (นาที) ต่อทุก 2 ชม. ของ slot */
+  minPer2h: number;
+  /** ขึ้นไลฟ์ก่อนเวลา / ลงช้ากว่าเวลาได้ไม่เกิน (นาที) */
+  graceMin: number;
+}
+export const DEFAULT_RULES: ReportRules = { minPer2h: 110, graceMin: 10 };
+
+export const isLived = (st: ReportStatus) => st === "DONE" || st === "PARTIAL" || st === "RELIVE";
+
+/** ความยาว slot ตามตาราง (นาที) */
+export const slotMinutes = (s: Pick<Schedule, "date" | "startTime" | "endTime">) => { const [a, b] = absInterval(s); return b - a; };
+
+/** เวลาขั้นต่ำของ slot: minPer2h ต่อทุก 2 ชม. (slot 2 ชม. → 1:50 · 4 ชม. → 3:40) */
+export const requiredMinutes = (slotMin: number, rules: ReportRules = DEFAULT_RULES) => Math.ceil((slotMin * rules.minPer2h) / 120);
+
+/** แปลง HH:MM เป็นนาทีสัมบูรณ์ที่ใกล้ ref ที่สุด (รองรับรอบข้ามเที่ยงคืน) */
+function nearAbs(hhmm: string, ref: number) {
+  const base = Math.floor(ref / 1440) * 1440 + toMinutes(hhmm);
+  return [base - 1440, base, base + 1440].reduce((best, c) => (Math.abs(c - ref) < Math.abs(best - ref) ? c : best));
+}
+
+/** ช่วงไลฟ์จริงของรอบที่ไม่ครบเวลา เทียบกับ slot (นาทีสัมบูรณ์) */
+export function actualRange(s: Pick<Schedule, "date" | "startTime" | "endTime">, actualStart: string, actualEnd: string): [number, number] {
+  const [a, b] = absInterval(s);
+  const st = nearAbs(actualStart, a);
+  let en = nearAbs(actualEnd, b);
+  if (en <= st) en += 1440;
+  return [st, en];
+}
+
+/** นาทีที่นับเป็นเวลาไลฟ์ของบันทึก: ครบเวลา = ความยาว slot · ไม่ครบ = เวลาจริง · รีไลฟ์ = รอบ 1 + รอบ 2 */
+export function countedMinutes(s: Pick<Schedule, "date" | "startTime" | "endTime">, r: Pick<LiveReport, "status" | "actualStart" | "actualEnd" | "reliveMin1" | "reliveMin2">): number | null {
+  if (r.status === "DONE") return slotMinutes(s);
+  if (r.status === "PARTIAL") return r.actualStart && r.actualEnd ? actualRange(s, r.actualStart, r.actualEnd).reduce((x, y) => y - x) : null;
+  if (r.status === "RELIVE") return (r.reliveMin1 ?? 0) + (r.reliveMin2 ?? 0) || null;
+  return null;
 }
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** ตรวจฟอร์มก่อนส่ง — คืนข้อความผิดพลาดต่อช่อง (ว่าง = ผ่าน) */
-export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime" | "endTime">, v: ReportInput, nowAbs: number): Partial<Record<keyof ReportInput, string>> {
+export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime" | "endTime">, v: ReportInput, nowAbs: number, rules: ReportRules = DEFAULT_RULES): Partial<Record<keyof ReportInput, string>> {
   const e: Partial<Record<keyof ReportInput, string>> = {};
-  const [start] = absInterval(s);
-  const lived = v.status === "DONE" || v.status === "PARTIAL";
+  const [start, end] = absInterval(s);
+  const lived = isLived(v.status);
+  const slot = end - start, need = requiredMinutes(slot, rules);
   if (lived && nowAbs < start) e.status = "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ";
-  if (lived) {
-    if (v.sales.trim() === "") e.sales = "กรุณากรอกยอดขาย (ไม่มียอดให้ใส่ 0)";
-    else if (!/^\d+(\.\d{1,2})?$/.test(v.sales.replace(/,/g, "").trim())) e.sales = "กรอกเป็นตัวเลข เช่น 12500 หรือ 12500.50";
-  }
+  const money = (x: string) => (x.trim() === "" ? "กรุณากรอกยอดขาย (ไม่มียอดให้ใส่ 0)" : !/^\d+(\.\d{1,2})?$/.test(x.replace(/,/g, "").trim()) ? "กรอกเป็นตัวเลข เช่น 12500 หรือ 12500.50" : null);
+  if (v.status === "DONE" || v.status === "PARTIAL") { const m = money(v.sales); if (m) e.sales = m; }
   if (v.status === "PARTIAL") {
     if (!HHMM.test(v.actualStart)) e.actualStart = "ระบุเวลาเริ่มจริง";
     if (!HHMM.test(v.actualEnd)) e.actualEnd = "ระบุเวลาจบจริง";
     if (!e.actualStart && !e.actualEnd && v.actualStart === v.actualEnd) e.actualEnd = "เวลาจบต้องไม่เท่ากับเวลาเริ่ม";
+    if (!e.actualStart && !e.actualEnd) {
+      const [a, b] = actualRange(s, v.actualStart, v.actualEnd);
+      if (a < start - rules.graceMin) e.actualStart = `ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน ${rules.graceMin} นาที (เร็วสุด ${hhmm(start - rules.graceMin)})`;
+      else if (a > end) e.actualStart = "เวลาเริ่มต้องอยู่ในช่วงเวลาของรอบ";
+      if (b > end + rules.graceMin) e.actualEnd = `ลงไลฟ์ช้ากว่าเวลาได้ไม่เกิน ${rules.graceMin} นาที (ช้าสุด ${hhmm(end + rules.graceMin)})`;
+      else if (b <= a) e.actualEnd = "เวลาจบต้องหลังเวลาเริ่ม";
+      if (!e.actualStart && !e.actualEnd && b - a >= need) e.status = `ไลฟ์ ${fmtMin(b - a)} ถึงเวลาขั้นต่ำ ${fmtMin(need)} แล้ว — เลือก “ไลฟ์ครบเวลา”`;
+    }
+  }
+  if (v.status === "RELIVE") {
+    const n1 = Number(v.reliveMin1), n2 = Number(v.reliveMin2);
+    const okMin = (x: string) => /^\d{1,4}$/.test(x.trim()) && Number(x) > 0;
+    if (!okMin(v.reliveMin1)) e.reliveMin1 = "ระบุนาทีของรอบแรก";
+    if (!okMin(v.reliveMin2)) e.reliveMin2 = "ระบุนาทีของรอบที่ 2";
+    if (!e.reliveMin1 && !e.reliveMin2 && n1 + n2 > slot + 2 * rules.graceMin) e.reliveMin2 = `รวม 2 รอบเกินเวลาของ slot (สูงสุด ${slot + 2 * rules.graceMin} นาที)`;
+    const m1 = money(v.sales1), m2 = money(v.sales2);
+    if (m1) e.sales1 = m1;
+    if (m2) e.sales2 = m2;
+    if (!e.reliveMin1 && !e.reliveMin2 && n1 + n2 < need && !v.note.trim()) e.note = `รวม 2 รอบ ${fmtMin(n1 + n2)} ไม่ถึงขั้นต่ำ ${fmtMin(need)} — กรุณาระบุเหตุผล`;
   }
   if (v.status === "HANDOVER") {
     if (!v.liveHostId) e.liveHostId = "เลือกคนที่รับไลฟ์แทน";
@@ -74,6 +147,10 @@ export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime"
 }
 
 export const parseSales = (s: string) => (s.trim() === "" ? null : Number(s.replace(/,/g, "").trim()));
+
+const hhmm = (abs: number) => { const m = ((abs % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+/** นาที → "1 ชม. 50 นาที" */
+export const fmtMin = (min: number) => { const h = Math.floor(min / 60), m = min % 60; return h && m ? `${h} ชม. ${m} นาที` : h ? `${h} ชม.` : `${m} นาที`; };
 
 /** สิทธิ์บันทึก: แอดมิน · MC เจ้าของรอบ · คนที่รับไลฟ์แทน (ตามบันทึกล่าสุด) — ฝั่งเซิร์ฟเวอร์ตรวจซ้ำพร้อม PIN */
 export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, report?: Pick<LiveReport, "liveHostId"> | null) {
@@ -132,6 +209,8 @@ export interface ReportRow {
   host_id: string; host_name: string; status: ReportStatus; live_host_id: string; live_host_name: string;
   actual_start: string | null; actual_end: string | null; sales: number | string | null; note: string | null;
   recorded_by: string; recorded_by_name: string; updated_at: string;
+  relive_min1?: number | null; relive_min2?: number | null; relive_sales1?: number | string | null; relive_sales2?: number | string | null;
+  commission?: number | string | null; commission_rate?: number | string | null; commission_in_hours?: boolean | null;
 }
 
 export function fromRow(r: ReportRow): LiveReport {
@@ -139,28 +218,38 @@ export function fromRow(r: ReportRow): LiveReport {
     scheduleId: r.schedule_id, platform: r.platform, shopId: r.shop_id, shopName: r.shop_name, date: r.date,
     startTime: r.start_time, endTime: r.end_time, hostId: r.host_id, hostName: r.host_name, status: r.status,
     liveHostId: r.live_host_id, liveHostName: r.live_host_name, actualStart: r.actual_start, actualEnd: r.actual_end,
-    sales: r.sales == null ? null : Number(r.sales), note: r.note ?? "", recordedBy: r.recorded_by, recordedByName: r.recorded_by_name, updatedAt: r.updated_at,
+    sales: r.sales == null ? null : Number(r.sales),
+    reliveMin1: r.relive_min1 ?? null, reliveMin2: r.relive_min2 ?? null,
+    reliveSales1: r.relive_sales1 == null ? null : Number(r.relive_sales1), reliveSales2: r.relive_sales2 == null ? null : Number(r.relive_sales2),
+    commission: r.commission == null ? null : Number(r.commission), commissionRate: r.commission_rate == null ? null : Number(r.commission_rate),
+    commissionInHours: r.commission_in_hours ?? null,
+    note: r.note ?? "", recordedBy: r.recorded_by, recordedByName: r.recorded_by_name, updatedAt: r.updated_at,
   };
 }
 
 /** ข้อมูลที่ส่งให้ฟังก์ชัน gl_save_report */
 export function toPayload(s: Schedule, v: ReportInput, liveHostName: string) {
-  const lived = v.status === "DONE" || v.status === "PARTIAL";
+  const relive = v.status === "RELIVE";
+  const s1 = relive ? parseSales(v.sales1) : null, s2 = relive ? parseSales(v.sales2) : null;
   return {
     schedule_id: s.id, platform: s.platform, shop_id: s.shopId, shop_name: s.shopName, date: s.date, start_time: s.startTime, end_time: s.endTime,
     host_id: ownerOf(s), host_name: s.origHostName ?? s.hostName,
     status: v.status, live_host_id: v.liveHostId, live_host_name: liveHostName,
     actual_start: v.status === "PARTIAL" ? v.actualStart : null, actual_end: v.status === "PARTIAL" ? v.actualEnd : null,
-    sales: lived ? parseSales(v.sales) : null, note: v.note.trim(),
+    sales: relive ? (s1 ?? 0) + (s2 ?? 0) : isLived(v.status) ? parseSales(v.sales) : null, note: v.note.trim(),
+    relive_min1: relive ? Number(v.reliveMin1) : null, relive_min2: relive ? Number(v.reliveMin2) : null,
+    relive_sales1: s1, relive_sales2: s2,
   };
 }
 
 /** ค่าเริ่มต้นของฟอร์ม */
 export function initialInput(s: Schedule, nowAbs: number): ReportInput {
   const r = s.report;
-  if (r) return { status: r.status, liveHostId: r.liveHostId, actualStart: r.actualStart ?? s.startTime, actualEnd: r.actualEnd ?? s.endTime, sales: r.sales == null ? "" : String(r.sales), note: r.note };
+  const str = (n: number | null | undefined) => (n == null ? "" : String(n));
+  if (r) return { status: r.status, liveHostId: r.liveHostId, actualStart: r.actualStart ?? s.startTime, actualEnd: r.actualEnd ?? s.endTime, sales: r.status === "RELIVE" ? "" : str(r.sales), note: r.note,
+    reliveMin1: str(r.reliveMin1), reliveMin2: str(r.reliveMin2), sales1: str(r.reliveSales1), sales2: str(r.reliveSales2) };
   const started = absInterval(s)[0] <= nowAbs;
-  return { status: started ? "DONE" : "HANDOVER", liveHostId: started ? s.hostId : "", actualStart: s.startTime, actualEnd: s.endTime, sales: "", note: "" };
+  return { status: started ? "DONE" : "HANDOVER", liveHostId: started ? s.hostId : "", actualStart: s.startTime, actualEnd: s.endTime, sales: "", note: "", reliveMin1: "", reliveMin2: "", sales1: "", sales2: "" };
 }
 
 /** ระยะเวลาไลฟ์จริง (นาที) ของรอบที่ไลฟ์ไม่ครบ */

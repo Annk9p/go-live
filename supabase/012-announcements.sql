@@ -1,5 +1,5 @@
--- GO LIVE · ขั้นที่ 12 (ร่าง): ประกาศ + การรับทราบรายบุคคล
--- สถานะ: DRAFT — ข้อเสนอเท่านั้น ยังไม่รันบนฐานข้อมูลจริง รอเจ้าของระบบอนุมัติ (BUSINESS_RULES P-17)
+-- GO LIVE · ขั้นที่ 12: ประกาศ + การรับทราบรายบุคคล
+-- อนุมัติโดยเจ้าของระบบ 2026-12-08 (BUSINESS_RULES P-17): แอดมินเท่านั้นที่สร้างประกาศได้ · ทุกคนต้องกดรับทราบเอง
 -- ต่อยอดแผนเดิมใน docs/DATABASE_ARCHITECTURE.md §3.6 (gl_announcements) ไม่สร้างโมเดลซ้ำ
 -- ต่างจากแผนเดิม 1 จุด: แยก "เปิดอ่าน" ออกจาก "รับทราบ" — การเปิดอ่านไม่ถือว่ารับทราบ
 --
@@ -8,7 +8,7 @@
 -- - รับทราบแล้วรับทราบเลย (ไม่มีการถอนรับทราบ) · กดซ้ำไม่ error
 -- - ประกาศที่ยังไม่รับทราบแสดงต่อไปจนกว่าจะกด · ดูย้อนหลังได้ทั้งหมด (ยกเว้นที่ถูกเก็บถาวร)
 -- - แอดมินเท่านั้นที่สร้าง/แก้ประกาศ · กลุ่มเป้าหมายเริ่มต้น = ทุกคน (audience ขยายภายหลังได้)
--- วิธีใช้ (หลังอนุมัติ): Supabase → SQL Editor → วางทั้งไฟล์ → Run (รันซ้ำได้ · ไม่ลบข้อมูล)
+-- วิธีใช้: Supabase → SQL Editor → วางทั้งไฟล์ → Run (รันซ้ำได้ · ไม่ลบข้อมูล)
 
 create table if not exists public.gl_announcements (
   id           bigserial primary key,
@@ -59,7 +59,8 @@ begin
       select jsonb_agg(jsonb_build_object(
         'id', a.id, 'title', a.title, 'body', a.body, 'priority', a.priority, 'requires_ack', a.requires_ack,
         'publish_at', a.publish_at, 'author', coalesce(x.display_name, a.created_by),
-        'read_at', r.read_at, 'acked_at', k.acked_at
+        'read_at', r.read_at, 'acked_at', k.acked_at,
+        'ack_count', case when u.role = 'ADMIN' then (select count(*) from public.gl_announcement_acks c where c.announcement_id = a.id) end
       ) order by a.publish_at desc)
       from public.gl_announcements a
       left join public.gl_users x on x.username = a.created_by

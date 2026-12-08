@@ -2122,3 +2122,116 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-mobile-schedule-links__more select { max-width: none; padding-right: 24px; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='%2386868b'%3E%3Cpath d='M16.3 8.3 12 12.6 7.7 8.3 6.3 9.7l5.7 5.7 5.7-5.7z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; }
   .ls-mobile-schedule-links a.is-active { border-color: transparent; background: linear-gradient(180deg, #ef2a44, var(--ls-live)); color: #fff; box-shadow: 0 6px 14px -4px rgb(225 18 45 / .45); }
 }
+
+/* ===== ประกาศ + การรับทราบ (หน้าแรก MC + หน้าประกาศ) ===== */
+.ls-ann-list, .ls-mc-home__ann-list { display: grid; gap: 10px; }
+.ls-ann-filter { margin-bottom: 14px; }
+.ls-ann-card { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; border: 1px solid #e8e8ed; border-left-width: 4px; border-radius: 14px; background: #fff; color: #0f2545; }
+.ls-ann-card.is-urgent { border-left-color: #e1122d; }
+.ls-ann-card.is-important { border-left-color: #dc7900; }
+.ls-ann-card.is-normal { border-left-color: #0f2545; }
+.ls-ann-card:not(.is-pending) { border-left-color: #e8e8ed; }
+.ls-ann-card__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ls-ann-card h3 { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.ls-ann-card__summary { margin: 0; color: #4a4a52; font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ls-ann-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: #86868b; font-size: 12px; }
+.ls-ann-card__meta span { display: inline-flex; align-items: center; gap: 3px; }
+.ls-ann-card__btn { align-self: flex-start; margin-top: 4px; min-height: 38px; padding: 0 16px; border: 1px solid #e8e8ed; border-radius: 999px; background: #fff; color: #0f2545; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ls-ann-card__btn.is-primary { border-color: transparent; background: linear-gradient(180deg, #ef2a44, #e1122d); color: #fff; box-shadow: 0 6px 14px -6px rgb(225 18 45 / .5); }
+.ls-ann-priority { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.ls-ann-priority.is-urgent { background: #fdecee; color: #c40f27; }
+.ls-ann-priority.is-important { background: #fff5dc; color: #b45f00; }
+.ls-ann-priority.is-normal { background: #eef1f6; color: #0f2545; }
+.ls-ann-acked { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: #17803d; font-size: 12px; font-weight: 600; }
+.ls-ann-modal { display: grid; gap: 12px; }
+.ls-ann-modal__title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ls-ann-modal__body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.ls-mc-home__count { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #e1122d; color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ls-mc-home__ann-empty > svg.ls-ok, .ls-mc-home__ann-empty > svg { color: #c7c7cc; }
+.ls-mc-home__ann-more { display: flex; align-items: center; justify-content: center; gap: 2px; min-height: 40px; color: #e1122d; font-size: 13px; font-weight: 600; text-decoration: none; }
+
+/* ===== บันทึกหลังจบไลฟ์: ครบเวลา / ไม่ครบเวลา / รีไลฟ์ ===== */
+/* 3 ปุ่มเรียงแถวเดียวทุกขนาดจอ · สีประจำผล: ครบ = เขียว · ไม่ครบ = ส้ม · รีไลฟ์ = น้ำเงิน */
+.ls-rchoices.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ls-rchoice.is-done { --rc: #17803d; --rc-soft: #e8f7ec; }
+.ls-rchoice.is-partial { --rc: #c76a00; --rc-soft: #fff5dc; }
+.ls-rchoice.is-relive { --rc: #2563eb; --rc-soft: #eef4ff; }
+.ls-rchoices.is-3 .ls-rchoice { flex-direction: column; justify-content: center; gap: 6px; padding: 12px 6px; min-height: 92px; text-align: center; }
+.ls-rchoices.is-3 .ls-rchoice span { align-items: center; }
+.ls-rchoices.is-3 .ls-rchoice strong { font-size: 13px; }
+.ls-rchoices.is-3 .ls-rchoice small { font-size: 11px; }
+.ls-rchoice[class*="is-"] > svg { box-sizing: content-box; padding: 7px; border-radius: 999px; background: var(--rc-soft, var(--omnix-surface-2)); color: var(--rc, currentColor); }
+.ls-rchoice.is-active[class*="is-"] { border-color: var(--rc, var(--ls-live)); background: var(--rc-soft, var(--omnix-accent-soft)); color: var(--rc, var(--ls-live)); box-shadow: inset 0 0 0 1px var(--rc, var(--ls-live)); }
+.ls-rchoice.is-active[class*="is-"] > svg { background: var(--rc, var(--ls-live)); color: #fff; }
+.ls-rchoice.is-active[class*="is-"] strong { color: var(--rc, var(--ls-live)); }
+.ls-rform__rule { margin: 2px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--omnix-surface-2); color: var(--omnix-fg-muted); line-height: 1.5; }
+.ls-rform__rule strong { color: var(--omnix-fg); font-weight: 600; }
+.ls-relive { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--omnix-space-3); }
+.ls-relive__round { display: grid; gap: var(--omnix-space-3); min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--omnix-border); border-radius: var(--omnix-radius-xl); }
+.ls-relive__round legend { padding: 0 6px; font-weight: 600; font-size: 13px; }
+.ls-relive__sum { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; padding: 10px 12px; border-radius: 10px; background: #e8f7ec; color: #17803d; font-size: 13px; }
+.ls-relive__sum.is-short { background: #fff5dc; color: #b45f00; }
+.ls-relive__sum strong { color: inherit; }
+.ls-unit-input { position: relative; display: flex; align-items: center; }
+.ls-unit-input .ox-control { padding-right: 52px; font-size: 18px; font-weight: 600; height: 44px; }
+.ls-unit-input > span { position: absolute; right: 12px; color: var(--omnix-fg-muted); font-size: 13px; pointer-events: none; }
+/* ค่าคอมที่ได้รับ (คำนวณสดใต้ยอดขาย) */
+.ls-commission { display: grid; gap: 6px; padding: 12px 14px; border-radius: var(--omnix-radius-xl); background: linear-gradient(135deg, #fff1f3 0%, #fff8ec 100%); border: 1px solid #ffd6dc; }
+.ls-commission__main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ls-commission__main span { font-size: 13px; font-weight: 600; color: var(--omnix-fg); }
+.ls-commission__main strong { font-size: 22px; font-weight: 700; color: #e1122d; letter-spacing: -.01em; }
+.ls-commission__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--omnix-fg-muted); }
+.ls-commission__tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-weight: 600; background: #e8f7ec; color: #17803d; }
+.ls-commission.is-out .ls-commission__tag { background: #f0ecff; color: #5b3fd6; }
+.ls-relive__comm { grid-column: 1 / -1; }
+.ls-relive__comm:empty { display: none; }
+.ls-report__comm { color: #e1122d; font-weight: 600; }
+.ls-sales__minis > div.is-comm { background: #fff1f3; }
+.ls-sales__minis > div.is-comm strong { color: #e1122d; }
+@media (max-width: 559px) {
+  .ls-rchoices.is-3 { gap: 6px; }
+  .ls-rchoices.is-3 .ls-rchoice { min-height: 84px; padding: 10px 4px; }
+  .ls-rchoices.is-3 .ls-rchoice strong { font-size: 12.5px; }
+  .ls-relive { grid-template-columns: 1fr; }
+}
+
+/* ===== แอดมิน: ค่าคอมมิชชัน MC ===== */
+.ls-comm-admin__block { display: grid; gap: var(--omnix-space-3); padding-top: var(--omnix-space-4); border-top: 1px solid var(--omnix-border); }
+.ls-comm-admin__h { font-size: 14px; font-weight: 600; margin: 0; }
+.ls-comm-admin__h small { font-weight: 400; font-size: 12px; }
+.ls-comm-admin__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ls-comm-admin__search { max-width: 220px; }
+.ls-pct { position: relative; display: flex; align-items: center; }
+.ls-pct .ox-control { padding-right: 28px; text-align: right; font-weight: 600; }
+.ls-pct > span[aria-hidden] { position: absolute; right: 10px; color: var(--omnix-fg-muted); font-size: 13px; pointer-events: none; }
+.ls-comm-grid { display: grid; gap: 6px; }
+.ls-comm-grid > div { display: grid; grid-template-columns: minmax(120px, 1.4fr) 1fr 1fr; gap: 8px; align-items: center; }
+.ls-comm-grid__head span { font-size: 12px; color: var(--omnix-fg-muted); font-weight: 600; }
+.ls-comm-grid__type { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ls-mctype { display: inline-flex; width: fit-content; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.ls-mctype.is-internal { background: #e8f0ff; color: #1d4ed8; }
+.ls-mctype.is-freelance { background: #fff1e0; color: #b45309; }
+.ls-comm-list { display: grid; gap: 6px; }
+.ls-comm-row { display: grid; grid-template-columns: minmax(140px, 1.3fr) auto 96px 96px minmax(140px, auto); gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--omnix-border); border-radius: var(--omnix-radius-xl); background: var(--omnix-surface); }
+.ls-comm-row.is-dirty { border-color: #e1122d; background: #fff8f9; }
+.ls-comm-row__who { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 600; }
+.ls-comm-row__who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-comm-row__pct { flex-direction: column; align-items: stretch; gap: 2px; }
+.ls-comm-row__pct small { font-size: 11px; color: var(--omnix-fg-muted); }
+.ls-comm-row__pct > span[aria-hidden] { top: auto; bottom: 9px; }
+.ls-comm-row__act { display: flex; justify-content: flex-end; gap: 6px; }
+.ls-seg-mini { display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--omnix-surface-2); }
+.ls-seg-mini button { border: 0; background: transparent; padding: 5px 10px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; color: var(--omnix-fg-muted); cursor: pointer; white-space: nowrap; }
+.ls-seg-mini button.is-active.is-internal { background: #1d4ed8; color: #fff; }
+.ls-seg-mini button.is-active.is-freelance { background: #d97706; color: #fff; }
+@media (max-width: 767px) {
+  .ls-comm-row { grid-template-columns: 1fr 1fr; }
+  .ls-comm-row__who { grid-column: 1 / -1; }
+  .ls-comm-row .ls-seg-mini { grid-column: 1 / -1; width: fit-content; }
+  .ls-comm-row__act { grid-column: 1 / -1; }
+  .ls-comm-admin__search { max-width: none; width: 100%; }
+}
+
+/* ป๊อปอัปที่สูงกว่าจอ (เช่น ฟอร์มรีไลฟ์บนมือถือ) เลื่อนดูได้ · สั้นกว่าจอยังอยู่กลางจอเหมือนเดิม */
+.ox-modal-mask { overflow-y: auto; overscroll-behavior: contain; place-items: start center; }
+.ox-modal-mask > .ox-modal { margin-block: auto; }

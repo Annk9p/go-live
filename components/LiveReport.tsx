@@ -1,16 +1,90 @@
 "use client";
-// บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบ / ไม่ครบเวลา) · สิทธิ์ตามบัญชีที่ล็อกอิน
+// บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบเวลา / ไม่ครบเวลา / รีไลฟ์) · สิทธิ์ตามบัญชีที่ล็อกอิน
+// กติกาเวลา (ขั้นต่ำต่อ 2 ชม. · ก่อน/เลทได้กี่นาที) มาจากค่าที่แอดมินตั้ง (gl_settings · supabase/013)
 import { useEffect, useMemo, useState } from "react";
 import { storage } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
-import { actualMinutes, canRecord, fmtBaht, initialInput, needsReport, ownerOf, REPORT_LABEL, toPayload, validateReport, type LiveReport, type ReportInput, type ReportStatus } from "@/lib/live-report";
-import { backend, errorText } from "@/lib/backend";
+import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
+import { backend, errorText, session } from "@/lib/backend";
+import { commissionFor, DEFAULT_COMMISSION, effectiveRate, fmtClock, fmtRate, type CommissionDefaults, type McRate } from "@/lib/commission";
 import { Button, Field, PlatformMark, useToast } from "./ui";
-import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Time } from "./icons";
+import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
 
 const nowAbsMin = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
+const hhmmOf = (abs: number) => { const m = ((abs % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+/** กติกาเวลาบันทึกไลฟ์ (โหลดครั้งเดียวต่อการเปิดแอป) · installed = ฐานข้อมูลมี supabase/013 แล้ว (ใช้รีไลฟ์ได้) */
+type RulesState = { rules: ReportRules; installed: boolean; loaded: boolean };
+let rulesCache: RulesState | null = null;
+export function useReportRules(): RulesState & { reload(): Promise<void> } {
+  const [v, setV] = useState<RulesState>(rulesCache ?? { rules: DEFAULT_RULES, installed: false, loaded: false });
+  const reload = async () => {
+    const r = await backend.reportRules();
+    rulesCache = r.ok ? { rules: r.rules, installed: true, loaded: true } : { rules: DEFAULT_RULES, installed: false, loaded: true };
+    setV(rulesCache);
+  };
+  useEffect(() => { if (!rulesCache) void reload(); }, []);
+  return { ...v, reload };
+}
+
+/** ค่าคอม (supabase/014): % ที่ใช้ได้ (แอดมิน = ทุกคน · MC = ของตัวเอง) + เวลาทำงานของบริษัท · installed = ติดตั้งแล้ว */
+type CommissionState = { defaults: CommissionDefaults; rates: McRate[]; installed: boolean; loaded: boolean };
+// ผูกกับ token ของบัญชีที่ล็อกอิน: ออกจากระบบแล้วเข้าบัญชีอื่นในแท็บเดิมจะโหลดใหม่ (ไม่เห็น % ของบัญชีก่อน)
+let commissionCache: (CommissionState & { token: string | null }) | null = null;
+const commissionNow = () => (commissionCache && commissionCache.token === session.get() ? commissionCache : null);
+let commissionLoading: Promise<void> | null = null;
+const commissionListeners = new Set<(v: CommissionState) => void>();
+async function reloadCommission() {
+  const token = session.get();
+  const [st, rt] = await Promise.all([backend.commissionSettings(), backend.commissionRates()]);
+  commissionCache = {
+    token,
+    defaults: st.ok ? st.defaults : DEFAULT_COMMISSION,
+    rates: rt.ok ? rt.rates : [],
+    installed: st.ok && st.installed && rt.ok,
+    loaded: true,
+  };
+  commissionListeners.forEach((f) => f(commissionCache!));
+}
+export function useCommission(): CommissionState & { reload(): Promise<void> } {
+  const [v, setV] = useState<CommissionState>(commissionNow() ?? { defaults: DEFAULT_COMMISSION, rates: [], installed: false, loaded: false });
+  useEffect(() => {
+    commissionListeners.add(setV);
+    const cached = commissionNow();
+    if (cached) setV(cached);
+    else commissionLoading ??= reloadCommission().finally(() => { commissionLoading = null; });
+    return () => { commissionListeners.delete(setV); };
+  }, []);
+  return { ...v, reload: reloadCommission };
+}
+
+/** กล่อง "ค่าคอมที่ได้รับ" ใต้ยอดขาย — คำนวณสดตามยอดที่กรอก (ยอดจริงคิดที่เซิร์ฟเวอร์ตอนบันทึก) */
+function CommissionPreview({ s, liveHostId, sales }: { s: Schedule; liveHostId: string; sales: number | null }) {
+  const { me } = useStore();
+  const c = useCommission();
+  const isAdmin = me.role === "ADMIN";
+  // เห็นเฉพาะคนที่ไลฟ์รอบนี้ และแอดมิน
+  if (!c.loaded || !c.installed || !(isAdmin || me.id === liveHostId)) return null;
+  const row = c.rates.find((x) => x.hostId === liveHostId);
+  if (!isAdmin && !row) return null;
+  const rate = effectiveRate(row, c.defaults);
+  const res = commissionFor(s.startTime, sales != null && Number.isFinite(sales) ? sales : 0, rate, c.defaults)!;
+  const hours = `${fmtClock(c.defaults.workStart)}–${fmtClock(c.defaults.workEnd)}`;
+  return (
+    <div className={`ls-commission${res.inHours ? " is-in" : " is-out"}`} aria-live="polite">
+      <div className="ls-commission__main">
+        <span>ค่าคอมที่ได้รับ</span>
+        <strong className="ox-num">{fmtBaht(res.amount)}</strong>
+      </div>
+      <div className="ls-commission__meta ox-xs">
+        <span className="ls-commission__tag">{res.inHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(res.rate)}</span>
+        <span>เริ่ม {s.startTime} · เวลาทำงาน {hours}</span>
+      </div>
+    </div>
+  );
+}
 
 /** ป้ายสถานะผลไลฟ์แบบสั้น (ใช้ในรายการ) */
 export function ReportBadge({ s, pending }: { s: Schedule; pending?: boolean }) {
@@ -19,6 +93,7 @@ export function ReportBadge({ s, pending }: { s: Schedule; pending?: boolean }) 
   const sales = r.sales != null ? ` · ${fmtBaht(r.sales)}` : "";
   if (r.status === "DONE") return <span className="ox-badge ox-badge--success ox-num">{REPORT_LABEL.DONE}{sales}</span>;
   if (r.status === "PARTIAL") return <span className="ox-badge ox-badge--warning ox-num">ไม่ครบเวลา{sales}</span>;
+  if (r.status === "RELIVE") return <span className="ox-badge ox-badge--info ox-num">{REPORT_LABEL.RELIVE}{sales}</span>;
   if (r.status === "CANCELLED") return <span className="ox-badge">ยกเลิก</span>;
   return <span className="ox-badge ox-badge--info">ส่งต่อ → {r.liveHostName}</span>;
 }
@@ -48,7 +123,13 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       ) : (
         <dl className="ls-report__kv">
           {r.sales != null && <><dt>ยอดขาย</dt><dd className="ls-report__sales ox-num">{fmtBaht(r.sales)}</dd></>}
-          {r.status === "PARTIAL" && r.actualStart && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{r.actualStart} – {r.actualEnd} ({fmtHours(actualMinutes(r) ?? 0)})</dd></>}
+          {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm ox-num">{fmtBaht(r.commission)}{r.commissionRate != null && <span className="ox-muted"> · {r.commissionInHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(r.commissionRate)}</span>}</dd></>}
+          {r.status === "PARTIAL" && r.actualStart && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{r.actualStart} – {r.actualEnd} ({fmtMin(countedMinutes(s, r) ?? 0)})</dd></>}
+          {r.status === "RELIVE" && <>
+            <dt>รอบแรก</dt><dd className="ox-num">{fmtMin(r.reliveMin1 ?? 0)}{r.reliveSales1 != null && ` · ${fmtBaht(r.reliveSales1)}`}</dd>
+            <dt>รอบที่ 2</dt><dd className="ox-num">{fmtMin(r.reliveMin2 ?? 0)}{r.reliveSales2 != null && ` · ${fmtBaht(r.reliveSales2)}`}</dd>
+            <dt>รวมเวลา</dt><dd className="ox-num">{fmtMin(countedMinutes(s, r) ?? 0)}</dd>
+          </>}
           {r.liveHostId !== r.hostId && <><dt>{r.status === "HANDOVER" ? "ส่งต่อให้" : "ไลฟ์แทนโดย"}</dt><dd>{r.liveHostName} <span className="ox-muted">(แทน {r.hostName})</span></dd></>}
           {r.note && <><dt>หมายเหตุ</dt><dd className="ls-report__note">{r.note}</dd></>}
           <dt>บันทึกโดย</dt><dd className="ox-xs ox-muted">{r.recordedByName} · {fmtTs(r.updatedAt)}</dd>
@@ -65,14 +146,16 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
 
 /** ยกเลิก / ส่งต่อ ไม่ต้องบันทึกในแอป: ทีมแก้ที่ชีตต้นทาง (ลบชื่อ/เปลี่ยนชื่อ MC) แล้วตารางอัปเดตตามรอบซิงก์ */
 const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: typeof CheckCircle }[] = [
-  { value: "DONE", label: "ไลฟ์ครบ", hint: "ตามเวลาที่กำหนด", icon: CheckCircle },
+  { value: "DONE", label: "ไลฟ์ครบเวลา", hint: "ไม่ต้องกรอกเวลา", icon: CheckCircle },
   { value: "PARTIAL", label: "ไลฟ์ไม่ครบเวลา", hint: "ระบุเวลาจริง", icon: Time },
+  { value: "RELIVE", label: "รีไลฟ์", hint: "ขึ้นไลฟ์ 2 รอบใน slot", icon: Refresh },
 ];
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
 export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
   const { membersById, putReport, dropReport } = useStore();
   const toast = useToast();
+  const { rules, installed, loaded } = useReportRules();
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
   const owner = ownerOf(s);
@@ -80,18 +163,24 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const liveHostId = s.report?.liveHostId ?? owner;
   const [v, setV] = useState<ReportInput>(() => {
     const x = initialInput(s, nowAbs);
-    return x.status === "DONE" || x.status === "PARTIAL" ? x : { ...x, status: "DONE" };
+    return isLived(x.status) ? x : { ...x, status: "DONE" };
   });
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const set = <K extends keyof ReportInput>(k: K, val: ReportInput[K]) => setV((x) => ({ ...x, [k]: val }));
-  const errs = touched ? validateReport({ ...s, hostId: owner }, v, nowAbs) : {};
-  const lived = v.status === "DONE" || v.status === "PARTIAL";
+  const errs = touched ? validateReport({ ...s, hostId: owner }, v, nowAbs, rules) : {};
+  const [slotStart, slotEnd] = absInterval(s);
+  const need = requiredMinutes(slotMinutes(s), rules);
+  // รีไลฟ์ต้องใช้ฐานข้อมูลที่รัน supabase/013 แล้ว (ยังไม่รัน = ซ่อนตัวเลือก · บันทึกเดิมที่เป็นรีไลฟ์ยังแสดง)
+  const options = STATUS_OPTIONS.filter((o) => o.value !== "RELIVE" || installed || !loaded || s.report?.status === "RELIVE");
+  const reliveTotal = (Number(v.reliveMin1) || 0) + (Number(v.reliveMin2) || 0);
+  const reliveSales = (parseSales(v.sales1) ?? 0) + (parseSales(v.sales2) ?? 0);
+  const reliveShort = v.status === "RELIVE" && reliveTotal > 0 && reliveTotal < need;
 
   async function submit() {
     setTouched(true);
-    const e = validateReport({ ...s, hostId: owner }, v, nowAbs);
+    const e = validateReport({ ...s, hostId: owner }, v, nowAbs, rules);
     if (Object.keys(e).length) return;
     setBusy(true);
     const liveName = membersById.get(liveHostId)?.name ?? liveHostId;
@@ -118,8 +207,8 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
     <form className="ls-rform" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <fieldset className="ls-rform__status">
         <legend className="ox-label ox-label--required">ผลของรอบนี้</legend>
-        <div className="ls-rchoices" role="radiogroup">
-          {STATUS_OPTIONS.map((o) => {
+        <div className={`ls-rchoices${options.length === 3 ? " is-3" : ""}`} role="radiogroup">
+          {options.map((o) => {
             const disabled = !started;
             const Ico = o.icon;
             return (
@@ -132,6 +221,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
           })}
         </div>
         {errs.status && <span className="ox-error">{errs.status}</span>}
+        <p className="ls-rform__rule ox-xs">เวลาขั้นต่ำรอบนี้ <strong>{fmtMin(need)}</strong> · ขึ้นไลฟ์ก่อน/ลงหลังเวลาได้ไม่เกิน <strong>{rules.graceMin} นาที</strong> ({hhmmOf(slotStart - rules.graceMin)}–{hhmmOf(slotEnd + rules.graceMin)})</p>
       </fieldset>
 
 
@@ -144,7 +234,31 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         </div>
       )}
 
-      {lived && (
+      {v.status === "RELIVE" && (
+        <div className="ls-relive">
+          {([1, 2] as const).map((n) => {
+            const mk = n === 1 ? "reliveMin1" : "reliveMin2", sk = n === 1 ? "sales1" : "sales2";
+            return (
+              <fieldset key={n} className="ls-relive__round">
+                <legend>{n === 1 ? "ไลฟ์รอบแรก" : "ไลฟ์รอบที่ 2"}</legend>
+                <Field label="ไลฟ์กี่นาที" required htmlFor={`r-m${n}`} error={errs[mk]}>
+                  <div className="ls-unit-input"><input id={`r-m${n}`} className="ox-control ox-num" inputMode="numeric" autoComplete="off" placeholder="0" value={v[mk]} onChange={(e) => set(mk, e.target.value.replace(/\D/g, "").slice(0, 4))} aria-invalid={!!errs[mk]} /><span aria-hidden>นาที</span></div>
+                </Field>
+                <Field label="ยอดขาย (บาท)" required htmlFor={`r-s${n}`} error={errs[sk]}>
+                  <div className="ls-money"><span aria-hidden>฿</span><input id={`r-s${n}`} className="ox-control ox-num" inputMode="decimal" autoComplete="off" placeholder="0" value={v[sk]} onChange={(e) => set(sk, e.target.value.replace(/[^\d.,]/g, ""))} aria-invalid={!!errs[sk]} /></div>
+                </Field>
+              </fieldset>
+            );
+          })}
+          <div className={`ls-relive__sum${reliveShort ? " is-short" : ""}`}>
+            <span>รวมเวลา <strong className="ox-num">{fmtMin(reliveTotal)}</strong>{reliveTotal > 0 && (reliveShort ? ` · ไม่ถึงขั้นต่ำ ${fmtMin(need)}` : " · ถึงขั้นต่ำแล้ว")}</span>
+            <span>ยอดรวม <strong className="ox-num">{fmtBaht(reliveSales)}</strong></span>
+          </div>
+          <div className="ls-relive__comm"><CommissionPreview s={s} liveHostId={liveHostId} sales={reliveSales} /></div>
+        </div>
+      )}
+
+      {(v.status === "DONE" || v.status === "PARTIAL") && (
         <Field label="ยอดขาย (บาท)" required htmlFor="r-sales" error={errs.sales} help="ไม่มียอดให้ใส่ 0">
           <div className="ls-money">
             <span aria-hidden>฿</span>
@@ -153,8 +267,10 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         </Field>
       )}
 
-      <Field label={v.status === "PARTIAL" ? "เหตุผลที่ไลฟ์ไม่ครบ" : "หมายเหตุ"} required={v.status === "PARTIAL"} htmlFor="r-note" error={errs.note}>
-        <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "PARTIAL" ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
+      {(v.status === "DONE" || v.status === "PARTIAL") && <CommissionPreview s={s} liveHostId={liveHostId} sales={parseSales(v.sales)} />}
+
+      <Field label={v.status === "PARTIAL" || reliveShort ? "เหตุผลที่ไลฟ์ไม่ครบ" : "หมายเหตุ"} required={v.status === "PARTIAL" || reliveShort} htmlFor="r-note" error={errs.note}>
+        <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "PARTIAL" || reliveShort ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
       </Field>
 
       <div className="ls-rform__foot">
@@ -200,7 +316,9 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
       x.total += s.report!.sales!; x.count++; shops.set(s.shopId, x);
     }
     const pending = inMonth.filter((s) => needsReport(s, nowAbs)).length;
-    return { total, count: withSales.length, week, shops: [...shops.values()].sort((a, b) => b.total - a.total), pending };
+    const withComm = inMonth.filter((s) => s.report?.commission != null);
+    const commission = withComm.length ? withComm.reduce((a, s) => a + s.report!.commission!, 0) : null;
+    return { total, count: withSales.length, week, shops: [...shops.values()].sort((a, b) => b.total - a.total), pending, commission };
   }, [mine, month, today, shopsById]);
 
   if (reportsState === "off") return null;
@@ -230,6 +348,7 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
             <div><span>รอบที่บันทึก</span><strong className="ox-num">{stat.count}</strong></div>
             <div><span>เฉลี่ย/รอบ</span><strong className="ox-num">{stat.count ? fmtBaht(Math.round(stat.total / stat.count)) : "—"}</strong></div>
             {month === today.slice(0, 7) && <div><span>สัปดาห์นี้</span><strong className="ox-num">{fmtBaht(stat.week)}</strong></div>}
+            {stat.commission != null && <div className="is-comm"><span>ค่าคอมรวม</span><strong className="ox-num">{fmtBaht(Math.round(stat.commission * 100) / 100)}</strong></div>}
           </div>
           {stat.shops.length > 0 && (
             <ul className="ls-sales__shops">

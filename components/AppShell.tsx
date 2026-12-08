@@ -282,6 +282,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
         )}
 
         <div className="ls-nav-label">{t("ช่วยเหลือ", "Help")}</div>
+        <NavItem href="/announcements" icon={<MegaphoneOutline size={16} />}>{t("ประกาศ", "Announcements")}</NavItem>
         <NavItem href="/feedback" icon={<ChatIcon size={16} />}
           badge={isAdmin && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={t(`${newFeedback} ข้อความใหม่`, `${newFeedback} new messages`)}>{newFeedback}</span> : null}>
           {isAdmin ? t("ข้อความจากทีม", "Team messages") : t("แจ้งปัญหา / ติดต่อ", "Report a problem")}

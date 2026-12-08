@@ -3,7 +3,12 @@ import { Cog } from "@/components/icons";
 import { useStore } from "@/lib/store";
 import { fmtTs } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
-import { Button, Card, Field, PageHead, SectionTitle, Toggle, useAction } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { Button, Card, Field, PageHead, SectionTitle, Toggle, useAction, useToast } from "@/components/ui";
+import { useReportRules } from "@/components/LiveReport";
+import { CommissionCard } from "@/components/CommissionSettings";
+import { backend, errorText, RULE_KEYS } from "@/lib/backend";
+import { fmtMin, type ReportRules } from "@/lib/live-report";
 
 export default function SettingsPage() {
   return <AdminOnly><Settings /></AdminOnly>;
@@ -52,6 +57,10 @@ function Settings() {
         </Card>
       </div>
 
+      <ReportRulesCard />
+
+      <CommissionCard />
+
       <Card>
         <SectionTitle title="ข้อมูลตัวอย่าง (Mock Data)" />
         {db.published ? (
@@ -75,5 +84,51 @@ function Settings() {
         </div>
       </section>
     </>
+  );
+}
+
+/** กติกาเวลาบันทึกหลังจบไลฟ์ — เก็บที่ฐานข้อมูล (gl_settings) มีผลกับทุกคนทันที */
+function ReportRulesCard() {
+  const { rules, installed, loaded, reload } = useReportRules();
+  const toast = useToast();
+  const [draft, setDraft] = useState({ minPer2h: String(rules.minPer2h), graceMin: String(rules.graceMin) });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setDraft({ minPer2h: String(rules.minPer2h), graceMin: String(rules.graceMin) }); }, [rules.minPer2h, rules.graceMin]);
+  const save = async () => {
+    setBusy(true);
+    for (const name of ["minPer2h", "graceMin"] as (keyof ReportRules)[]) {
+      const value = Number(draft[name]);
+      if (value === rules[name]) continue;
+      const r = await backend.setReportRule(name, value);
+      if (!r.ok) {
+        setBusy(false);
+        toast("danger", r.error === "BAD_DATA" ? `ค่าต้องเป็นจำนวนเต็ม ${RULE_KEYS[name].min}–${RULE_KEYS[name].max} นาที` : errorText(r));
+        return;
+      }
+    }
+    await reload();
+    setBusy(false);
+    toast("success", "บันทึกกติกาเวลาแล้ว");
+  };
+  const min = Number(draft.minPer2h) || 0;
+  return (
+    <Card>
+      <SectionTitle title="กติกาเวลาบันทึกหลังจบไลฟ์" />
+      {loaded && !installed ? (
+        <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งส่วนนี้ — รัน supabase/013-live-report-relive.sql ใน Supabase ก่อน (ระหว่างนี้ใช้ค่าเริ่มต้น 1 ชม. 50 นาที ต่อ 2 ชม. · ก่อน/เลทได้ 10 นาที)</div>
+      ) : (
+        <>
+          <div className="ls-two-col">
+            <Field label="เวลาขั้นต่ำต่อทุก 2 ชม. ของ slot (นาที)" htmlFor="rr-min" help={`ตอนนี้ ${fmtMin(min)} · slot 4 ชม. ต้องไลฟ์อย่างน้อย ${fmtMin(Math.ceil(min * 2))}`}>
+              <input id="rr-min" className="ox-control ox-num" inputMode="numeric" value={draft.minPer2h} onChange={(e) => setDraft((d) => ({ ...d, minPer2h: e.target.value.replace(/\D/g, "").slice(0, 3) }))} />
+            </Field>
+            <Field label="ขึ้นไลฟ์ก่อนเวลา / ลงเลทได้ไม่เกิน (นาที)" htmlFor="rr-grace" help="นับเวลาส่วนนี้รวมเป็นเวลาไลฟ์ด้วย">
+              <input id="rr-grace" className="ox-control ox-num" inputMode="numeric" value={draft.graceMin} onChange={(e) => setDraft((d) => ({ ...d, graceMin: e.target.value.replace(/\D/g, "").slice(0, 2) }))} />
+            </Field>
+          </div>
+          <div className="ox-row"><Button variant="primary" disabled={busy || !loaded} onClick={() => void save()}>{busy ? "กำลังบันทึก…" : "บันทึกกติกาเวลา"}</Button></div>
+        </>
+      )}
+    </Card>
   );
 }

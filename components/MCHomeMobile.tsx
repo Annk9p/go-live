@@ -11,10 +11,13 @@ import { Avatar, PlatformMark } from "./ui";
 import { CalendarDaysOutline, MegaphoneOutline } from "./MobileNavIcons";
 import { CheckCircle, ChevronRight, Time, Video } from "./icons";
 import { mcHomeOverview, countdownText, RECENT_LIMIT } from "@/lib/mc-home";
+import { pendingAcks, type Announcement } from "@/lib/announcements";
+import { AnnouncementCard, AnnouncementModal, useAnnouncements } from "./Announcements";
 import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
+const ANN_LIMIT = 3;
 
 export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: string): void }) {
   const { me, isAdmin, shopsById } = useStore();
@@ -22,6 +25,9 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
   const { setMode } = useMobileNavMode();
   const router = useRouter();
   const [clock, setClock] = useState<Date | null>(null);
+  const ann = useAnnouncements();
+  const pending = useMemo(() => pendingAcks(ann.items), [ann.items]);
+  const [openAnn, setOpenAnn] = useState<Announcement | null>(null);
   useEffect(() => {
     const tick = () => setClock(new Date());
     tick();
@@ -121,19 +127,32 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
         </ul>}
       </section>
 
-      {/* 5. ประกาศ — หลังบ้านยังไม่มีตารางประกาศ/การรับทราบ (ร่าง Data Model: supabase/012-announcements.DRAFT.sql) */}
+      {/* 5. ประกาศที่ยังไม่รับทราบ (supabase/012-announcements.sql) — เปิดอ่านไม่ถือว่ารับทราบ ต้องกดปุ่มรับทราบ */}
       <section className="ls-mc-card ls-mc-home__announcements" aria-labelledby="mc-ann-h">
         <div className="ls-mc-home__section-head">
-          <h2 id="mc-ann-h"><MegaphoneOutline size={20} />{t("ประกาศ", "Announcements")}</h2>
+          <h2 id="mc-ann-h"><MegaphoneOutline size={20} />{t("ประกาศ", "Announcements")}
+            {ann.unacked > 0 && <span className="ls-mc-home__count" aria-label={t(`ยังไม่รับทราบ ${ann.unacked} ประกาศ`, `${ann.unacked} to acknowledge`)}>{ann.unacked}</span>}</h2>
           <Link href="/announcements">{t("ดูทั้งหมด", "View all")}<ChevronRight size={16} /></Link>
         </div>
-        <div className="ls-mc-home__ann-empty">
-          <MegaphoneOutline size={26} />
-          <strong>{t("ระบบประกาศกำลังจะเปิดใช้งาน", "Announcements are coming soon")}</strong>
-          <span>{t("ประกาศที่ต้องกดรับทราบจะแสดงที่นี่", "Announcements to acknowledge will show up here")}</span>
-          <span className="ls-mc-home__soon-tag">Coming Soon</span>
-        </div>
+        {ann.state === "loading" ? <div className="ox-skeleton" style={{ height: 96 }} />
+          : ann.state === "not_ready" ? <div className="ls-mc-home__ann-empty">
+            <MegaphoneOutline size={26} />
+            <strong>{t("ระบบประกาศกำลังจะเปิดใช้งาน", "Announcements are coming soon")}</strong>
+            <span>{t("ประกาศที่ต้องกดรับทราบจะแสดงที่นี่", "Announcements to acknowledge will show up here")}</span>
+            <span className="ls-mc-home__soon-tag">Coming Soon</span>
+          </div>
+          : ann.state === "error" ? <div className="ox-alert ox-alert--danger" role="alert">{ann.error} <button type="button" className="ox-btn ox-btn--secondary ox-btn--sm" onClick={() => void ann.reload()}>{t("โหลดใหม่", "Retry")}</button></div>
+          : pending.length === 0 ? <div className="ls-mc-home__ann-empty">
+            <CheckCircle size={26} />
+            <strong>{t("รับทราบครบทุกประกาศแล้ว", "You're all caught up")}</strong>
+            <span>{t("ดูประกาศย้อนหลังได้ที่ “ดูทั้งหมด”", "See past announcements in “View all”")}</span>
+          </div>
+          : <div className="ls-mc-home__ann-list">
+            {pending.slice(0, ANN_LIMIT).map((a) => <AnnouncementCard key={a.id} a={a} onOpen={() => setOpenAnn(a)} />)}
+            {pending.length > ANN_LIMIT && <Link className="ls-mc-home__ann-more" href="/announcements">{t(`ยังไม่รับทราบอีก ${pending.length - ANN_LIMIT} ประกาศ`, `${pending.length - ANN_LIMIT} more to acknowledge`)}<ChevronRight size={16} /></Link>}
+          </div>}
       </section>
+      {openAnn && <AnnouncementModal a={openAnn} onClose={() => setOpenAnn(null)} onChanged={() => void ann.reload()} />}
     </>}
   </div>;
 }
