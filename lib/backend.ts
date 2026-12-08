@@ -1,9 +1,12 @@
 // เชื่อมต่อ Supabase (เรียก REST ตรงด้วย fetch ไม่ต้องติดตั้งไลบรารี)
 // ทุกอย่างต้องล็อกอิน: เข้าสู่ระบบด้วยชื่อผู้ใช้ + รหัสผ่าน → ได้ token → ส่ง token ทุกครั้งที่เรียกฟังก์ชัน gl_* (supabase/003-login.sql)
-import { DEFAULT_RULES, fromRow, type LiveReport, type ReportRow, type ReportRules } from "./live-report";
+import { DEFAULT_RULES, fromRow, startAbs, type LiveReport, type ReportRow, type ReportRules } from "./live-report";
+import { actionFromRow, cancelLeadOf, type SlotAction, type SlotActionRow } from "./slot-actions";
+import { absInterval } from "./time";
+import type { Schedule } from "./types";
 import type { PublishedData } from "./published";
 import { storage } from "./storage";
-import { COMMISSION_KEYS, commissionFor, effectiveRate, toCommissionDefaults, validRate, validSetting, type CommissionDefaults, type McRate, type McType } from "./commission";
+import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, validSchedule, validValue, type CommissionConfig, type McType, type WorkDays, type WorkSchedule } from "./commission";
 import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Announcement, type AnnouncementInput, type DevAnnouncementStore } from "./announcements";
 
 /** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
@@ -17,7 +20,7 @@ export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "sup
 export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
-  | "BAD_STATUS" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY";
+  | "BAD_STATUS" | "TOO_LATE" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY";
 export type FeedbackKind = "BUG" | "IDEA" | "CONTACT";
 export type FeedbackStatus = "NEW" | "SEEN" | "DONE";
 export type FeedbackItem = {
@@ -43,6 +46,7 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   HOST_TAKEN: "MC คนนี้มีบัญชีอยู่แล้ว",
   NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
+  TOO_LATE: "รอบนี้เริ่มไปแล้ว ทำรายการนี้ไม่ได้",
   BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
   BAD_IMAGE: "ไฟล์รูปไม่ถูกต้องหรือใหญ่เกินไป ลองเลือกรูปอื่น",
   TOO_MANY: "ส่งข้อความถี่เกินไป ลองใหม่อีกครั้งในอีกสักครู่",
@@ -101,20 +105,30 @@ const DEV_STARTS = "live-schedule:dev-starts";
 const DEV_ANNOUNCEMENTS = "live-schedule:dev-announcements";
 const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
-type RateRow = { host_id: string; mc_type: McType; rate_in: number | string | null; rate_out: number | string | null };
+const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
+const devSlotActions = () => storage.get<Record<string, SlotActionRow>>(DEV_SLOT_ACTIONS) ?? {};
+type TypeRow = { host_id: string; mc_type: McType; work_days?: WorkDays; work_start?: number; work_end?: number };
+/** ประเภท + วัน-เวลาทำงานของ MC หนึ่งคน */
+export type McProfile = { type: McType; schedule: WorkSchedule };
+const toProfile = (x: TypeRow | undefined): McProfile => {
+  const s = { days: x?.work_days ?? DEFAULT_SCHEDULE.days, start: Number(x?.work_start ?? DEFAULT_SCHEDULE.start), end: Number(x?.work_end ?? DEFAULT_SCHEDULE.end) };
+  return { type: x?.mc_type === "FREELANCE" ? "FREELANCE" : "INTERNAL", schedule: validSchedule(s) ? s : DEFAULT_SCHEDULE };
+};
 const numOrNull = (v: unknown) => (v == null || v === "" ? null : Number(v));
-const fromRateRow = (r: RateRow): McRate => ({ hostId: r.host_id, type: r.mc_type === "FREELANCE" ? "FREELANCE" : "INTERNAL", rateIn: numOrNull(r.rate_in), rateOut: numOrNull(r.rate_out) });
 const devSettings = () => storage.get<Record<string, unknown>>(DEV_SETTINGS) ?? {};
-const devRates = () => storage.get<Record<string, RateRow>>(DEV_COMMISSION) ?? {};
-/** เหมือน trigger _gl_report_commission ใน supabase/014 */
-function devWithCommission(row: ReportRow, old: ReportRow | undefined): ReportRow {
-  if (old && old.commission != null && String(row.sales) === String(old.sales) && row.live_host_id === old.live_host_id && row.start_time === old.start_time && row.status === old.status) {
-    return { ...row, commission: old.commission, commission_rate: old.commission_rate, commission_in_hours: old.commission_in_hours };
+const devTypes = () => storage.get<Record<string, TypeRow>>(DEV_COMMISSION) ?? {};
+const devProfile = (hostId: string) => toProfile(devTypes()[hostId]);
+const devConfig = () => toConfig(Object.fromEntries(Object.entries(devSettings()).filter(([k]) => k.startsWith("commission."))));
+/** เหมือน trigger _gl_report_commission ใน supabase/016 */
+function devWithCommission(row: ReportRow, old: ReportRow | undefined, force = false): ReportRow {
+  if (!force && old && old.commission != null && String(row.sales) === String(old.sales) && row.live_host_id === old.live_host_id && row.date === old.date && row.start_time === old.start_time
+      && row.end_time === old.end_time && row.platform === old.platform && row.status === old.status && (row.bonus_status ?? null) === (old.bonus_status ?? null)) {
+    return { ...row, commission: old.commission, commission_rate: old.commission_rate, commission_in_hours: old.commission_in_hours, commission_bonus: old.commission_bonus, commission_mc_type: old.commission_mc_type };
   }
-  const d = toCommissionDefaults(devSettings());
-  const raw = devRates()[row.live_host_id];
-  const c = ["DONE", "PARTIAL", "RELIVE"].includes(row.status) ? commissionFor(row.start_time, numOrNull(row.sales), effectiveRate(raw ? fromRateRow(raw) : null, d), d) : null;
-  return { ...row, commission: c?.amount ?? null, commission_rate: c?.rate ?? null, commission_in_hours: c?.inHours ?? null };
+  const { type, schedule } = devProfile(row.live_host_id);
+  const slot = { platform: row.platform, date: row.date, startTime: row.start_time, endTime: row.end_time };
+  const c = ["DONE", "PARTIAL", "RELIVE"].includes(row.status) ? commissionFor(slot, numOrNull(row.sales), type, devConfig(), schedule, row.bonus_status === "APPROVED") : null;
+  return { ...row, commission: c?.amount ?? null, commission_rate: c?.rate ?? null, commission_in_hours: c?.inHours ?? null, commission_bonus: c?.bonus ?? null, commission_mc_type: c ? type : null };
 }
 /** คีย์ใน gl_settings ↔ ค่าใน ReportRules พร้อมช่วงที่ยอมรับ (ตรงกับ supabase/013) */
 export const RULE_KEYS = { minPer2h: { key: "report.min_per_2h", min: 30, max: 120 }, graceMin: { key: "report.grace_min", min: 0, max: 30 } } as const;
@@ -305,57 +319,172 @@ export const backend = {
     return rpc("gl_settings_set", { p_token: token, p_key: def.key, p_value: value });
   },
 
-  /** ค่าตั้งค่าค่าคอม: % เริ่มต้นตามประเภท (แอดมินเท่านั้นที่ได้ค่าจริง) + เวลาทำงานของบริษัท */
-  async commissionSettings(): Promise<Result<{ defaults: CommissionDefaults; installed: boolean }>> {
-    if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (backendMode === "local-dev") return { ok: true, defaults: toCommissionDefaults(devSettings()), installed: true };
-    const r = await rpc<{ settings: Record<string, unknown> }>("gl_settings_get", { p_token: token });
-    if (!r.ok) return r;
-    const raw = (r as { settings: Record<string, unknown> }).settings;
-    return { ok: true, defaults: toCommissionDefaults(raw), installed: COMMISSION_KEYS.workStart.key in raw };
-  },
-
-  /** แอดมิน: แก้ % เริ่มต้น / เวลาทำงาน */
-  async setCommissionSetting(name: keyof CommissionDefaults, value: number): Promise<Result> {
-    if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (!validSetting(name, value)) return { ok: false, error: "BAD_DATA" };
-    const key = COMMISSION_KEYS[name].key;
-    if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
-      storage.set(DEV_SETTINGS, { ...devSettings(), [key]: value });
-      return { ok: true };
-    }
-    return rpc("gl_settings_set", { p_token: token, p_key: key, p_value: value });
-  },
-
-  /** % ค่าคอม: แอดมินได้ทุกคน (ค่าที่ตั้งรายคน · null = ใช้ค่าเริ่มต้น) · MC ได้เฉพาะของตัวเอง (ค่าที่ใช้จริง) */
-  async commissionRates(): Promise<Result<{ rates: McRate[] }>> {
+  /** ค่าคอม: อัตรา + ประเภทและวัน-เวลาทำงานของ MC · แอดมินได้ทุกอย่าง · MC ได้ของตัวเองและอัตราของประเภทนั้น
+   *  installed = ฐานข้อมูลรัน supabase/015 แล้ว · schedules = รัน supabase/016 แล้ว */
+  async commission(): Promise<Result<{ config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
-      const all = devRates();
-      if (me.role === "ADMIN") return { ok: true, rates: Object.values(all).map(fromRateRow) };
-      if (!me.host_id) return { ok: true, rates: [] };
-      const raw = all[me.host_id];
-      const eff = effectiveRate(raw ? fromRateRow(raw) : null, toCommissionDefaults(devSettings()));
-      return { ok: true, rates: [{ hostId: me.host_id, type: eff.type, rateIn: eff.rateIn, rateOut: eff.rateOut }] };
+      const all = devTypes();
+      const profiles: Record<string, McProfile> = me.role === "ADMIN"
+        ? Object.fromEntries(Object.values(all).map((r) => [r.host_id, toProfile(r)]))
+        : me.host_id ? { [me.host_id]: devProfile(me.host_id) } : {};
+      return { ok: true, config: devConfig(), profiles, installed: true, schedules: true };
     }
-    const r = await rpc<{ rates: RateRow[] }>("gl_commission_get", { p_token: token });
-    return r.ok ? { ok: true, rates: (r as { rates: RateRow[] }).rates.map(fromRateRow) } : r;
+    const r = await rpc<{ config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean }>("gl_commission_get", { p_token: token });
+    if (!r.ok) return r;
+    const x = r as { config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean };
+    const raw = x.config ?? {};
+    return { ok: true, config: toConfig(raw), profiles: Object.fromEntries((x.types ?? []).map((t) => [t.host_id, toProfile(t)])), installed: GLOBAL_KEYS.bonusStart in raw, schedules: x.schedules === true };
   },
 
-  /** แอดมิน: ตั้งประเภท + % รายคน (null = ใช้ค่าเริ่มต้นตามประเภท) */
-  async setMcCommission(hostId: string, type: McType, rateIn: number | null, rateOut: number | null): Promise<Result> {
+  /** แอดมิน: บันทึกอัตราค่าคอมหลายค่าพร้อมกัน ({ key: value } · ผิดค่าเดียว = ไม่บันทึกเลย) */
+  async setCommissionConfig(values: Record<string, number>): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (!hostId || (rateIn != null && !validRate(rateIn)) || (rateOut != null && !validRate(rateOut))) return { ok: false, error: "BAD_DATA" };
+    if (!Object.entries(values).every(([k, v]) => validValue(k, v))) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      storage.set(DEV_SETTINGS, { ...devSettings(), ...values });
+      return { ok: true };
+    }
+    return rpc("gl_settings_set_many", { p_token: token, p_values: values });
+  },
+
+  /** แอดมิน: ตั้งประเภท MC ใน / MC นอก ให้หลายคนพร้อมกัน */
+  async setMcType(hostIds: string[], type: McType): Promise<Result<{ count: number }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (!hostIds.length) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = devTypes();
+      storage.set(DEV_COMMISSION, { ...all, ...Object.fromEntries(hostIds.map((h) => [h, { ...all[h], host_id: h, mc_type: type }])) });
+      return { ok: true, count: hostIds.length };
+    }
+    return rpc("gl_commission_set_type", { p_token: token, p_host_ids: hostIds, p_type: type });
+  },
+
+  /** แอดมิน: ตั้งวัน-เวลาทำงานให้ MC หลายคนพร้อมกัน (ไม่เปลี่ยนประเภท MC) */
+  async setMcSchedule(hostIds: string[], s: WorkSchedule): Promise<Result<{ count: number }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (!hostIds.length || !validSchedule(s)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = devTypes();
+      storage.set(DEV_COMMISSION, { ...all, ...Object.fromEntries(hostIds.map((h) => [h, { ...all[h], mc_type: all[h]?.mc_type ?? "INTERNAL", host_id: h, work_days: s.days, work_start: s.start, work_end: s.end }])) });
+      return { ok: true, count: hostIds.length };
+    }
+    return rpc("gl_mc_schedule_set", { p_token: token, p_host_ids: hostIds, p_days: s.days, p_start: s.start, p_end: s.end });
+  },
+
+  /** ยืนยัน / ยกเลิก / คนแทน ของรอบตั้งแต่วันที่ (supabase/017) · null = โหลดไม่ได้ · NOT_READY = ยังไม่ได้ติดตั้ง */
+  async listSlotActions(fromDate: string): Promise<{ ok: true; actions: SlotAction[] } | { ok: false; error: ApiError }> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const rows = Object.values(devSlotActions()).filter((a) => (a as SlotActionRow & { slot_date: string }).slot_date >= fromDate);
+      return { ok: true, actions: rows.map((a) => actionFromRow(me.role === "ADMIN" || me.host_id === a.owner_host_id || me.host_id === a.handover_to ? a
+        : { ...a, cancel_lead: null, cancelled_at: null, note: "", handover_at: null, handover_answered_at: null, updated_by: null })) };
+    }
+    const r = await rpc<{ rows: SlotActionRow[] }>("gl_slot_actions", { p_token: token, p_from: fromDate });
+    return r.ok ? { ok: true, actions: (r as { rows: SlotActionRow[] }).rows.map(actionFromRow) } : r;
+  },
+
+  /** ยืนยันพร้อมไลฟ์ · ยกเลิก · แจ้งคนแทน · ถอนคำขอ · รับ/ไม่รับ (คนแทน) · ไม่ขึ้นไลฟ์ / คืนสถานะ (แอดมิน)
+   *  slot = รอบตามชีต (โหมดทดสอบใช้หาเจ้าของรอบและเวลา · ฐานข้อมูลจริงอ่านจากตารางที่เผยแพร่เอง) */
+  async slotAction(
+    slot: Pick<Schedule, "id" | "date" | "startTime" | "endTime" | "status"> & { ownerId: string; ownerName: string },
+    action: "CONFIRM" | "CANCEL" | "HANDOVER" | "WITHDRAW" | "ACCEPT" | "DECLINE" | "NO_SHOW" | "RESET",
+    opts: { to?: string; toName?: string; note?: string } = {},
+  ): Promise<Result<{ action: SlotAction }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode !== "local-dev") {
+      const r = await rpc<{ row: SlotActionRow }>("gl_slot_action", { p_token: token, p_schedule_id: slot.id, p_action: action, p_to: opts.to ?? null, p_note: opts.note ?? null });
+      return r.ok ? { ok: true, action: actionFromRow((r as { row: SlotActionRow }).row) } : r;
+    }
+    // โหมดทดสอบ: เหมือน gl_slot_action ใน supabase/017
+    const me = devMe();
+    if (!me) return { ok: false, error: "AUTH" };
+    const nowIso = new Date().toISOString();
+    const nowAbs = startAbs(nowIso);
+    const [start] = absInterval(slot);
+    const all = devSlotActions();
+    const a: SlotActionRow & { slot_date: string } = { ...(all[slot.id] as SlotActionRow & { slot_date: string } ?? {
+      schedule_id: slot.id, owner_host_id: slot.ownerId, owner_name: slot.ownerName, confirmed_at: null, cancel_kind: null, cancelled_at: null, cancel_lead: null, note: "",
+      handover_to: null, handover_to_name: null, handover_status: null, handover_at: null, handover_answered_at: null, updated_by: null, updated_at: nowIso, slot_date: slot.date }) };
+    const note = (opts.note ?? "").trim().slice(0, 300);
+    const fail = (error: ApiError) => ({ ok: false as const, error });
+    if (action === "CONFIRM" && a.cancel_kind === "HANDOVER" && a.handover_status === "ACCEPTED" && me.host_id === a.handover_to) {
+      if (nowAbs >= start) return fail("TOO_LATE");
+      a.confirmed_at ??= nowIso;   // คนแทนยืนยันเอง
+    } else if (["CONFIRM", "CANCEL", "HANDOVER", "WITHDRAW"].includes(action)) {
+      if (me.host_id !== a.owner_host_id) return fail("FORBIDDEN");
+      if (nowAbs >= start) return fail("TOO_LATE");
+      if (action === "WITHDRAW") {
+        if (a.handover_status !== "PENDING") return fail("BAD_STATUS");
+        a.handover_status = "WITHDRAWN"; a.handover_answered_at = nowIso;
+      } else {
+        if (a.cancel_kind || a.handover_status === "PENDING" || slot.status === "CANCELLED") return fail("BAD_STATUS");
+        if (action === "CONFIRM") a.confirmed_at ??= nowIso;
+        else if (action === "CANCEL") Object.assign(a, { cancel_kind: "CANCEL", cancelled_at: nowIso, cancel_lead: cancelLeadOf(start - nowAbs), note });
+        else {
+          if (!opts.to || opts.to === a.owner_host_id) return fail("BAD_DATA");
+          Object.assign(a, { handover_to: opts.to, handover_to_name: opts.toName ?? opts.to, handover_status: "PENDING", handover_at: nowIso, handover_answered_at: null, note });
+        }
+      }
+    } else if (action === "ACCEPT" || action === "DECLINE") {
+      if (a.handover_status !== "PENDING") return fail("BAD_STATUS");
+      if (me.host_id !== a.handover_to) return fail("FORBIDDEN");
+      if (nowAbs >= start) return fail("TOO_LATE");
+      a.handover_answered_at = nowIso;
+      if (action === "ACCEPT") Object.assign(a, { handover_status: "ACCEPTED", cancel_kind: "HANDOVER", cancelled_at: a.handover_at, cancel_lead: cancelLeadOf(start - startAbs(a.handover_at!)), confirmed_at: null });
+      else a.handover_status = "DECLINED";
+    } else {
+      if (me.role !== "ADMIN") return fail("FORBIDDEN");
+      if (action === "NO_SHOW") {
+        if (nowAbs < start || a.cancel_kind || devReports()[slot.id]) return fail("BAD_STATUS");
+        Object.assign(a, { cancel_kind: "NO_SHOW", cancelled_at: nowIso, cancel_lead: "NO_SHOW", note });
+      } else {
+        Object.assign(a, { cancel_kind: null, cancelled_at: null, cancel_lead: null, note: "" });
+        if (a.handover_status === "PENDING" || a.handover_status === "ACCEPTED") Object.assign(a, { handover_status: "WITHDRAWN", handover_answered_at: nowIso });
+      }
+    }
+    a.updated_by = me.username; a.updated_at = nowIso;
+    storage.set(DEV_SLOT_ACTIONS, { ...all, [slot.id]: a });
+    return { ok: true, action: actionFromRow(a) };
+  },
+
+  /** แอดมิน: อนุมัติ / ไม่อนุมัติค่าคอมพิเศษของรอบ */
+  async approveBonus(scheduleId: string, approve: boolean): Promise<Result<{ report: LiveReport }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
       if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
-      storage.set(DEV_COMMISSION, { ...devRates(), [hostId]: { host_id: hostId, mc_type: type, rate_in: rateIn, rate_out: rateOut } });
-      return { ok: true };
+      const all = devReports();
+      const ex = all[scheduleId];
+      if (!ex?.bonus_claim) return { ok: false, error: "NOT_FOUND" };
+      const row = devWithCommission({ ...ex, bonus_status: approve ? "APPROVED" : "REJECTED", updated_at: new Date().toISOString() }, ex);
+      storage.set(DEV_REPORTS, { ...all, [scheduleId]: row });
+      return { ok: true, report: fromRow(row) };
     }
-    return rpc("gl_commission_set_mc", { p_token: token, p_host_id: hostId, p_type: type, p_rate_in: rateIn, p_rate_out: rateOut });
+    const r = await rpc<{ report: ReportRow }>("gl_report_bonus", { p_token: token, p_schedule_id: scheduleId, p_approve: approve });
+    return r.ok ? { ok: true, report: fromRow((r as { report: ReportRow }).report) } : r;
+  },
+
+  /** แอดมิน: คำนวณค่าคอมใหม่ของรอบตั้งแต่วันที่ (หลังแก้อัตรา / ตั้งประเภท MC) */
+  async recalcCommission(fromDate: string): Promise<Result<{ count: number }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = devReports();
+      let count = 0;
+      for (const [k, r] of Object.entries(all)) if (r.date >= fromDate && r.sales != null) { all[k] = devWithCommission(r, r, true); count++; }
+      storage.set(DEV_REPORTS, all);
+      return { ok: true, count };
+    }
+    return rpc("gl_commission_recalc", { p_token: token, p_from: fromDate });
   },
 
   /** ประกาศทั้งหมดที่เผยแพร่แล้ว (ใหม่สุดก่อน) พร้อมสถานะอ่าน/รับทราบของบัญชีนี้ */
@@ -451,7 +580,7 @@ export const backend = {
     if (backendMode === "off") return null;
     if (backendMode === "local-dev") {
       const me = devMe();
-      return Object.values(devReports()).filter((r) => r.date >= fromDate).map((r) => fromRow(me?.role === "ADMIN" || r.live_host_id === me?.host_id ? r : { ...r, sales: null, relive_sales1: null, relive_sales2: null, commission: null, commission_rate: null, commission_in_hours: null }));
+      return Object.values(devReports()).filter((r) => r.date >= fromDate).map((r) => fromRow(me?.role === "ADMIN" || r.live_host_id === me?.host_id ? r : { ...r, sales: null, relive_sales1: null, relive_sales2: null, commission: null, commission_rate: null, commission_in_hours: null, commission_bonus: null, commission_mc_type: null }));
     }
     const r = await rpc<{ rows: ReportRow[] }>("gl_reports", { p_token: token, p_from: fromDate });
     return r.ok ? (r as { rows: ReportRow[] }).rows.map(fromRow) : null;
@@ -465,9 +594,15 @@ export const backend = {
       const all = devReports();
       const ex = all[payload.schedule_id as string];
       const owner = ex?.host_id ?? (payload.host_id as string);
-      if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id))) return { ok: false, error: "FORBIDDEN" };
+      const handedTo = devSlotActions()[payload.schedule_id as string];
+      const isReplacement = handedTo?.handover_status === "ACCEPTED" && handedTo.handover_to === me.host_id;
+      if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id) || isReplacement)) return { ok: false, error: "FORBIDDEN" };
       const live = (payload.live_host_id as string) || ex?.live_host_id || owner;
       const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, updated_at: new Date().toISOString() };
+      // ค่าคอมพิเศษ: เหมือน gl_report_save ใน supabase/015
+      const claim = !!payload.bonus_claim && bonusEligible({ platform: row.platform, startTime: row.start_time, endTime: row.end_time }, devConfig());
+      row.bonus_claim = claim;
+      row.bonus_status = !claim ? null : me.role === "ADMIN" ? "APPROVED" : ex?.bonus_claim ? (ex.bonus_status ?? "PENDING") : "PENDING";
       const saved = devWithCommission(row, ex);
       storage.set(DEV_REPORTS, { ...all, [row.schedule_id]: saved });
       return { ok: true, report: fromRow(saved) };

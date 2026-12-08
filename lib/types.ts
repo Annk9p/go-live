@@ -1,3 +1,4 @@
+import type { SlotAction } from "./slot-actions.ts";
 // โครงสร้างข้อมูลหลัก: Platform → Shop → Schedule → MC
 // ไม่มี Brand ในโครงสร้าง · Platform มีเพียง Shopee และ TikTok ในเวอร์ชันนี้
 // ชนิดข้อมูลชุดนี้ตรงกับ prisma/schema.prisma (Phase 2)
@@ -74,6 +75,8 @@ export interface Schedule {
   /** MC เจ้าของรอบตามชีต เมื่อรอบถูกส่งต่อให้คนอื่นไลฟ์แทน */
   origHostId?: string;
   origHostName?: string;
+  /** ยืนยัน / ยกเลิก / แจ้งคนแทน (supabase/017) — รวมเข้ามาตอนแสดงผล */
+  action?: SlotAction;
   /** รอบที่จบก่อน MC เริ่มใช้แอป (หรือ MC ยังไม่เคยเข้าใช้) — ไม่ต้องบันทึกผล ไม่นับเป็น "ยังไม่บันทึก" */
   beforeStart?: boolean;
 }

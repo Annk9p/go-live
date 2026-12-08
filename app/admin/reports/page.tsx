@@ -8,6 +8,7 @@ import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/
 import { Download, BarChart } from "@/components/icons";
 import { fmtH, fmtN } from "@/components/charts";
 import { fmtBaht } from "@/lib/live-report";
+import { AdminSlotCancellations } from "@/components/SlotActions";
 
 type Dim = "host" | "shop" | "day";
 
@@ -87,6 +88,12 @@ function Reports() {
           </tbody>
         </table>
       </div>
+      <section className="ox-card ls-cancel-admin-card" aria-labelledby="cancel-h">
+        <div className="ox-card__body">
+          <h2 id="cancel-h" className="ls-comm-admin__h">การยกเลิก / คนแทน / ไม่ขึ้นไลฟ์ · {fmtMonthName(month)}</h2>
+          <AdminSlotCancellations month={month} />
+        </div>
+      </section>
     </>
   );
 }

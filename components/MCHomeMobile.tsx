@@ -1,6 +1,7 @@
 "use client";
 // หน้าแรก MC (มือถือ) — เรียงตามสเปก: ทักทาย → สรุปงานวันนี้ → ไลฟ์ถัดไป → ไลฟ์ล่าสุด → ประกาศ
 // ข้อมูลทั้งหมดมาจากตารางจริงของบัญชีที่ล็อกอิน (prop `mine`) · ส่วนที่หลังบ้านยังไม่รองรับแสดงเป็น Coming Soon ไม่มี action ปลอม
+// ไลฟ์ถัดไป: ร้าน + แพลตฟอร์ม + สถานะ แถวเดียวกัน · วันที่ + เวลา แถวเดียวกัน · ปุ่มยืนยันพร้อมไลฟ์ / ยกเลิก / แจ้งคนแทน (supabase/017)
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -13,7 +14,8 @@ import { CheckCircle, ChevronRight, Time, Video } from "./icons";
 import { mcHomeOverview, countdownText, RECENT_LIMIT } from "@/lib/mc-home";
 import { pendingAcks, type Announcement } from "@/lib/announcements";
 import { AnnouncementCard, AnnouncementModal, useAnnouncements } from "./Announcements";
-import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { HandoverInbox, NextLiveActions, SlotStatusChip } from "./SlotActions";
+import { absInterval, dayIndex, fmtD, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -72,6 +74,9 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
         </div>
       </section>
 
+      {/* คำขอให้ไลฟ์แทน (มีเมื่อมีคนส่งคำขอมา) */}
+      <HandoverInbox nowAbs={nowAbs} />
+
       {/* 3. ไลฟ์ถัดไป */}
       <section className="ls-mc-home__next" aria-labelledby="mc-next-h">
         <div className="ls-mc-home__next-head">
@@ -82,18 +87,13 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
           <button type="button" className="ls-mc-home__next-shop" onClick={() => onOpen(next.id)} aria-label={t(`ดูรายละเอียด ${shopName(next)}`, `Open ${shopName(next)}`)}>
             <PlatformMark platform={next.platform} size={40} />
             <span><strong>{shopName(next)}</strong><small>{pfName(next.platform)}</small></span>
-            <ChevronRight size={18} />
+            <SlotStatusChip s={next} />
           </button>
-          <dl className="ls-mc-home__next-facts">
-            <div><dt><CalendarDaysOutline size={15} />{t("วันที่", "Date")}</dt><dd>{next.date === today ? `${t("วันนี้", "Today")} · ${fmtD(next.date)}` : fmtD(next.date)}</dd></div>
-            <div><dt><Time size={15} />{t("เวลา", "Time")}</dt><dd className="ox-num">{next.startTime} – {next.endTime}</dd></div>
-            <div><dt><Video size={15} />{t("ระยะเวลา", "Duration")}</dt><dd>{fmtHours(durationMinutes(next))}</dd></div>
-            <div><dt><CheckCircle size={15} />{t("สถานะยืนยัน", "Confirmation")}</dt><dd><span className="ls-mc-home__soon-tag">{t("ยังไม่เปิดใช้", "Not available yet")}</span></dd></div>
-          </dl>
-          <div className="ls-mc-home__next-actions">
-            <button type="button" disabled>{t("ยืนยันพร้อมไลฟ์", "Confirm ready")}<small>Coming Soon</small></button>
-            <button type="button" disabled>{t("แจ้งมาสาย / หมายเหตุ", "Running late / note")}<small>Coming Soon</small></button>
+          <div className="ls-mc-home__next-when">
+            <span><CalendarDaysOutline size={15} />{next.date === today ? `${t("วันนี้", "Today")} · ${fmtD(next.date)}` : fmtD(next.date)}</span>
+            <span className="ox-num"><Time size={15} />{next.startTime} – {next.endTime}</span>
           </div>
+          <NextLiveActions s={next} nowAbs={nowAbs} />
         </div> : <div className="ls-mc-home__next-empty">
           <Video size={26} />
           <strong>{t("ยังไม่มีไลฟ์ถัดไป", "No upcoming live")}</strong>

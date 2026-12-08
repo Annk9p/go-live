@@ -41,6 +41,12 @@ export interface LiveReport {
   commission?: number | null;
   commissionRate?: number | null;
   commissionInHours?: boolean | null;
+  /** % ค่าคอมพิเศษที่นับในรอบนี้ · ประเภท MC ตอนคำนวณ (supabase/015) */
+  commissionBonus?: number | null;
+  commissionMcType?: "INTERNAL" | "FREELANCE" | null;
+  /** MC ขอค่าคอมพิเศษ (ลงชื่อแทน slot ที่ยกเลิก) · สถานะการอนุมัติ */
+  bonusClaim?: boolean;
+  bonusStatus?: "PENDING" | "APPROVED" | "REJECTED" | null;
   note: string;
   recordedBy: string;
   recordedByName: string;
@@ -60,6 +66,8 @@ export interface ReportInput {
   reliveMin2: string;
   sales1: string;
   sales2: string;
+  /** ขอค่าคอมพิเศษ: ลงชื่อแทน slot ที่ถูกยกเลิก */
+  bonusClaim?: boolean;
 }
 
 /** กติกาเวลาที่แอดมินกำหนด (gl_settings) */
@@ -211,6 +219,8 @@ export interface ReportRow {
   recorded_by: string; recorded_by_name: string; updated_at: string;
   relive_min1?: number | null; relive_min2?: number | null; relive_sales1?: number | string | null; relive_sales2?: number | string | null;
   commission?: number | string | null; commission_rate?: number | string | null; commission_in_hours?: boolean | null;
+  commission_bonus?: number | string | null; commission_mc_type?: "INTERNAL" | "FREELANCE" | null;
+  bonus_claim?: boolean | null; bonus_status?: "PENDING" | "APPROVED" | "REJECTED" | null;
 }
 
 export function fromRow(r: ReportRow): LiveReport {
@@ -223,6 +233,8 @@ export function fromRow(r: ReportRow): LiveReport {
     reliveSales1: r.relive_sales1 == null ? null : Number(r.relive_sales1), reliveSales2: r.relive_sales2 == null ? null : Number(r.relive_sales2),
     commission: r.commission == null ? null : Number(r.commission), commissionRate: r.commission_rate == null ? null : Number(r.commission_rate),
     commissionInHours: r.commission_in_hours ?? null,
+    commissionBonus: r.commission_bonus == null ? null : Number(r.commission_bonus), commissionMcType: r.commission_mc_type ?? null,
+    bonusClaim: !!r.bonus_claim, bonusStatus: r.bonus_status ?? null,
     note: r.note ?? "", recordedBy: r.recorded_by, recordedByName: r.recorded_by_name, updatedAt: r.updated_at,
   };
 }
@@ -239,6 +251,7 @@ export function toPayload(s: Schedule, v: ReportInput, liveHostName: string) {
     sales: relive ? (s1 ?? 0) + (s2 ?? 0) : isLived(v.status) ? parseSales(v.sales) : null, note: v.note.trim(),
     relive_min1: relive ? Number(v.reliveMin1) : null, relive_min2: relive ? Number(v.reliveMin2) : null,
     relive_sales1: s1, relive_sales2: s2,
+    bonus_claim: !!v.bonusClaim,
   };
 }
 
@@ -247,9 +260,9 @@ export function initialInput(s: Schedule, nowAbs: number): ReportInput {
   const r = s.report;
   const str = (n: number | null | undefined) => (n == null ? "" : String(n));
   if (r) return { status: r.status, liveHostId: r.liveHostId, actualStart: r.actualStart ?? s.startTime, actualEnd: r.actualEnd ?? s.endTime, sales: r.status === "RELIVE" ? "" : str(r.sales), note: r.note,
-    reliveMin1: str(r.reliveMin1), reliveMin2: str(r.reliveMin2), sales1: str(r.reliveSales1), sales2: str(r.reliveSales2) };
+    reliveMin1: str(r.reliveMin1), reliveMin2: str(r.reliveMin2), sales1: str(r.reliveSales1), sales2: str(r.reliveSales2), bonusClaim: !!r.bonusClaim };
   const started = absInterval(s)[0] <= nowAbs;
-  return { status: started ? "DONE" : "HANDOVER", liveHostId: started ? s.hostId : "", actualStart: s.startTime, actualEnd: s.endTime, sales: "", note: "", reliveMin1: "", reliveMin2: "", sales1: "", sales2: "" };
+  return { status: started ? "DONE" : "HANDOVER", liveHostId: started ? s.hostId : "", actualStart: s.startTime, actualEnd: s.endTime, sales: "", note: "", reliveMin1: "", reliveMin2: "", sales1: "", sales2: "", bonusClaim: false };
 }
 
 /** ระยะเวลาไลฟ์จริง (นาที) ของรอบที่ไลฟ์ไม่ครบ */

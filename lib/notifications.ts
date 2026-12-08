@@ -7,6 +7,7 @@ import { useVisibility } from "./visibility";
 import { absInterval, addDays, dayIndex, fmtD, nowBangkokMinutes, todayBangkok } from "./time";
 import { storage } from "./storage";
 import { conflictKey, REASON_LABEL } from "./conflicts";
+import { CANCEL_KIND_LABEL, CANCEL_LEAD_SHORT, handoverRequestsFor } from "./slot-actions";
 
 export type NotiTone = "info" | "danger" | "warning" | "success";
 export interface Noti { id: string; tone: NotiTone; title: string; detail: string; at: string; href: string }
@@ -42,6 +43,17 @@ export function useNotifications() {
       }
     }
 
+    // คำขอให้ไลฟ์แทน (supabase/017) — ใช้ตารางทั้งหมด ไม่กรองตามสิทธิ์การมองเห็น เพราะเป็นคำขอถึงฉัน
+    if (me.isHost) {
+      for (const s of handoverRequestsFor(me.id, db.schedules, nowAbs)) {
+        out.push({
+          id: `handover:${s.id}:${s.action?.handoverAt ?? ""}`, tone: "warning", title: `${s.action?.ownerName ?? "MC"} ขอให้คุณไลฟ์แทน`,
+          detail: `${s.date === today ? "วันนี้" : fmtD(s.date)} ${s.startTime}–${s.endTime} · ${pfName(s.platform)} · ${shopName(s.shopId, s.shopName)} — กดรับ/ไม่รับที่หน้าแรก`,
+          at: s.action?.handoverAt ?? "", href: "/",
+        });
+      }
+    }
+
     const pairs = conflicts.pairs
       .map(([a, b]) => [schedulesById.get(a), schedulesById.get(b)] as const)
       .filter((x): x is readonly [NonNullable<typeof x[0]>, NonNullable<typeof x[1]>] => !!x[0] && !!x[1])
@@ -61,6 +73,19 @@ export function useNotifications() {
     }
 
     if (isAdmin) {
+      // MC ยกเลิก / ส่งต่อรอบใน 3 วันที่ผ่านมา
+      const since = new Date(Date.now() - 3 * 86400_000).toISOString();
+      const recent = db.schedules.filter((s) => s.action?.cancelKind && s.action.cancelKind !== "NO_SHOW" && (s.action.cancelledAt ?? "") >= since)
+        .sort((a, b) => (b.action!.cancelledAt ?? "").localeCompare(a.action!.cancelledAt ?? ""));
+      for (const s of recent.slice(0, 8)) {
+        const a = s.action!;
+        out.push({
+          id: `cancel:${s.id}:${a.cancelledAt}`, tone: a.cancelLead === "UNDER_4H" ? "danger" : "warning",
+          title: `${a.ownerName} ${CANCEL_KIND_LABEL[a.cancelKind!]}${a.cancelKind === "HANDOVER" ? ` → ${a.handoverToName}` : ""} (${a.cancelLead ? CANCEL_LEAD_SHORT[a.cancelLead] : ""})`,
+          detail: `${fmtD(s.date)} ${s.startTime}–${s.endTime} · ${pfName(s.platform)} · ${shopName(s.shopId, s.shopName)}${a.note ? ` · “${a.note}”` : ""}`,
+          at: a.cancelledAt ?? "", href: "/admin/reports",
+        });
+      }
       const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
       for (const b of db.imports.filter((x) => x.createdAt >= weekAgo).slice(0, 5)) {
         if (b.status === "SKIPPED_NO_CHANGE") continue;
@@ -74,7 +99,7 @@ export function useNotifications() {
       }
     }
     return out;
-  }, [tick, db.imports, db.sources, me, isAdmin, schedules, conflicts, schedulesById, shopsById, membersById]);
+  }, [tick, db.imports, db.sources, db.schedules, me, isAdmin, schedules, conflicts, schedulesById, shopsById, membersById]);
 
   const key = `live-schedule:noti-seen:${me.id}`;
   const [seen, setSeen] = useState<string[]>([]);

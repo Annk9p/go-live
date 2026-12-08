@@ -11,6 +11,7 @@ import { diffScope, inScope, replaceScope, type RowError } from "./import";
 import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 import { applyReports, markBeforeStart, reportWindowStart, startAbs, type LiveReport } from "./live-report";
+import { applySlotActions, type SlotAction } from "./slot-actions";
 import { backend, backendMode, errorText, type AuthUser } from "./backend";
 
 const AVATAR_KEY = "live-schedule:avatars";
@@ -56,6 +57,9 @@ export interface Store {
   mcStartOf(hostId: string): string | null | undefined;
   putReport(r: LiveReport): void;
   dropReport(scheduleId: string): void;
+  /** ยืนยัน / ยกเลิก / คนแทน (supabase/017) · not_ready = ยังไม่ได้ติดตั้ง SQL */
+  slotActionsState: "loading" | "ready" | "error" | "off" | "not_ready";
+  putSlotAction(a: SlotAction): void;
   /** บัญชีที่ล็อกอินอยู่ */
   user: AuthUser;
   /** ดูยอดขายของ MC คนนี้ได้ไหม (ของตัวเอง / แอดมินเห็นทั้งหมด) — ฝั่งเซิร์ฟเวอร์กรองซ้ำอยู่แล้ว */
@@ -137,10 +141,16 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   const refreshReports = useCallback(async () => {
     const d = ref.current;
     if (!d || backendMode === "off") return;
-    const list = await backend.listReports(reportWindowStart(d.schedules, todayBangkok()));
+    const from = reportWindowStart(d.schedules, todayBangkok());
+    const [list, acts] = await Promise.all([backend.listReports(from), backend.listSlotActions(from)]);
     if (list) { setReports(new Map(list.map((r) => [r.scheduleId, r]))); setReportsState("ready"); }
     else setReportsState("error");
+    if (acts.ok) { setSlotActions(new Map(acts.actions.map((a) => [a.scheduleId, a]))); setSlotActionsState("ready"); }
+    else setSlotActionsState(acts.error === "NOT_READY" ? "not_ready" : acts.error === "OFF" ? "off" : "error");
   }, []);
+  const [slotActions, setSlotActions] = useState<Map<string, SlotAction>>(() => new Map());
+  const [slotActionsState, setSlotActionsState] = useState<Store["slotActionsState"]>(backendMode === "off" ? "off" : "loading");
+  const putSlotAction = useCallback((a: SlotAction) => setSlotActions((m) => new Map(m).set(a.scheduleId, a)), []);
   const putReport = useCallback((r: LiveReport) => setReports((m) => new Map(m).set(r.scheduleId, r)), []);
   const dropReport = useCallback((id: string) => setReports((m) => { const n = new Map(m); n.delete(id); return n; }), []);
   const loaded = db !== null;
@@ -332,7 +342,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
 
   // ตารางที่แสดงผล = ตารางจากชีต + บันทึกผล · ไม่บันทึกส่วนนี้ลงเครื่อง
   const startsAbs = useMemo(() => (mcStarts ? new Map([...mcStarts].map(([h, iso]) => [h, startAbs(iso)])) : null), [mcStarts]);
-  const view = useMemo(() => (db ? { ...db, schedules: markBeforeStart(applyReports(db.schedules, reports), startsAbs) } : null), [db, reports, startsAbs]);
+  const view = useMemo(() => (db ? { ...db, schedules: markBeforeStart(applySlotActions(applyReports(db.schedules, reports), slotActions), startsAbs) } : null), [db, reports, slotActions, startsAbs]);
 
   const derived = useMemo(() => {
     const db = view;
@@ -353,7 +363,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

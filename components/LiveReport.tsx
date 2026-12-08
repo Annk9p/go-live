@@ -7,8 +7,9 @@ import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
-import { backend, errorText, session } from "@/lib/backend";
-import { commissionFor, DEFAULT_COMMISSION, effectiveRate, fmtClock, fmtRate, type CommissionDefaults, type McRate } from "@/lib/commission";
+import { backend, errorText, session, type McProfile } from "@/lib/backend";
+import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, MC_TYPE_LABEL, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
+import { PLATFORMS } from "@/lib/types";
 import { Button, Field, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
 
@@ -29,27 +30,24 @@ export function useReportRules(): RulesState & { reload(): Promise<void> } {
   return { ...v, reload };
 }
 
-/** ค่าคอม (supabase/014): % ที่ใช้ได้ (แอดมิน = ทุกคน · MC = ของตัวเอง) + เวลาทำงานของบริษัท · installed = ติดตั้งแล้ว */
-type CommissionState = { defaults: CommissionDefaults; rates: McRate[]; installed: boolean; loaded: boolean };
-// ผูกกับ token ของบัญชีที่ล็อกอิน: ออกจากระบบแล้วเข้าบัญชีอื่นในแท็บเดิมจะโหลดใหม่ (ไม่เห็น % ของบัญชีก่อน)
+/** ค่าคอม (supabase/015 + 016): อัตราตามแพลตฟอร์ม × ประเภท + ประเภทและวัน-เวลาทำงานของ MC (แอดมิน = ทุกคน · MC = ของตัวเอง)
+ *  installed = ติดตั้ง 015 แล้ว · schedules = ติดตั้ง 016 แล้ว (ตั้งวัน-เวลารายคนได้) */
+type CommissionState = { config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; loaded: boolean };
+// ผูกกับ token ของบัญชีที่ล็อกอิน: ออกจากระบบแล้วเข้าบัญชีอื่นในแท็บเดิมจะโหลดใหม่ (ไม่เห็นข้อมูลของบัญชีก่อน)
 let commissionCache: (CommissionState & { token: string | null }) | null = null;
 const commissionNow = () => (commissionCache && commissionCache.token === session.get() ? commissionCache : null);
 let commissionLoading: Promise<void> | null = null;
 const commissionListeners = new Set<(v: CommissionState) => void>();
 async function reloadCommission() {
   const token = session.get();
-  const [st, rt] = await Promise.all([backend.commissionSettings(), backend.commissionRates()]);
-  commissionCache = {
-    token,
-    defaults: st.ok ? st.defaults : DEFAULT_COMMISSION,
-    rates: rt.ok ? rt.rates : [],
-    installed: st.ok && st.installed && rt.ok,
-    loaded: true,
-  };
+  const r = await backend.commission();
+  commissionCache = r.ok
+    ? { token, config: r.config, profiles: r.profiles, installed: r.installed, schedules: r.schedules, loaded: true }
+    : { token, config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, loaded: true };
   commissionListeners.forEach((f) => f(commissionCache!));
 }
-export function useCommission(): CommissionState & { reload(): Promise<void> } {
-  const [v, setV] = useState<CommissionState>(commissionNow() ?? { defaults: DEFAULT_COMMISSION, rates: [], installed: false, loaded: false });
+export function useCommission(): CommissionState & { reload(): Promise<void>; typeOf(hostId: string): McType; scheduleOf(hostId: string): WorkSchedule } {
+  const [v, setV] = useState<CommissionState>(commissionNow() ?? { config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, loaded: false });
   useEffect(() => {
     commissionListeners.add(setV);
     const cached = commissionNow();
@@ -57,21 +55,34 @@ export function useCommission(): CommissionState & { reload(): Promise<void> } {
     else commissionLoading ??= reloadCommission().finally(() => { commissionLoading = null; });
     return () => { commissionListeners.delete(setV); };
   }, []);
-  return { ...v, reload: reloadCommission };
+  return { ...v, reload: reloadCommission, typeOf: (h) => v.profiles[h]?.type ?? "INTERNAL", scheduleOf: (h) => v.profiles[h]?.schedule ?? DEFAULT_SCHEDULE };
 }
 
-/** กล่อง "ค่าคอมที่ได้รับ" ใต้ยอดขาย — คำนวณสดตามยอดที่กรอก (ยอดจริงคิดที่เซิร์ฟเวอร์ตอนบันทึก) */
-function CommissionPreview({ s, liveHostId, sales }: { s: Schedule; liveHostId: string; sales: number | null }) {
+const DAY_SHORT = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+
+/** กล่อง "ค่าคอมที่ได้รับ" ใต้ยอดขาย — คำนวณสดตามยอดที่กรอก (ยอดจริงคิดที่เซิร์ฟเวอร์ตอนบันทึก)
+ *  + ช่องขอค่าคอมพิเศษ (ลงชื่อแทน slot ที่ยกเลิก) สำหรับ slot ที่มีสิทธิ์ */
+function CommissionPreview({ s, liveHostId, sales, claim, onClaim }: { s: Schedule; liveHostId: string; sales: number | null; claim: boolean; onClaim(v: boolean): void }) {
   const { me } = useStore();
   const c = useCommission();
   const isAdmin = me.role === "ADMIN";
   // เห็นเฉพาะคนที่ไลฟ์รอบนี้ และแอดมิน
   if (!c.loaded || !c.installed || !(isAdmin || me.id === liveHostId)) return null;
-  const row = c.rates.find((x) => x.hostId === liveHostId);
-  if (!isAdmin && !row) return null;
-  const rate = effectiveRate(row, c.defaults);
-  const res = commissionFor(s.startTime, sales != null && Number.isFinite(sales) ? sales : 0, rate, c.defaults)!;
-  const hours = `${fmtClock(c.defaults.workStart)}–${fmtClock(c.defaults.workEnd)}`;
+  if (!isAdmin && !c.profiles[liveHostId]) return null;
+  const type = c.typeOf(liveHostId);
+  const sched = c.scheduleOf(liveHostId);
+  const cfg = c.config;
+  const eligible = bonusEligible(s, cfg);
+  const r0 = s.report;
+  // นับค่าคอมพิเศษในตัวเลขเมื่อ: แอดมินติ๊กเอง หรือเคยอนุมัติไว้แล้ว
+  const approved = claim && eligible && (isAdmin || (!!r0?.bonusClaim && r0.bonusStatus === "APPROVED"));
+  const amount = sales != null && Number.isFinite(sales) ? sales : 0;
+  const res = commissionFor(s, amount, type, cfg, sched, approved)!;
+  const withBonus = commissionFor(s, amount, type, cfg, sched, true)!;
+  const reason = workHoursReason(s.date, s.startTime, sched);
+  const rule = cfg.rules[s.platform][type];
+  const status = claim && !approved ? (r0?.bonusClaim ? r0.bonusStatus ?? "PENDING" : "PENDING") : null;
+  const bonusPct = fmtRate(cfg.bonus[s.platform]);
   return (
     <div className={`ls-commission${res.inHours ? " is-in" : " is-out"}`} aria-live="polite">
       <div className="ls-commission__main">
@@ -79,10 +90,54 @@ function CommissionPreview({ s, liveHostId, sales }: { s: Schedule; liveHostId: 
         <strong className="ox-num">{fmtBaht(res.amount)}</strong>
       </div>
       <div className="ls-commission__meta ox-xs">
-        <span className="ls-commission__tag">{res.inHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(res.rate)}</span>
-        <span>เริ่ม {s.startTime} · เวลาทำงาน {hours}</span>
+        <span className="ls-commission__tag">{res.inHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(res.baseRate)}</span>
+        {res.bonus > 0 && <span className="ls-commission__tag is-bonus">พิเศษ +{fmtRate(res.bonus)}</span>}
+        <span>
+          {PLATFORMS.find((p) => p.code === s.platform)?.name ?? s.platform} · {MC_TYPE_LABEL[type]} · เริ่ม {DAY_SHORT[weekday(s.date)]} {s.startTime}
+          {type === "INTERNAL" && <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</>}
+        </span>
       </div>
+      {!res.inHours && rule.tierAt > 0 && (
+        <p className={`ls-commission__tier ox-xs${res.tier ? " is-hit" : ""}`}>
+          {res.tier ? `ยอดถึง ${fmtBaht(rule.tierAt)} แล้ว ได้ ${fmtRate(rule.outHigh)}` : `ยอดถึง ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)} (อีก ${fmtBaht(Math.max(0, rule.tierAt - amount))})`}
+        </p>
+      )}
+      {eligible && (
+        <label className="ls-commission__claim">
+          <input type="checkbox" checked={claim} onChange={(e) => onClaim(e.target.checked)} />
+          <span>
+            <strong>ลงชื่อแทน slot ที่ถูกยกเลิก</strong>
+            <small>ขอค่าคอมพิเศษ +{bonusPct}{isAdmin ? " · แอดมินติ๊ก = อนุมัติทันที" : " · นับเมื่อแอดมินอนุมัติ"}</small>
+          </span>
+        </label>
+      )}
+      {status && (
+        <p className={`ls-commission__pending ox-xs is-${status.toLowerCase()}`}>
+          ค่าคอมพิเศษ: {BONUS_LABEL[status]}{status !== "REJECTED" && ` · ถ้าอนุมัติจะได้ ${fmtBaht(withBonus.amount)} (${fmtRate(withBonus.rate)})`}
+        </p>
+      )}
     </div>
+  );
+}
+
+/** แอดมิน: ปุ่มอนุมัติ / ไม่อนุมัติค่าคอมพิเศษของรอบ */
+export function BonusDecision({ r, compact }: { r: LiveReport; compact?: boolean }) {
+  const { putReport } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const decide = async (approve: boolean) => {
+    setBusy(true);
+    const res = await backend.approveBonus(r.scheduleId, approve);
+    setBusy(false);
+    if (!res.ok) { toast("danger", errorText(res)); return; }
+    putReport((res as { report: LiveReport }).report);
+    toast("success", approve ? "อนุมัติค่าคอมพิเศษแล้ว" : "ไม่อนุมัติค่าคอมพิเศษ");
+  };
+  return (
+    <span className="ls-bonus-act">
+      {r.bonusStatus !== "APPROVED" && <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide(true)}>อนุมัติ</Button>}
+      {r.bonusStatus !== "REJECTED" && <Button size="sm" variant={compact ? "ghost" : "secondary"} disabled={busy} onClick={() => void decide(false)}>ไม่อนุมัติ</Button>}
+    </span>
   );
 }
 
@@ -123,7 +178,12 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       ) : (
         <dl className="ls-report__kv">
           {r.sales != null && <><dt>ยอดขาย</dt><dd className="ls-report__sales ox-num">{fmtBaht(r.sales)}</dd></>}
-          {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm ox-num">{fmtBaht(r.commission)}{r.commissionRate != null && <span className="ox-muted"> · {r.commissionInHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(r.commissionRate)}</span>}</dd></>}
+          {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm ox-num">{fmtBaht(r.commission)}{r.commissionRate != null && <span className="ox-muted"> · {r.commissionInHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(r.commissionRate)}{(r.commissionBonus ?? 0) > 0 && ` (รวมพิเศษ +${fmtRate(r.commissionBonus!)})`}{r.commissionMcType && ` · ${MC_TYPE_LABEL[r.commissionMcType]}`}</span>}</dd></>}
+          {r.bonusClaim && r.bonusStatus && <><dt>ค่าคอมพิเศษ</dt><dd className="ls-report__bonus">
+            <span className={`ls-bonus-badge is-${r.bonusStatus.toLowerCase()}`}>{BONUS_LABEL[r.bonusStatus]}</span>
+            <span className="ox-xs ox-muted">ลงชื่อแทน slot ที่ยกเลิก</span>
+            {me.role === "ADMIN" && <BonusDecision r={r} compact />}
+          </dd></>}
           {r.status === "PARTIAL" && r.actualStart && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{r.actualStart} – {r.actualEnd} ({fmtMin(countedMinutes(s, r) ?? 0)})</dd></>}
           {r.status === "RELIVE" && <>
             <dt>รอบแรก</dt><dd className="ox-num">{fmtMin(r.reliveMin1 ?? 0)}{r.reliveSales1 != null && ` · ${fmtBaht(r.reliveSales1)}`}</dd>
@@ -254,7 +314,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
             <span>รวมเวลา <strong className="ox-num">{fmtMin(reliveTotal)}</strong>{reliveTotal > 0 && (reliveShort ? ` · ไม่ถึงขั้นต่ำ ${fmtMin(need)}` : " · ถึงขั้นต่ำแล้ว")}</span>
             <span>ยอดรวม <strong className="ox-num">{fmtBaht(reliveSales)}</strong></span>
           </div>
-          <div className="ls-relive__comm"><CommissionPreview s={s} liveHostId={liveHostId} sales={reliveSales} /></div>
+          <div className="ls-relive__comm"><CommissionPreview s={s} liveHostId={liveHostId} sales={reliveSales} claim={!!v.bonusClaim} onClaim={(x) => set("bonusClaim", x)} /></div>
         </div>
       )}
 
@@ -267,7 +327,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
         </Field>
       )}
 
-      {(v.status === "DONE" || v.status === "PARTIAL") && <CommissionPreview s={s} liveHostId={liveHostId} sales={parseSales(v.sales)} />}
+      {(v.status === "DONE" || v.status === "PARTIAL") && <CommissionPreview s={s} liveHostId={liveHostId} sales={parseSales(v.sales)} claim={!!v.bonusClaim} onClaim={(x) => set("bonusClaim", x)} />}
 
       <Field label={v.status === "PARTIAL" || reliveShort ? "เหตุผลที่ไลฟ์ไม่ครบ" : "หมายเหตุ"} required={v.status === "PARTIAL" || reliveShort} htmlFor="r-note" error={errs.note}>
         <textarea id="r-note" className="ox-control" rows={2} maxLength={500} value={v.note} placeholder={v.status === "PARTIAL" || reliveShort ? "เช่น เน็ตหลุด, ของหมด" : "ไม่บังคับ"} onChange={(e) => set("note", e.target.value)} aria-invalid={!!errs.note} />
