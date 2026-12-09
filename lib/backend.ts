@@ -20,7 +20,7 @@ export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "sup
 export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
-  | "BAD_STATUS" | "TOO_LATE" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY";
+  | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY";
 export type FeedbackKind = "BUG" | "IDEA" | "CONTACT";
 export type FeedbackStatus = "NEW" | "SEEN" | "DONE";
 export type FeedbackItem = {
@@ -47,6 +47,8 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
   TOO_LATE: "รอบนี้เริ่มไปแล้ว ทำรายการนี้ไม่ได้",
+  TAKEN: "มีคนจองรอบนี้ไปแล้ว",
+  CLASH: "เวลาชนกับรอบไลฟ์ของคุณ จองไม่ได้",
   BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
   BAD_IMAGE: "ไฟล์รูปไม่ถูกต้องหรือใหญ่เกินไป ลองเลือกรูปอื่น",
   TOO_MANY: "ส่งข้อความถี่เกินไป ลองใหม่อีกครั้งในอีกสักครู่",
@@ -107,6 +109,8 @@ const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
 const devSlotActions = () => storage.get<Record<string, SlotActionRow>>(DEV_SLOT_ACTIONS) ?? {};
+const DEV_SLOT_DISMISS = "live-schedule:dev-slot-dismiss";
+const devDismissed = () => storage.get<Record<string, string[]>>(DEV_SLOT_DISMISS) ?? {};
 type TypeRow = { host_id: string; mc_type: McType; work_days?: WorkDays; work_start?: number; work_end?: number };
 /** ประเภท + วัน-เวลาทำงานของ MC หนึ่งคน */
 export type McProfile = { type: McType; schedule: WorkSchedule };
@@ -377,33 +381,49 @@ export const backend = {
     return rpc("gl_mc_schedule_set", { p_token: token, p_host_ids: hostIds, p_days: s.days, p_start: s.start, p_end: s.end });
   },
 
-  /** ยืนยัน / ยกเลิก / คนแทน ของรอบตั้งแต่วันที่ (supabase/017) · null = โหลดไม่ได้ · NOT_READY = ยังไม่ได้ติดตั้ง */
-  async listSlotActions(fromDate: string): Promise<{ ok: true; actions: SlotAction[] } | { ok: false; error: ApiError }> {
+  /** ยืนยัน / ยกเลิก / คนแทน / จอง ของรอบตั้งแต่วันที่ (supabase/017, 018) · NOT_READY = ยังไม่ได้ติดตั้ง
+   *  dismissed = Slot ว่างที่ฉันกด "ไม่สนใจ" (null = ยังไม่ได้รัน 018 → ไม่แสดงประกาศ Slot ว่าง) */
+  async listSlotActions(fromDate: string): Promise<{ ok: true; actions: SlotAction[]; dismissed: string[] | null } | { ok: false; error: ApiError }> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
       const rows = Object.values(devSlotActions()).filter((a) => (a as SlotActionRow & { slot_date: string }).slot_date >= fromDate);
-      return { ok: true, actions: rows.map((a) => actionFromRow(me.role === "ADMIN" || me.host_id === a.owner_host_id || me.host_id === a.handover_to ? a
+      return { ok: true, dismissed: devDismissed()[me.username] ?? [], actions: rows.map((a) => actionFromRow(me.role === "ADMIN" || [a.owner_host_id, a.handover_to, a.booked_by].includes(me.host_id) ? a
         : { ...a, cancel_lead: null, cancelled_at: null, note: "", handover_at: null, handover_answered_at: null, updated_by: null })) };
     }
-    const r = await rpc<{ rows: SlotActionRow[] }>("gl_slot_actions", { p_token: token, p_from: fromDate });
-    return r.ok ? { ok: true, actions: (r as { rows: SlotActionRow[] }).rows.map(actionFromRow) } : r;
+    const r = await rpc<{ rows: SlotActionRow[]; dismissed?: string[] }>("gl_slot_actions", { p_token: token, p_from: fromDate });
+    if (!r.ok) return r;
+    const d = r as { rows: SlotActionRow[]; dismissed?: string[] };
+    return { ok: true, actions: d.rows.map(actionFromRow), dismissed: d.dismissed ?? null };
+  },
+
+  /** ไม่สนใจ Slot ว่าง — ซ่อนประกาศนั้นสำหรับฉัน (supabase/018) */
+  async dismissSlot(scheduleId: string): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = devDismissed();
+      storage.set(DEV_SLOT_DISMISS, { ...all, [me.username]: [...new Set([...(all[me.username] ?? []), scheduleId])] });
+      return { ok: true };
+    }
+    return rpc("gl_slot_dismiss", { p_token: token, p_schedule_id: scheduleId });
   },
 
   /** ยืนยันพร้อมไลฟ์ · ยกเลิก · แจ้งคนแทน · ถอนคำขอ · รับ/ไม่รับ (คนแทน) · ไม่ขึ้นไลฟ์ / คืนสถานะ (แอดมิน)
    *  slot = รอบตามชีต (โหมดทดสอบใช้หาเจ้าของรอบและเวลา · ฐานข้อมูลจริงอ่านจากตารางที่เผยแพร่เอง) */
   async slotAction(
     slot: Pick<Schedule, "id" | "date" | "startTime" | "endTime" | "status"> & { ownerId: string; ownerName: string },
-    action: "CONFIRM" | "CANCEL" | "HANDOVER" | "WITHDRAW" | "ACCEPT" | "DECLINE" | "NO_SHOW" | "RESET",
-    opts: { to?: string; toName?: string; note?: string } = {},
+    action: "CONFIRM" | "CANCEL" | "HANDOVER" | "WITHDRAW" | "ACCEPT" | "DECLINE" | "BOOK" | "NO_SHOW" | "RESET",
+    opts: { to?: string; toName?: string; note?: string; myName?: string; clash?: boolean } = {},
   ): Promise<Result<{ action: SlotAction }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode !== "local-dev") {
       const r = await rpc<{ row: SlotActionRow }>("gl_slot_action", { p_token: token, p_schedule_id: slot.id, p_action: action, p_to: opts.to ?? null, p_note: opts.note ?? null });
       return r.ok ? { ok: true, action: actionFromRow((r as { row: SlotActionRow }).row) } : r;
     }
-    // โหมดทดสอบ: เหมือน gl_slot_action ใน supabase/017
+    // โหมดทดสอบ: เหมือน gl_slot_action ใน supabase/018 (เวลาชนคำนวณที่หน้าเว็บส่งมาใน opts.clash)
     const me = devMe();
     if (!me) return { ok: false, error: "AUTH" };
     const nowIso = new Date().toISOString();
@@ -415,9 +435,17 @@ export const backend = {
       handover_to: null, handover_to_name: null, handover_status: null, handover_at: null, handover_answered_at: null, updated_by: null, updated_at: nowIso, slot_date: slot.date }) };
     const note = (opts.note ?? "").trim().slice(0, 300);
     const fail = (error: ApiError) => ({ ok: false as const, error });
-    if (action === "CONFIRM" && a.cancel_kind === "HANDOVER" && a.handover_status === "ACCEPTED" && me.host_id === a.handover_to) {
+    const cover = a.cancel_kind === "HANDOVER" && a.handover_status === "ACCEPTED" ? a.handover_to : a.cancel_kind === "CANCEL" ? a.booked_by : null;
+    if (action === "CONFIRM" && me.host_id && me.host_id === cover) {
       if (nowAbs >= start) return fail("TOO_LATE");
-      a.confirmed_at ??= nowIso;   // คนแทนยืนยันเอง
+      a.confirmed_at ??= nowIso;   // คนแทน/คนจองยืนยันเอง
+    } else if (action === "BOOK") {
+      if (a.cancel_kind !== "CANCEL") return fail("BAD_STATUS");
+      if (a.booked_by) return fail("TAKEN");
+      if (nowAbs >= start) return fail("TOO_LATE");
+      if (!me.host_id || me.host_id === a.owner_host_id) return fail("FORBIDDEN");
+      if (opts.clash) return fail("CLASH");
+      Object.assign(a, { booked_by: me.host_id, booked_by_name: opts.myName ?? me.host_id, booked_at: nowIso, confirmed_at: null });
     } else if (["CONFIRM", "CANCEL", "HANDOVER", "WITHDRAW"].includes(action)) {
       if (me.host_id !== a.owner_host_id) return fail("FORBIDDEN");
       if (nowAbs >= start) return fail("TOO_LATE");
@@ -446,7 +474,7 @@ export const backend = {
         if (nowAbs < start || a.cancel_kind || devReports()[slot.id]) return fail("BAD_STATUS");
         Object.assign(a, { cancel_kind: "NO_SHOW", cancelled_at: nowIso, cancel_lead: "NO_SHOW", note });
       } else {
-        Object.assign(a, { cancel_kind: null, cancelled_at: null, cancel_lead: null, note: "" });
+        Object.assign(a, { cancel_kind: null, cancelled_at: null, cancel_lead: null, note: "", booked_by: null, booked_by_name: null, booked_at: null });
         if (a.handover_status === "PENDING" || a.handover_status === "ACCEPTED") Object.assign(a, { handover_status: "WITHDRAWN", handover_answered_at: nowIso });
       }
     }
@@ -595,7 +623,7 @@ export const backend = {
       const ex = all[payload.schedule_id as string];
       const owner = ex?.host_id ?? (payload.host_id as string);
       const handedTo = devSlotActions()[payload.schedule_id as string];
-      const isReplacement = handedTo?.handover_status === "ACCEPTED" && handedTo.handover_to === me.host_id;
+      const isReplacement = (handedTo?.handover_status === "ACCEPTED" && handedTo.handover_to === me.host_id) || (handedTo?.cancel_kind === "CANCEL" && !!me.host_id && handedTo.booked_by === me.host_id);
       if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id) || isReplacement)) return { ok: false, error: "FORBIDDEN" };
       const live = (payload.live_host_id as string) || ex?.live_host_id || owner;
       const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, updated_at: new Date().toISOString() };

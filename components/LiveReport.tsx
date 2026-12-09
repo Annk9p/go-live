@@ -2,6 +2,7 @@
 // บันทึกผลรอบไลฟ์: สรุปผล (ในหน้ารายละเอียดรอบ) + ฟอร์มบันทึก (ไลฟ์ครบเวลา / ไม่ครบเวลา / รีไลฟ์) · สิทธิ์ตามบัญชีที่ล็อกอิน
 // กติกาเวลา (ขั้นต่ำต่อ 2 ชม. · ก่อน/เลทได้กี่นาที) มาจากค่าที่แอดมินตั้ง (gl_settings · supabase/013)
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { storage } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
@@ -425,6 +426,55 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
           {stat.count === 0 && <p className="ox-muted ls-sales__empty">ยังไม่มียอดที่บันทึกใน{fmtMonthName(month)}</p>}
           {stat.pending > 0 && <p className="ox-xs ls-sales__pending">ยังไม่บันทึกยอดอีก {stat.pending} รอบในเดือนนี้ — ยอดรวมยังไม่ครบ</p>}
         </>
+      )}
+    </section>
+  );
+}
+
+/** ยอดขายของฉัน (หน้าแรก MC มือถือ): ยอดรวม + ค่าคอมรวมของเดือนที่เลือก · กดเพื่อดูเพิ่มเติมในหน้าผลงาน */
+export function HomeSalesCard({ mine, today }: { mine: Schedule[]; today: string }) {
+  const { reportsState } = useStore();
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { setHidden(storage.get<boolean>(SALES_HIDDEN_KEY) === true); }, []);
+  const toggleHidden = () => setHidden((h) => { storage.set(SALES_HIDDEN_KEY, !h); return !h; });
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const stat = useMemo(() => {
+    const nowAbs = nowAbsMin();
+    const inMonth = mine.filter((s) => s.date.startsWith(month));
+    const withSales = inMonth.filter((s) => s.report?.sales != null);
+    const withComm = inMonth.filter((s) => s.report?.commission != null);
+    return {
+      total: withSales.reduce((a, s) => a + s.report!.sales!, 0),
+      count: withSales.length,
+      commission: withComm.length ? Math.round(withComm.reduce((a, s) => a + s.report!.commission!, 0) * 100) / 100 : null,
+      pending: inMonth.filter((s) => needsReport(s, nowAbs)).length,
+    };
+  }, [mine, month]);
+  if (reportsState === "off") return null;
+  const href = `/team/summary?view=me&month=${month}`;
+  return (
+    <section className="ls-mc-card ls-home-sales" aria-labelledby="home-sales-h">
+      <div className="ls-home-sales__head">
+        <h2 id="home-sales-h">ยอดขายของฉัน</h2>
+        <span className="ls-home-sales__only" title="คนอื่นในทีมไม่เห็นยอดของคุณ">เห็นเฉพาะคุณ</span>
+        <button type="button" className="ls-sales__eye" onClick={toggleHidden} aria-pressed={hidden} aria-label={hidden ? "แสดงยอดขาย" : "ซ่อนยอดขาย"}>
+          <EyeIcon off={!hidden} size={16} />{hidden ? "แสดง" : "ซ่อน"}
+        </button>
+      </div>
+      <div className="ls-home-sales__month">
+        <button type="button" aria-label="เดือนก่อน" onClick={() => setMonth(addMonths(month, -1))}><ChevronLeft size={18} /></button>
+        <span>{fmtMonthName(month)}</span>
+        <button type="button" aria-label="เดือนถัดไป" disabled={month >= today.slice(0, 7)} onClick={() => setMonth(addMonths(month, 1))}><ChevronRight size={18} /></button>
+      </div>
+      {reportsState === "error" ? <p className="ox-muted">โหลดยอดขายไม่ได้ ลองรีเฟรชอีกครั้ง</p> : reportsState === "loading" ? <div className="ox-skeleton" style={{ height: 96 }} /> : (
+        <Link href={href} className="ls-home-sales__body" aria-label={`ดูผลงาน${fmtMonthName(month)}เพิ่มเติม`}>
+          <span className="ls-home-sales__figs">
+            <span className="is-sales"><small>ยอดขายรวม</small><strong className="ox-num">{hidden ? "฿ • • • •" : fmtBaht(stat.total)}</strong><em className="ox-num">{stat.count} รอบที่บันทึก</em></span>
+            <span className="is-comm"><small>ค่าคอมรวม</small><strong className="ox-num">{hidden ? "฿ • • • •" : stat.commission != null ? fmtBaht(stat.commission) : "—"}</strong>
+              {stat.pending > 0 ? <em className="is-warn">ยังไม่บันทึก {stat.pending} รอบ</em> : <em>&nbsp;</em>}</span>
+          </span>
+          <span className="ls-home-sales__more">ดูเพิ่มเติมในหน้าผลงาน<ChevronRight size={16} /></span>
+        </Link>
       )}
     </section>
   );

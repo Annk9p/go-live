@@ -1,12 +1,13 @@
 "use client";
 // ยืนยันพร้อมไลฟ์ · ยกเลิก · แจ้งคนแทน (supabase/017-slot-actions.sql)
 // - ยกเลิกมีผลทันที เก็บเวลาที่กด + ประเภทตามเวลาล่วงหน้า · แจ้งคนแทนต้องให้คนแทนกดรับ แล้วนับเป็นการยกเลิกตามเวลาที่แจ้ง
+// - Slot ว่าง (supabase/018): รอบที่ถูกยกเลิก ประกาศให้ MC คนอื่นกด "จอง" (ได้ทันที) หรือ "ไม่สนใจ" (ซ่อนประกาศ)
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useLang } from "@/lib/i18n";
 import { backend, errorText } from "@/lib/backend";
 import { ownerOf } from "@/lib/live-report";
-import { CANCEL_KIND_LABEL, CANCEL_LEAD_LABEL, CANCEL_LEAD_SHORT, cancelLeadOf, handoverRequestsFor, isCovering, ownerCan, slotPhase, type SlotAction } from "@/lib/slot-actions";
+import { CANCEL_KIND_LABEL, CANCEL_LEAD_LABEL, CANCEL_LEAD_SHORT, cancelLeadOf, clashWith, coverOf, handoverRequestsFor, isCovering, openSlotHours, openSlotsFor, ownerCan, slotPhase, type SlotAction } from "@/lib/slot-actions";
 import { absInterval, dayIndex, fmtD, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 import { Avatar, Button, Field, Modal, PlatformMark, useToast } from "./ui";
@@ -18,16 +19,16 @@ const fmtStamp = (iso: string) => new Date(iso).toLocaleString("th-TH", { timeZo
 
 /** เรียก backend แล้วอัปเดตข้อมูลในหน้า · คืน true ถ้าสำเร็จ */
 function useSlotAction() {
-  const { putSlotAction, membersById } = useStore();
+  const { putSlotAction, membersById, me } = useStore();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  async function run(s: Schedule, action: Act, opts: { to?: string; note?: string } = {}, done?: string) {
+  async function run(s: Schedule, action: Act, opts: { to?: string; note?: string; clash?: boolean } = {}, done?: string) {
     setBusy(true);
     const owner = ownerOf(s);
     const toM = opts.to ? membersById.get(opts.to) : undefined;
     const r = await backend.slotAction(
       { id: s.id, date: s.date, startTime: s.startTime, endTime: s.endTime, status: s.status, ownerId: owner, ownerName: s.origHostName ?? s.hostName },
-      action, { ...opts, toName: toM ? toM.nickname || toM.name : undefined },
+      action, { ...opts, toName: toM ? toM.nickname || toM.name : undefined, myName: me.nickname || me.name },
     );
     setBusy(false);
     if (!r.ok) { toast("danger", errorText(r)); return false; }
@@ -48,6 +49,7 @@ export function SlotStatusChip({ s }: { s: Schedule }) {
     case "CONFIRMED": return <span className="ls-slot-chip is-ok"><CheckCircle size={13} />{t("ยืนยันแล้ว", "Confirmed")}</span>;
     case "HANDOVER_PENDING": return <span className="ls-slot-chip is-wait"><Time size={13} />{t(`รอ ${p.to} ตอบรับ`, `Waiting for ${p.to}`)}</span>;
     case "HANDED_OVER": return <span className="ls-slot-chip is-moved">{t(`${p.to} ไลฟ์แทน`, `${p.to} covering`)}</span>;
+    case "BOOKED": return <span className="ls-slot-chip is-moved">{t(`${p.to} จองแล้ว`, `Booked by ${p.to}`)}</span>;
     case "CANCELLED": case "NO_SHOW": return <span className="ls-slot-chip is-cancel">{p.kind === "NO_SHOW" ? t("ไม่ขึ้นไลฟ์", "No-show") : t("ยกเลิกแล้ว", "Cancelled")}</span>;
     default: return <span className="ls-slot-chip is-wait">{t("รอยืนยัน", "Not confirmed")}</span>;
   }
@@ -66,7 +68,9 @@ export function NextLiveActions({ s, nowAbs }: { s: Schedule; nowAbs: number }) 
   const pending = s.action?.handoverStatus === "PENDING";
   return <>
     {!ready && slotActionsState !== "loading" && <p className="ls-slot-note">{slotActionsState === "error" ? t("โหลดสถานะไม่ได้ ลองรีเฟรช", "Couldn't load status — refresh") : t("ปุ่มเหล่านี้จะใช้ได้เมื่อแอดมินติดตั้งฐานข้อมูลแล้ว", "Available once the database is updated")}</p>}
-    {covering && <p className="ls-slot-note is-cover">{t(`คุณรับไลฟ์แทน ${s.action!.ownerName} · ถ้าไลฟ์ไม่ได้ ให้แจ้งแอดมิน`, `You're covering for ${s.action!.ownerName}. If you can't, tell an admin.`)}</p>}
+    {covering && <p className="ls-slot-note is-cover">{coverOf(s.action)?.booked
+      ? t(`คุณจองรอบนี้ (เดิมของ ${s.action!.ownerName}) · ถ้าไลฟ์ไม่ได้ ให้แจ้งแอดมิน`, `You booked this slot (was ${s.action!.ownerName}'s). If you can't, tell an admin.`)
+      : t(`คุณรับไลฟ์แทน ${s.action!.ownerName} · ถ้าไลฟ์ไม่ได้ ให้แจ้งแอดมิน`, `You're covering for ${s.action!.ownerName}. If you can't, tell an admin.`)}</p>}
     {pending && <p className="ls-slot-note is-wait">{t(`ส่งคำขอให้ ${s.action!.handoverToName} ไลฟ์แทนแล้ว รอตอบรับ`, `Asked ${s.action!.handoverToName} to cover — waiting`)}</p>}
     <div className="ls-mc-home__next-actions is-live">
       {pending ? <>
@@ -171,6 +175,54 @@ export function HandoverInbox({ nowAbs }: { nowAbs: number }) {
   </section>;
 }
 
+/** ประกาศ Slot ว่าง (หน้าแรก MC) · แสดงเฉพาะ 06:00–02:00 · จอง = ได้รอบทันที · ไม่สนใจ = ซ่อนประกาศนั้น */
+export function OpenSlotBoard({ nowAbs }: { nowAbs: number }) {
+  const { db, me, shopsById, dismissedSlots, dismissSlot, slotActionsState } = useStore();
+  const { t } = useLang();
+  const toast = useToast();
+  const { busy, run } = useSlotAction();
+  const [hiding, setHiding] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Schedule | null>(null);
+  const items = useMemo(() => dismissedSlots ? openSlotsFor(me.id, db.schedules, nowAbs, dismissedSlots) : [], [me.id, db.schedules, nowAbs, dismissedSlots]);
+  if (!me.isHost || slotActionsState !== "ready" || !dismissedSlots || !openSlotHours(((nowAbs % 1440) + 1440) % 1440) || !items.length) return null;
+  async function dismiss(s: Schedule) {
+    setHiding(s.id);
+    const r = await backend.dismissSlot(s.id);
+    setHiding(null);
+    if (!r.ok) { toast("danger", errorText(r)); return; }
+    dismissSlot(s.id);
+  }
+  const askClash = ask ? clashWith(ask, me.id, db.schedules) : null;
+  return <section className="ls-mc-card ls-open-slots" aria-labelledby="mc-open-h">
+    <div className="ls-mc-home__section-head">
+      <div>
+        <h2 id="mc-open-h">{t("Slot ว่าง", "Open slots")} <span className="ls-mc-home__count">{items.length}</span></h2>
+        <p className="ls-mc-home__sub">{t("มีคนแจ้งยกเลิก · จองได้ทันที คนแรกที่กดได้รอบ", "Someone cancelled — first to book gets it")}</p>
+      </div>
+    </div>
+    <ul className="ls-open-slots__list">
+      {items.map((s) => { const clash = clashWith(s, me.id, db.schedules); return <li key={s.id}>
+        <div className="ls-slot-sum">
+          <PlatformMark platform={s.platform} size={30} />
+          <span><strong>{shopsById.get(s.shopId)?.name ?? s.shopName}</strong><small className="ox-num">{pfName(s.platform)} · {s.date === todayBangkok() ? t("วันนี้", "Today") : fmtD(s.date)} · {s.startTime}–{s.endTime}</small></span>
+        </div>
+        {clash && <p className="ls-open-slots__clash">{t(`เวลาชนกับรอบ ${clash.startTime}–${clash.endTime} ของคุณ`, `Clashes with your ${clash.startTime}–${clash.endTime}`)}</p>}
+        <div className="ls-handover-inbox__btns">
+          <Button size="sm" variant="ghost" disabled={busy || hiding === s.id} onClick={() => void dismiss(s)}>{t("ไม่สนใจ", "Not interested")}</Button>
+          <Button size="sm" variant="primary" disabled={busy || !!clash} onClick={() => setAsk(s)}>{t("จอง", "Book")}</Button>
+        </div>
+      </li>; })}
+    </ul>
+    {ask && <Modal title={t("จอง Slot ว่าง", "Book open slot")} onClose={() => setAsk(null)} foot={<>
+      <Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>{t("ปิด", "Close")}</Button>
+      <Button variant="primary" disabled={busy || !!askClash} onClick={async () => { if (await run(ask, "BOOK", { clash: !!askClash }, t("จองแล้ว รอบนี้อยู่ในตารางของคุณ", "Booked — it's now in your schedule"))) setAsk(null); }}>{busy ? t("กำลังจอง…", "Booking…") : t("ยืนยันจอง", "Book it")}</Button>
+    </>}>
+      <SlotSummary s={ask} />
+      <p className="ox-xs ox-muted">{t("จองแล้วรอบนี้เป็นของคุณทันที · ยกเลิกเองไม่ได้ ถ้าไลฟ์ไม่ได้ต้องแจ้งแอดมิน · อย่าลืมกด \"ยืนยันพร้อมไลฟ์\" ก่อนเริ่ม", "It's yours immediately. You can't cancel it yourself — tell an admin if you can't make it.")}</p>
+    </Modal>}
+  </section>;
+}
+
 /** แอดมิน: รายการยกเลิก / ส่งต่อ / ไม่ขึ้นไลฟ์ + รอบที่จบแล้วแต่ไม่มีบันทึกผล */
 export function AdminSlotCancellations({ month }: { month: string }) {
   const { db, slotActionsState, shopsById } = useStore();
@@ -198,11 +250,12 @@ export function AdminSlotCancellations({ month }: { month: string }) {
       <thead><tr><th>{t("รอบ", "Slot")}</th><th>MC</th><th>{t("รายการ", "Type")}</th><th>{t("ประเภท", "Lead time")}</th><th>{t("เวลาที่แจ้ง", "Reported at")}</th><th /></tr></thead>
       <tbody>{rows.map((s) => { const a = s.action!; return <tr key={s.id}>
         <td><span className="ox-num">{fmtD(s.date)} {s.startTime}–{s.endTime}</span><br /><small className="ox-muted">{pfName(s.platform)} · {shopsById.get(s.shopId)?.name ?? s.shopName}</small></td>
-        <td>{owner(s)}{a.cancelKind === "HANDOVER" && <><br /><small className="ox-muted">→ {a.handoverToName}</small></>}</td>
+        <td>{owner(s)}{a.cancelKind === "HANDOVER" && <><br /><small className="ox-muted">→ {a.handoverToName}</small></>}
+          {a.cancelKind === "CANCEL" && a.bookedBy && <><br /><small className="ox-muted">→ {t("จองโดย", "booked by")} {a.bookedByName ?? a.bookedBy}</small></>}</td>
         <td>{CANCEL_KIND_LABEL[a.cancelKind!]}{a.note && <><br /><small className="ox-muted">“{a.note}”</small></>}</td>
         <td><span className={`ls-lead-tag is-${(a.cancelLead ?? "").toLowerCase()}`}>{a.cancelLead ? CANCEL_LEAD_SHORT[a.cancelLead] : "—"}</span></td>
         <td className="ox-num">{a.cancelledAt ? fmtStamp(a.cancelledAt) : "—"}</td>
-        <td><Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm(t("คืนสถานะรอบนี้ (ล้างการยกเลิก/คนแทน)?", "Restore this slot?"))) void run(s, "RESET", {}, t("คืนสถานะรอบแล้ว", "Restored")); }}>{t("คืนสถานะ", "Restore")}</Button></td>
+        <td><Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm(t("คืนสถานะรอบนี้ (ล้างการยกเลิก/คนแทน/การจอง)?", "Restore this slot?"))) void run(s, "RESET", {}, t("คืนสถานะรอบแล้ว", "Restored")); }}>{t("คืนสถานะ", "Restore")}</Button></td>
       </tr>; })}</tbody>
     </table></div>}
     <h3 className="ls-comm-admin__h">{t("รอบที่เริ่มแล้วแต่ยังไม่มีบันทึกผล", "Started slots without a result")} <span className={`ls-comm-count${missing.length ? " is-on" : ""}`}>{missing.length}</span></h3>

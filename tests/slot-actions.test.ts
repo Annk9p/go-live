@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySlotActions, cancelLeadOf, handoverRequestsFor, noShowCandidates, ownerCan, slotPhase, type SlotAction } from "../lib/slot-actions.ts";
+import { applySlotActions, cancelLeadOf, clashWith, handoverRequestsFor, noShowCandidates, openSlotHours, openSlotsFor, ownerCan, slotPhase, type SlotAction } from "../lib/slot-actions.ts";
 import { absInterval } from "../lib/time.ts";
 import type { Schedule } from "../lib/types.ts";
 
@@ -10,7 +10,7 @@ const slot = (id: string, hostId: string, date = "2026-12-10", start = "20:00", 
 });
 const act = (x: Partial<SlotAction> & { scheduleId: string }): SlotAction => ({
   ownerHostId: "host_a", ownerName: "A", confirmedAt: null, cancelKind: null, cancelledAt: null, cancelLead: null, note: "",
-  handoverTo: null, handoverToName: null, handoverStatus: null, handoverAt: null, handoverAnsweredAt: null, updatedBy: "", updatedAt: "", ...x,
+  handoverTo: null, handoverToName: null, handoverStatus: null, handoverAt: null, handoverAnsweredAt: null, bookedBy: null, bookedByName: null, bookedAt: null, updatedBy: "", updatedAt: "", ...x,
 });
 
 test("ประเภทการยกเลิกตามเวลาล่วงหน้า: > 24 ชม. · > 4 ชม. (ไม่เกิน 24) · < 4 ชม.", () => {
@@ -70,4 +70,44 @@ test("คำขอไลฟ์แทนของฉัน · รอบที่�
   const missing = slot("m", "host_a", "2026-12-01");
   const future = slot("f", "host_a", "2026-12-09");
   assert.deepEqual(noShowCandidates([done, cancelled, missing, future], now).map((s) => s.id), ["m"]);
+});
+
+test("Slot ว่าง: รอบที่ยกเลิกแล้วมีคนจอง → ย้ายไปคนจอง ไม่เป็นยกเลิก · คนจองยืนยันได้อย่างเดียว · ยังนับยกเลิกของเจ้าของเดิม", () => {
+  const list = [slot("s1", "host_a")];
+  const a = act({ scheduleId: "s1", cancelKind: "CANCEL", cancelLead: "OVER_24H", bookedBy: "host_c", bookedByName: "C" });
+  const [s] = applySlotActions(list, new Map([["s1", a]]));
+  assert.equal(s.status, "SCHEDULED");
+  assert.equal(s.hostId, "host_c");
+  assert.equal(s.origHostId, "host_a");
+  assert.equal(s.action?.cancelLead, "OVER_24H");
+  assert.deepEqual(slotPhase(a, "host_c"), { kind: "WAITING" });
+  assert.deepEqual(slotPhase(a, "host_b"), { kind: "BOOKED", to: "C" });
+  const before = absInterval(s)[0] - 60;
+  assert.deepEqual(ownerCan(s, a, before, "host_c"), { confirm: true, cancel: false, handover: false, withdraw: false });
+});
+
+test("Slot ว่าง: แสดงเฉพาะรอบที่ยกเลิก ยังไม่มีคนจอง ยังไม่เริ่ม · ไม่รวมของตัวเอง และที่กดไม่สนใจ", () => {
+  const list = applySlotActions([slot("s1", "host_a"), slot("s2", "host_a", "2026-12-11"), slot("s3", "host_a", "2026-12-12"), slot("s4", "host_b", "2026-12-13"), slot("s5", "host_a", "2026-12-14")], new Map([
+    ["s1", act({ scheduleId: "s1", cancelKind: "CANCEL" })],
+    ["s2", act({ scheduleId: "s2", cancelKind: "CANCEL", bookedBy: "host_c" })],
+    ["s3", act({ scheduleId: "s3", cancelKind: "NO_SHOW" })],
+    ["s4", act({ scheduleId: "s4", ownerHostId: "host_b", cancelKind: "CANCEL" })],
+    ["s5", act({ scheduleId: "s5", cancelKind: "CANCEL" })],
+  ]));
+  const now = absInterval(list[0])[0] - 10;
+  assert.deepEqual(openSlotsFor("host_b", list, now, new Set(["s5"])).map((s) => s.id), ["s1"]);
+  assert.deepEqual(openSlotsFor("host_c", list, now, new Set()).map((s) => s.id), ["s1", "s4", "s5"]);
+  assert.deepEqual(openSlotsFor("host_c", list, absInterval(list[0])[0], new Set()).map((s) => s.id), ["s4", "s5"]);
+});
+
+test("Slot ว่าง: เวลาชนกับรอบของตัวเอง · แสดงประกาศเฉพาะ 06:00–02:00", () => {
+  const open = slot("o", "host_a", "2026-12-10", "20:00", "22:00");
+  assert.equal(clashWith(open, "host_c", [open, slot("m1", "host_c", "2026-12-10", "21:00", "23:00")])?.id, "m1");
+  assert.equal(clashWith(open, "host_c", [open, slot("m2", "host_c", "2026-12-10", "22:00", "00:00")]), null);
+  assert.equal(clashWith(open, "host_c", [open, { ...slot("m3", "host_c", "2026-12-10", "21:00", "23:00"), status: "CANCELLED" }]), null);
+  assert.equal(openSlotHours(6 * 60), true);
+  assert.equal(openSlotHours(23 * 60), true);
+  assert.equal(openSlotHours(1 * 60 + 59), true);
+  assert.equal(openSlotHours(2 * 60), false);
+  assert.equal(openSlotHours(5 * 60 + 59), false);
 });

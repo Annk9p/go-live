@@ -6,6 +6,10 @@
 //   คนแทนยืนยันพร้อมไลฟ์เอง (การยืนยันของเจ้าของเดิมไม่ติดไป) · คนแทนยกเลิก/ส่งต่อต่อไม่ได้ ต้องแจ้งแอดมิน
 //   นับเป็นการยกเลิกของเจ้าของรอบ ตามเวลาที่แจ้ง (ประเภทคิดจากเวลาที่ส่งคำขอ) · ไม่รับ/ถอนคำขอ = ไม่นับ
 // - ไม่ขึ้นไลฟ์ตามกำหนด / ไม่แจ้งล่วงหน้า: แอดมินกดระบุ
+// - Slot ว่าง (supabase/018, อนุมัติ 2026-12-08): รอบที่เจ้าของกดยกเลิก (ยังไม่เริ่ม) ประกาศให้ MC คนอื่นจอง
+//   กดจอง = ได้รอบทันที (คนแรกที่กด) · จองไม่ได้ถ้าเวลาชนกับรอบของตัวเอง · ยังนับเป็นการยกเลิกของเจ้าของเดิม
+//   คนจองยืนยันพร้อมไลฟ์เองได้ ยกเลิก/ส่งต่อไม่ได้ (แจ้งแอดมิน) · กด "ไม่สนใจ" = ประกาศนั้นหายไปสำหรับคนนั้น (เก็บในฐานข้อมูล)
+//   ประกาศแสดงบนหน้าแรกเฉพาะเวลา 06:00–02:00 (เวลาไทย)
 // ประเภทการยกเลิก (ตามเวลาก่อนรอบเริ่ม): มากกว่า 24 ชม. · มากกว่า 4 ชม. (ไม่เกิน 24 ชม.) · น้อยกว่า 4 ชม. · ไม่ขึ้นไลฟ์
 import type { Schedule } from "./types.ts";
 import { absInterval } from "./time.ts";
@@ -41,6 +45,10 @@ export interface SlotAction {
   handoverStatus: HandoverStatus | null;
   handoverAt: string | null;
   handoverAnsweredAt: string | null;
+  /** MC ที่จองรอบที่ถูกยกเลิก (Slot ว่าง) */
+  bookedBy: string | null;
+  bookedByName: string | null;
+  bookedAt: string | null;
   /** ผู้ที่ทำรายการล่าสุด (แอดมินระบุไม่ขึ้นไลฟ์ ฯลฯ) */
   updatedBy: string;
   updatedAt: string;
@@ -63,21 +71,30 @@ export function applySlotActions(schedules: Schedule[], actions: Map<string, Slo
   return schedules.map((s) => {
     const a = actions.get(s.id);
     if (!a) return s;
-    const cancelled = a.cancelKind === "CANCEL" || a.cancelKind === "NO_SHOW";
-    const moved = a.cancelKind === "HANDOVER" && a.handoverStatus === "ACCEPTED" && !s.report && a.handoverTo && a.handoverTo !== s.hostId;
+    const cover = coverOf(a);
+    const cancelled = (a.cancelKind === "CANCEL" && !a.bookedBy) || a.cancelKind === "NO_SHOW";
+    const moved = !s.report && cover && cover.id !== s.hostId;
     return {
       ...s,
       action: a,
       ...(cancelled ? { status: "CANCELLED" as const } : {}),
-      ...(moved ? { hostId: a.handoverTo!, hostName: a.handoverToName ?? a.handoverTo!, origHostId: s.hostId, origHostName: s.hostName } : {}),
+      ...(moved ? { hostId: cover.id, hostName: cover.name, origHostId: s.hostId, origHostName: s.hostName } : {}),
     };
   });
+}
+
+/** คนที่ไลฟ์รอบนี้แทนเจ้าของเดิม: คนแทนที่กดรับ หรือคนที่จอง Slot ว่าง */
+export function coverOf(a: SlotAction | undefined): { id: string; name: string; booked: boolean } | null {
+  if (a?.cancelKind === "HANDOVER" && a.handoverStatus === "ACCEPTED" && a.handoverTo) return { id: a.handoverTo, name: a.handoverToName ?? a.handoverTo, booked: false };
+  if (a?.cancelKind === "CANCEL" && a.bookedBy) return { id: a.bookedBy, name: a.bookedByName ?? a.bookedBy, booked: true };
+  return null;
 }
 
 export type SlotPhase =
   | { kind: "CANCELLED"; lead: CancelLead | null }
   | { kind: "NO_SHOW" }
   | { kind: "HANDED_OVER"; to: string }
+  | { kind: "BOOKED"; to: string }
   | { kind: "HANDOVER_PENDING"; to: string }
   | { kind: "CONFIRMED"; at: string }
   | { kind: "WAITING" };
@@ -85,18 +102,19 @@ export type SlotPhase =
 /** สถานะที่แสดงบนการ์ด · meId = คนที่ดู (คนแทนที่รับแล้วเห็นสถานะการยืนยันของตัวเอง) */
 export function slotPhase(a: SlotAction | undefined, meId?: string): SlotPhase {
   if (a?.cancelKind === "NO_SHOW") return { kind: "NO_SHOW" };
-  if (a?.cancelKind === "CANCEL") return { kind: "CANCELLED", lead: a.cancelLead };
-  if (a?.cancelKind === "HANDOVER" && a.handoverStatus === "ACCEPTED") {
-    if (meId && meId === a.handoverTo) return a.confirmedAt ? { kind: "CONFIRMED", at: a.confirmedAt } : { kind: "WAITING" };
-    return { kind: "HANDED_OVER", to: a.handoverToName ?? a.handoverTo ?? "" };
+  const cover = coverOf(a);
+  if (cover) {
+    if (meId && meId === cover.id) return a!.confirmedAt ? { kind: "CONFIRMED", at: a!.confirmedAt } : { kind: "WAITING" };
+    return cover.booked ? { kind: "BOOKED", to: cover.name } : { kind: "HANDED_OVER", to: cover.name };
   }
+  if (a?.cancelKind === "CANCEL") return { kind: "CANCELLED", lead: a.cancelLead };
   if (a?.handoverStatus === "PENDING") return { kind: "HANDOVER_PENDING", to: a.handoverToName ?? a.handoverTo ?? "" };
   if (a?.confirmedAt) return { kind: "CONFIRMED", at: a.confirmedAt };
   return { kind: "WAITING" };
 }
 
-/** คนแทนที่รับรอบนี้แล้ว */
-export const isCovering = (a: SlotAction | undefined, meId: string) => a?.cancelKind === "HANDOVER" && a.handoverStatus === "ACCEPTED" && a.handoverTo === meId;
+/** คนแทนที่รับรอบนี้แล้ว หรือคนที่จอง Slot ว่างนี้ */
+export const isCovering = (a: SlotAction | undefined, meId: string) => coverOf(a)?.id === meId;
 
 /** ทำอะไรได้บ้างตอนนี้ (รอบยังไม่เริ่ม) · เจ้าของรอบ: ทุกปุ่ม · คนแทนที่รับแล้ว: ยืนยันพร้อมไลฟ์อย่างเดียว */
 export function ownerCan(s: Schedule, a: SlotAction | undefined, nowAbs: number, meId?: string) {
@@ -118,6 +136,22 @@ export const handoverRequestsFor = (hostId: string, schedules: Schedule[], nowAb
     .filter((s) => s.action?.handoverStatus === "PENDING" && s.action.handoverTo === hostId && absInterval(s)[0] > nowAbs)
     .sort((x, y) => absInterval(x)[0] - absInterval(y)[0]);
 
+/** ประกาศ Slot ว่างแสดงเฉพาะเวลา 06:00–02:00 (นาทีของวันตามเวลาไทย) */
+export const OPEN_SLOT_FROM = 6 * 60, OPEN_SLOT_UNTIL = 2 * 60;
+export const openSlotHours = (minuteOfDay: number) => minuteOfDay >= OPEN_SLOT_FROM || minuteOfDay < OPEN_SLOT_UNTIL;
+
+/** Slot ว่าง: เจ้าของกดยกเลิก ยังไม่มีคนจอง ยังไม่เริ่ม · ไม่รวมรอบที่ตัวเองยกเลิก และที่กด "ไม่สนใจ" แล้ว */
+export const openSlotsFor = (meId: string, schedules: Schedule[], nowAbs: number, dismissed: ReadonlySet<string>) =>
+  schedules
+    .filter((s) => s.action?.cancelKind === "CANCEL" && !s.action.bookedBy && s.action.ownerHostId !== meId && !dismissed.has(s.id) && !s.isDemo && absInterval(s)[0] > nowAbs)
+    .sort((x, y) => absInterval(x)[0] - absInterval(y)[0]);
+
+/** รอบของฉัน (ไม่ยกเลิก) ที่เวลาชนกับรอบนี้ — จองไม่ได้ */
+export const clashWith = (s: Schedule, meId: string, schedules: Schedule[]) => {
+  const [a0, a1] = absInterval(s);
+  return schedules.find((x) => x.id !== s.id && x.hostId === meId && x.status !== "CANCELLED" && absInterval(x)[0] < a1 && absInterval(x)[1] > a0) ?? null;
+};
+
 /** รอบที่จบแล้ว ไม่ได้ยกเลิก/ส่งต่อ และยังไม่มีบันทึกผล — แอดมินพิจารณาระบุ "ไม่ขึ้นไลฟ์" */
 export const noShowCandidates = (schedules: Schedule[], nowAbs: number) =>
   schedules.filter((s) => !s.report && !s.beforeStart && s.status !== "CANCELLED" && !s.action?.cancelKind && !s.isDemo && absInterval(s)[1] <= nowAbs);
@@ -127,11 +161,13 @@ export interface SlotActionRow {
   schedule_id: string; owner_host_id: string; owner_name: string | null;
   confirmed_at: string | null; cancel_kind: CancelKind | null; cancelled_at: string | null; cancel_lead: CancelLead | null; note: string | null;
   handover_to: string | null; handover_to_name: string | null; handover_status: HandoverStatus | null; handover_at: string | null; handover_answered_at: string | null;
+  booked_by?: string | null; booked_by_name?: string | null; booked_at?: string | null;
   updated_by: string | null; updated_at: string;
 }
 export const actionFromRow = (r: SlotActionRow): SlotAction => ({
   scheduleId: r.schedule_id, ownerHostId: r.owner_host_id, ownerName: r.owner_name ?? r.owner_host_id,
   confirmedAt: r.confirmed_at, cancelKind: r.cancel_kind, cancelledAt: r.cancelled_at, cancelLead: r.cancel_lead, note: r.note ?? "",
   handoverTo: r.handover_to, handoverToName: r.handover_to_name, handoverStatus: r.handover_status, handoverAt: r.handover_at, handoverAnsweredAt: r.handover_answered_at,
+  bookedBy: r.booked_by ?? null, bookedByName: r.booked_by_name ?? null, bookedAt: r.booked_at ?? null,
   updatedBy: r.updated_by ?? "", updatedAt: r.updated_at,
 });

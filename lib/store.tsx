@@ -60,6 +60,9 @@ export interface Store {
   /** ยืนยัน / ยกเลิก / คนแทน (supabase/017) · not_ready = ยังไม่ได้ติดตั้ง SQL */
   slotActionsState: "loading" | "ready" | "error" | "off" | "not_ready";
   putSlotAction(a: SlotAction): void;
+  /** Slot ว่างที่ฉันกด "ไม่สนใจ" · null = ยังไม่ได้รัน supabase/018 */
+  dismissedSlots: ReadonlySet<string> | null;
+  dismissSlot(id: string): void;
   /** บัญชีที่ล็อกอินอยู่ */
   user: AuthUser;
   /** ดูยอดขายของ MC คนนี้ได้ไหม (ของตัวเอง / แอดมินเห็นทั้งหมด) — ฝั่งเซิร์ฟเวอร์กรองซ้ำอยู่แล้ว */
@@ -145,12 +148,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     const [list, acts] = await Promise.all([backend.listReports(from), backend.listSlotActions(from)]);
     if (list) { setReports(new Map(list.map((r) => [r.scheduleId, r]))); setReportsState("ready"); }
     else setReportsState("error");
-    if (acts.ok) { setSlotActions(new Map(acts.actions.map((a) => [a.scheduleId, a]))); setSlotActionsState("ready"); }
+    if (acts.ok) { setSlotActions(new Map(acts.actions.map((a) => [a.scheduleId, a]))); setDismissedSlots(acts.dismissed ? new Set(acts.dismissed) : null); setSlotActionsState("ready"); }
     else setSlotActionsState(acts.error === "NOT_READY" ? "not_ready" : acts.error === "OFF" ? "off" : "error");
   }, []);
   const [slotActions, setSlotActions] = useState<Map<string, SlotAction>>(() => new Map());
   const [slotActionsState, setSlotActionsState] = useState<Store["slotActionsState"]>(backendMode === "off" ? "off" : "loading");
   const putSlotAction = useCallback((a: SlotAction) => setSlotActions((m) => new Map(m).set(a.scheduleId, a)), []);
+  const [dismissedSlots, setDismissedSlots] = useState<ReadonlySet<string> | null>(null);
+  const dismissSlot = useCallback((id: string) => setDismissedSlots((d) => new Set([...(d ?? []), id])), []);
   const putReport = useCallback((r: LiveReport) => setReports((m) => new Map(m).set(r.scheduleId, r)), []);
   const dropReport = useCallback((id: string) => setReports((m) => { const n = new Map(m); n.delete(id); return n; }), []);
   const loaded = db !== null;
@@ -363,7 +368,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   }, [view, user]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

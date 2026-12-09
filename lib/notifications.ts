@@ -86,6 +86,15 @@ export function useNotifications() {
           at: a.cancelledAt ?? "", href: "/admin/reports",
         });
       }
+      // MC จอง Slot ว่าง (supabase/018)
+      for (const s of db.schedules.filter((x) => x.action?.bookedBy && (x.action.bookedAt ?? "") >= since).slice(0, 8)) {
+        const a = s.action!;
+        out.push({
+          id: `booked:${s.id}:${a.bookedAt}`, tone: "success", title: `${a.bookedByName ?? a.bookedBy} จอง Slot ว่าง (เดิมของ ${a.ownerName})`,
+          detail: `${fmtD(s.date)} ${s.startTime}–${s.endTime} · ${pfName(s.platform)} · ${shopName(s.shopId, s.shopName)}`,
+          at: a.bookedAt ?? "", href: "/admin/reports",
+        });
+      }
       const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
       for (const b of db.imports.filter((x) => x.createdAt >= weekAgo).slice(0, 5)) {
         if (b.status === "SKIPPED_NO_CHANGE") continue;
