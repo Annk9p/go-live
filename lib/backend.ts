@@ -7,6 +7,7 @@ import type { Schedule } from "./types";
 import type { PublishedData } from "./published";
 import { storage } from "./storage";
 import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, validSchedule, validValue, type CommissionConfig, type McType, type WorkDays, type WorkSchedule } from "./commission";
+import { holidayDates, holidayFromRow, validHoliday, type Holiday, type HolidayRow } from "./holidays";
 import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Announcement, type AnnouncementInput, type DevAnnouncementStore } from "./announcements";
 
 /** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
@@ -108,6 +109,11 @@ const DEV_ANNOUNCEMENTS = "live-schedule:dev-announcements";
 const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
+const DEV_HOLIDAYS = "live-schedule:dev-holidays";
+const devHolidays = () => storage.get<Holiday[]>(DEV_HOLIDAYS) ?? [];
+/** แนบวันหยุดพิเศษของ MC แต่ละคนเข้ากับวัน-เวลาทำงาน (supabase/019) */
+const withHolidays = (profiles: Record<string, McProfile>, list: Holiday[]): Record<string, McProfile> =>
+  list.length ? Object.fromEntries(Object.entries(profiles).map(([h, p]) => [h, { ...p, schedule: { ...p.schedule, off: holidayDates(list, h) } }])) : profiles;
 const devSlotActions = () => storage.get<Record<string, SlotActionRow>>(DEV_SLOT_ACTIONS) ?? {};
 const DEV_SLOT_DISMISS = "live-schedule:dev-slot-dismiss";
 const devDismissed = () => storage.get<Record<string, string[]>>(DEV_SLOT_DISMISS) ?? {};
@@ -121,7 +127,7 @@ const toProfile = (x: TypeRow | undefined): McProfile => {
 const numOrNull = (v: unknown) => (v == null || v === "" ? null : Number(v));
 const devSettings = () => storage.get<Record<string, unknown>>(DEV_SETTINGS) ?? {};
 const devTypes = () => storage.get<Record<string, TypeRow>>(DEV_COMMISSION) ?? {};
-const devProfile = (hostId: string) => toProfile(devTypes()[hostId]);
+const devProfile = (hostId: string): McProfile => { const p = toProfile(devTypes()[hostId]); return { ...p, schedule: { ...p.schedule, off: holidayDates(devHolidays(), hostId) } }; };
 const devConfig = () => toConfig(Object.fromEntries(Object.entries(devSettings()).filter(([k]) => k.startsWith("commission."))));
 /** เหมือน trigger _gl_report_commission ใน supabase/016 */
 function devWithCommission(row: ReportRow, old: ReportRow | undefined, force = false): ReportRow {
@@ -325,22 +331,72 @@ export const backend = {
 
   /** ค่าคอม: อัตรา + ประเภทและวัน-เวลาทำงานของ MC · แอดมินได้ทุกอย่าง · MC ได้ของตัวเองและอัตราของประเภทนั้น
    *  installed = ฐานข้อมูลรัน supabase/015 แล้ว · schedules = รัน supabase/016 แล้ว */
-  async commission(): Promise<Result<{ config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean }>> {
+  /** ค่าคอม + ประเภท/เวลางานรายคน · วันหยุดพิเศษ (019) แนบไว้ใน schedule.off ของแต่ละคน · holidays = null ถ้ายังไม่ได้รัน 019 */
+  async commission(): Promise<Result<{ config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; holidays: Holiday[] | null }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
       const all = devTypes();
+      const hol = (await backend.holidays()) as { ok: true; list: Holiday[] };
       const profiles: Record<string, McProfile> = me.role === "ADMIN"
         ? Object.fromEntries(Object.values(all).map((r) => [r.host_id, toProfile(r)]))
-        : me.host_id ? { [me.host_id]: devProfile(me.host_id) } : {};
-      return { ok: true, config: devConfig(), profiles, installed: true, schedules: true };
+        : me.host_id ? { [me.host_id]: toProfile(all[me.host_id]) } : {};
+      return { ok: true, config: devConfig(), profiles: withHolidays(profiles, hol.list), installed: true, schedules: true, holidays: hol.list };
     }
-    const r = await rpc<{ config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean }>("gl_commission_get", { p_token: token });
+    const [r, h] = await Promise.all([
+      rpc<{ config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean }>("gl_commission_get", { p_token: token }),
+      backend.holidays(),
+    ]);
     if (!r.ok) return r;
     const x = r as { config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean };
     const raw = x.config ?? {};
-    return { ok: true, config: toConfig(raw), profiles: Object.fromEntries((x.types ?? []).map((t) => [t.host_id, toProfile(t)])), installed: GLOBAL_KEYS.bonusStart in raw, schedules: x.schedules === true };
+    const list = h.ok ? h.list : null;
+    const profiles = Object.fromEntries((x.types ?? []).map((t) => [t.host_id, toProfile(t)]));
+    return { ok: true, config: toConfig(raw), profiles: withHolidays(profiles, list ?? []), installed: GLOBAL_KEYS.bonusStart in raw, schedules: x.schedules === true, holidays: list };
+  },
+
+  /** วันหยุดพิเศษ (supabase/019) · แอดมินได้ทั้งหมด · คนอื่นได้เฉพาะที่ใช้กับตัวเอง · NOT_READY = ยังไม่ได้รัน 019 */
+  async holidays(): Promise<{ ok: true; list: Holiday[] } | { ok: false; error: ApiError }> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      const all = devHolidays().sort((a, b) => a.from.localeCompare(b.from));
+      return { ok: true, list: me.role === "ADMIN" ? all : all.filter((x) => !x.hostIds.length || (me.host_id && x.hostIds.includes(me.host_id))).map((x) => (x.hostIds.length ? { ...x, hostIds: [me.host_id!] } : x)) };
+    }
+    const r = await rpc<{ rows: HolidayRow[] }>("gl_holidays_list", { p_token: token, p_from: null });
+    if (!r.ok) return r;
+    return { ok: true, list: (r as { rows: HolidayRow[] }).rows.map(holidayFromRow) };
+  },
+
+  /** แอดมิน: เพิ่ม (id ว่าง) หรือแก้วันหยุดพิเศษ */
+  async saveHoliday(h: Omit<Holiday, "id"> & { id?: string }): Promise<Result<{ holiday: Holiday }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    const clean = { from: h.from, to: h.to, name: h.name.trim(), hostIds: [...new Set(h.hostIds)] };
+    if (!validHoliday(clean)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = devHolidays();
+      const saved: Holiday = { ...clean, id: h.id ?? String(Date.now()) };
+      if (h.id && !all.some((x) => x.id === h.id)) return { ok: false, error: "NOT_FOUND" };
+      storage.set(DEV_HOLIDAYS, h.id ? all.map((x) => (x.id === h.id ? saved : x)) : [...all, saved]);
+      return { ok: true, holiday: saved };
+    }
+    const r = await rpc<{ row: HolidayRow }>("gl_holiday_save", { p_token: token, p_id: h.id ? Number(h.id) : null, p_from: clean.from, p_to: clean.to, p_name: clean.name, p_host_ids: clean.hostIds });
+    if (!r.ok) return r;
+    return { ok: true, holiday: holidayFromRow((r as { row: HolidayRow }).row) };
+  },
+
+  /** แอดมิน: ลบวันหยุดพิเศษ */
+  async deleteHoliday(id: string): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      storage.set(DEV_HOLIDAYS, devHolidays().filter((x) => x.id !== id));
+      return { ok: true };
+    }
+    return rpc("gl_holiday_delete", { p_token: token, p_id: Number(id) });
   },
 
   /** แอดมิน: บันทึกอัตราค่าคอมหลายค่าพร้อมกัน ({ key: value } · ผิดค่าเดียว = ไม่บันทึกเลย) */

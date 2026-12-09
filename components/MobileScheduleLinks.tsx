@@ -16,6 +16,8 @@ export function MobileScheduleLinks() {
   const { t } = useLang();
   const shown = showScheduleShortcuts(pathname, searchParams.get("view"));
   if (mode !== "mc" || !shown) return null;
+  // หน้า "ตารางไลฟ์" แบบใหม่มีตัวเลือกของตัวเองแล้ว (ตารางของฉัน / ตารางรวม · แพลตฟอร์ม)
+  if (searchParams.get("classic") !== "1" && (pathname === "/schedule/team" || (pathname === "/schedule/me" && searchParams.get("view") === "all"))) return null;
   const mine = pathname === "/schedule/me" && searchParams.get("view") === "all";
   const myHref = "/schedule/me?view=all";
   return <nav className="ls-mobile-schedule-links" aria-label={t("ทางลัดตารางไลฟ์", "Schedule shortcuts")}>

@@ -9,6 +9,7 @@ import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
+import { holidayDates, type Holiday } from "@/lib/holidays";
 import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, MC_TYPE_LABEL, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
 import { PLATFORMS } from "@/lib/types";
 import { Button, Field, PlatformMark, useToast } from "./ui";
@@ -33,7 +34,7 @@ export function useReportRules(): RulesState & { reload(): Promise<void> } {
 
 /** ค่าคอม (supabase/015 + 016): อัตราตามแพลตฟอร์ม × ประเภท + ประเภทและวัน-เวลาทำงานของ MC (แอดมิน = ทุกคน · MC = ของตัวเอง)
  *  installed = ติดตั้ง 015 แล้ว · schedules = ติดตั้ง 016 แล้ว (ตั้งวัน-เวลารายคนได้) */
-type CommissionState = { config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; loaded: boolean };
+type CommissionState = { config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; loaded: boolean; holidays: Holiday[] | null };
 // ผูกกับ token ของบัญชีที่ล็อกอิน: ออกจากระบบแล้วเข้าบัญชีอื่นในแท็บเดิมจะโหลดใหม่ (ไม่เห็นข้อมูลของบัญชีก่อน)
 let commissionCache: (CommissionState & { token: string | null }) | null = null;
 const commissionNow = () => (commissionCache && commissionCache.token === session.get() ? commissionCache : null);
@@ -43,12 +44,12 @@ async function reloadCommission() {
   const token = session.get();
   const r = await backend.commission();
   commissionCache = r.ok
-    ? { token, config: r.config, profiles: r.profiles, installed: r.installed, schedules: r.schedules, loaded: true }
-    : { token, config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, loaded: true };
+    ? { token, config: r.config, profiles: r.profiles, installed: r.installed, schedules: r.schedules, holidays: r.holidays, loaded: true }
+    : { token, config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, holidays: null, loaded: true };
   commissionListeners.forEach((f) => f(commissionCache!));
 }
 export function useCommission(): CommissionState & { reload(): Promise<void>; typeOf(hostId: string): McType; scheduleOf(hostId: string): WorkSchedule } {
-  const [v, setV] = useState<CommissionState>(commissionNow() ?? { config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, loaded: false });
+  const [v, setV] = useState<CommissionState>(commissionNow() ?? { config: DEFAULT_CONFIG, profiles: {}, installed: false, schedules: false, holidays: null, loaded: false });
   useEffect(() => {
     commissionListeners.add(setV);
     const cached = commissionNow();
@@ -56,7 +57,7 @@ export function useCommission(): CommissionState & { reload(): Promise<void>; ty
     else commissionLoading ??= reloadCommission().finally(() => { commissionLoading = null; });
     return () => { commissionListeners.delete(setV); };
   }, []);
-  return { ...v, reload: reloadCommission, typeOf: (h) => v.profiles[h]?.type ?? "INTERNAL", scheduleOf: (h) => v.profiles[h]?.schedule ?? DEFAULT_SCHEDULE };
+  return { ...v, reload: reloadCommission, typeOf: (h) => v.profiles[h]?.type ?? "INTERNAL", scheduleOf: (h) => v.profiles[h]?.schedule ?? (v.holidays?.length ? { ...DEFAULT_SCHEDULE, off: holidayDates(v.holidays, h) } : DEFAULT_SCHEDULE) };
 }
 
 const DAY_SHORT = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];

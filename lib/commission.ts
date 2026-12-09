@@ -5,6 +5,7 @@
 // - ในเวลา / นอกเวลา = ตามวัน-เวลาทำงานของ MC คนที่ไลฟ์ (ตั้งรายคน: จ–ศ หรือ จ–ส · ค่าเริ่มต้น 08:00–16:00)
 //   ในเวลา = วันทำงาน และ เริ่ม ≤ เวลาเริ่ม slot < เลิก · นอกนั้น (วันหยุด / ก่อนเริ่ม / ตั้งแต่เวลาเลิก) = นอกเวลา
 //   ใช้วันและเวลาเริ่ม slot ตัดสินทั้ง slot
+//   วันหยุดพิเศษที่แอดมินตั้ง (supabase/019) = วันหยุด → นอกเวลา
 // - นอกเวลามีขั้นยอดได้: ยอดตั้งแต่ tierAt ขึ้นไป ใช้ outHigh ทั้งยอด (tierAt = 0 = ไม่มีขั้น)
 //   ค่าเริ่มต้น TikTok MC ใน: ในเวลา 1% · นอกเวลา 3% · ยอด ≥ 20,000 = 4% · MC นอก 3% ทุกช่วง
 //   Shopee MC ใน: ในเวลา 1% · นอกเวลา 3% · MC นอก 3% ทุกช่วง
@@ -40,6 +41,8 @@ export interface WorkSchedule {
   /** นาทีนับจากเที่ยงคืน · เริ่ม ≤ เวลาเริ่ม slot < เลิก = ในเวลา */
   start: number;
   end: number;
+  /** วันหยุดพิเศษของ MC คนนี้ (supabase/019 · วันที่ → ชื่อ) — วันนี้ = นอกเวลา */
+  off?: ReadonlyMap<string, string>;
 }
 export const DEFAULT_SCHEDULE: WorkSchedule = { days: "MON_FRI", start: 480, end: 960 };
 
@@ -143,16 +146,17 @@ export const isWorkDay = (date: string, days: WorkDays) => {
   return w >= 1 && w <= (days === "MON_SAT" ? 6 : 5);
 };
 
-export type WorkHoursReason = "IN" | "DAY_OFF" | "BEFORE" | "AFTER";
-/** เหตุที่ slot อยู่ใน/นอกเวลาทำงานของ MC (ดูวันและเวลาเริ่ม slot) */
+export type WorkHoursReason = "IN" | "DAY_OFF" | "HOLIDAY" | "BEFORE" | "AFTER";
+/** เหตุที่ slot อยู่ใน/นอกเวลาทำงานของ MC (ดูวันและเวลาเริ่ม slot) · วันหยุดพิเศษที่แอดมินตั้ง = นอกเวลา */
 export function workHoursReason(date: string, startTime: string, s: WorkSchedule): WorkHoursReason {
   if (!isWorkDay(date, s.days)) return "DAY_OFF";
+  if (s.off?.has(date)) return "HOLIDAY";
   const t = toMin(startTime);
   if (t < s.start) return "BEFORE";
   if (t >= s.end) return "AFTER";
   return "IN";
 }
-export const WORK_REASON_LABEL: Record<WorkHoursReason, string> = { IN: "ในเวลางาน", DAY_OFF: "วันหยุด", BEFORE: "ก่อนเวลางาน", AFTER: "หลังเวลางาน" };
+export const WORK_REASON_LABEL: Record<WorkHoursReason, string> = { IN: "ในเวลางาน", DAY_OFF: "วันหยุด", HOLIDAY: "วันหยุดพิเศษ", BEFORE: "ก่อนเวลางาน", AFTER: "หลังเวลางาน" };
 /** ในเวลาทำงานของ MC หรือไม่ */
 export const isInWorkHours = (date: string, startTime: string, s: WorkSchedule) => workHoursReason(date, startTime, s) === "IN";
 

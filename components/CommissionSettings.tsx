@@ -3,13 +3,15 @@
 // - รออนุมัติค่าคอมพิเศษ (MC ลงชื่อแทน slot ที่ยกเลิก)
 // - อัตรา % ตามแพลตฟอร์ม × ประเภท MC + ขั้นยอดนอกเวลา + ค่าคอมพิเศษ · ช่วงเวลาค่าคอมพิเศษ
 // - ประเภท MC ใน / MC นอก + วัน-เวลาทำงาน รายคน (เลือกหลายคนแล้วตั้งทีเดียวได้)
+// - วันหยุดพิเศษ นอกเหนือจากวันทำงานปกติ (supabase/019) · ทั้งทีม หรือเลือก MC
 // - คำนวณค่าคอมใหม่ของรอบที่บันทึกแล้ว
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText } from "@/lib/backend";
 import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MC_TYPE_LABEL, MC_TYPES, parseClock, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
 import { fmtBaht } from "@/lib/live-report";
-import { todayBangkok } from "@/lib/time";
+import { addDays, fmtD, fmtDY, todayBangkok } from "@/lib/time";
+import { HOLIDAY_NAME_MAX, holidayDays, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
 import { Avatar, Button, Card, Field, PlatformMark, SectionTitle, useToast } from "./ui";
 import { BonusDecision, useCommission } from "./LiveReport";
@@ -36,6 +38,7 @@ export function CommissionCard() {
           <BonusQueue />
           <RatesEditor />
           <McTypeTable />
+          <HolidayEditor />
           <Recalc />
         </>
       )}
@@ -297,7 +300,127 @@ function McTypeTable() {
           })}
         </div>
       )}
-      <p className="ox-xs ox-muted">MC ที่ยังไม่ได้ตั้ง = MC ใน · เวลางาน จันทร์–ศุกร์ 08:00–16:00 · ในเวลา = วันทำงานและเริ่มไลฟ์ตั้งแต่เวลาเริ่มงานจนก่อนเวลาเลิกงาน (ไม่รวมวันหยุดนักขัตฤกษ์)</p>
+      <p className="ox-xs ox-muted">MC ที่ยังไม่ได้ตั้ง = MC ใน · เวลางาน จันทร์–ศุกร์ 08:00–16:00 · ในเวลา = วันทำงานและเริ่มไลฟ์ตั้งแต่เวลาเริ่มงานจนก่อนเวลาเลิกงาน · วันหยุดพิเศษตั้งได้ในหัวข้อถัดไป</p>
+    </div>
+  );
+}
+
+
+/* ---------- วันหยุดพิเศษ (supabase/019) ---------- */
+const holidayRange = (h: Pick<Holiday, "from" | "to">) =>
+  h.from === h.to ? fmtDY(h.from) : h.from.slice(0, 7) === h.to.slice(0, 7) ? `${fmtD(h.from).split(" ")[0]}–${fmtDY(h.to)}` : `${fmtD(h.from)} – ${fmtDY(h.to)}`;
+
+function HolidayEditor() {
+  const { db } = useStore();
+  const c = useCommission();
+  const toast = useToast();
+  const today = todayBangkok();
+  const hosts = useMemo(() => db.members.filter((m) => m.isHost && m.active && !m.isDemo).sort((a, b) => a.name.localeCompare(b.name, "th")), [db.members]);
+  const nameOf = (id: string) => { const m = db.members.find((x) => x.id === id); return m ? m.nickname || m.name : id; };
+  const blank = { id: undefined as string | undefined, from: today, to: today, name: "", all: true, hostIds: [] as string[] };
+  const [form, setForm] = useState(blank);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [showPast, setShowPast] = useState(false);
+
+  const list = c.holidays ?? [];
+  const upcoming = list.filter((h) => h.to >= today);
+  const past = list.filter((h) => h.to < today).reverse();
+  const shownHosts = hosts.filter((h) => !q.trim() || `${h.name} ${h.nickname}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const draft = { from: form.from, to: form.to, name: form.name, hostIds: form.all ? [] : form.hostIds };
+  const err = !form.from || !form.to ? "เลือกวันที่ให้ครบ"
+    : form.to < form.from ? "วันสุดท้ายต้องไม่ก่อนวันแรก"
+    : holidayDays(draft) > MAX_HOLIDAY_DAYS ? `ตั้งได้ครั้งละไม่เกิน ${MAX_HOLIDAY_DAYS} วัน`
+    : !form.name.trim() ? "ใส่ชื่อวันหยุด"
+    : !form.all && !form.hostIds.length ? "เลือก MC อย่างน้อย 1 คน" : null;
+
+  function edit(h: Holiday) {
+    setForm({ id: h.id, from: h.from, to: h.to, name: h.name, all: !h.hostIds.length, hostIds: h.hostIds });
+    setQ(""); setOpen(true);
+  }
+  async function save() {
+    if (err || !validHoliday(draft)) { toast("danger", err ?? "ข้อมูลไม่ถูกต้อง"); return; }
+    setBusy(true);
+    const r = await backend.saveHoliday({ ...draft, id: form.id });
+    if (!r.ok) { setBusy(false); toast("danger", errorText(r)); return; }
+    await c.reload();
+    setBusy(false); setOpen(false); setForm(blank);
+    toast("success", `${form.id ? "แก้" : "เพิ่ม"}วันหยุด “${draft.name.trim()}” แล้ว${draft.from <= today ? " · รอบที่บันทึกแล้วกด “คำนวณค่าคอมใหม่” ด้านล่าง" : ""}`);
+  }
+  async function remove(h: Holiday) {
+    if (!window.confirm(`ลบวันหยุด “${h.name}” (${holidayRange(h)})?`)) return;
+    setBusy(true);
+    const r = await backend.deleteHoliday(h.id);
+    if (!r.ok) { setBusy(false); toast("danger", errorText(r)); return; }
+    await c.reload();
+    setBusy(false);
+    toast("success", `ลบวันหยุด “${h.name}” แล้ว${h.from <= today ? " · รอบที่บันทึกแล้วกด “คำนวณค่าคอมใหม่” ด้านล่าง" : ""}`);
+  }
+  const row = (h: Holiday) => (
+    <li key={h.id} className={`ls-hol-row${h.to < today ? " is-past" : ""}`}>
+      <span className="ls-hol-row__date ox-num">{holidayRange(h)}{h.from !== h.to && <small className="ox-muted"> · {holidayDays(h)} วัน</small>}</span>
+      <span className="ls-hol-row__name"><strong>{h.name}</strong>
+        <small className="ox-muted">{h.hostIds.length ? `เฉพาะ ${h.hostIds.length <= 3 ? h.hostIds.map(nameOf).join(", ") : `${h.hostIds.slice(0, 3).map(nameOf).join(", ")} และอีก ${h.hostIds.length - 3} คน`}` : "MC ทุกคน"}</small></span>
+      <span className="ls-hol-row__btns">
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => edit(h)}>แก้</Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void remove(h)}>ลบ</Button>
+      </span>
+    </li>
+  );
+
+  return (
+    <div className="ls-comm-admin__block ls-hol">
+      <div className="ls-comm-admin__bar">
+        <h3 className="ls-comm-admin__h">วันหยุดพิเศษ <span className={`ls-comm-count${upcoming.length ? " is-on" : ""}`}>{upcoming.length}</span></h3>
+        {c.holidays && !open && <Button size="sm" variant="primary" onClick={() => { setForm(blank); setQ(""); setOpen(true); }}>เพิ่มวันหยุด</Button>}
+      </div>
+      <p className="ox-xs ox-muted">วันหยุดนอกเหนือจากวันทำงานปกติ (จ–ศ / จ–ส) เช่น วันหยุดนักขัตฤกษ์ หรือวันลาของ MC บางคน · รอบที่เริ่มในวันหยุดของ MC คนที่ไลฟ์ = <strong>นอกเวลา</strong> · อัตรา % ไม่เปลี่ยน · MC เห็นเฉพาะวันหยุดของตัวเองในปฏิทิน</p>
+      {c.loaded && !c.holidays ? <div className="ox-alert ox-alert--warning ox-xs">ยังตั้งวันหยุดพิเศษไม่ได้ — รัน supabase/019-holidays.sql ใน Supabase ก่อน</div> : <>
+        {open && (
+          <div className="ls-hol-form" role="group" aria-label={form.id ? "แก้วันหยุด" : "เพิ่มวันหยุด"}>
+            <div className="ls-hol-form__dates">
+              <Field label="ตั้งแต่วันที่" htmlFor="hol-from">
+                <input id="hol-from" type="date" className="ox-control ox-num" value={form.from} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, from: v, to: f.to < v || f.to === f.from ? v : f.to })); }} />
+              </Field>
+              <Field label="ถึงวันที่" htmlFor="hol-to">
+                <input id="hol-to" type="date" className="ox-control ox-num" value={form.to} min={form.from} max={form.from ? addDays(form.from, MAX_HOLIDAY_DAYS - 1) : undefined} onChange={(e) => setForm((f) => ({ ...f, to: e.target.value }))} />
+              </Field>
+              <Field label="ชื่อวันหยุด" htmlFor="hol-name">
+                <input id="hol-name" className="ox-control" maxLength={HOLIDAY_NAME_MAX} placeholder="เช่น วันสิ้นปี" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
+              </Field>
+            </div>
+            <div className="ls-seg-mini" role="radiogroup" aria-label="ใช้กับ">
+              <button type="button" role="radio" aria-checked={form.all} className={form.all ? "is-active is-filter" : ""} onClick={() => setForm((f) => ({ ...f, all: true }))}>MC ทุกคน</button>
+              <button type="button" role="radio" aria-checked={!form.all} className={!form.all ? "is-active is-filter" : ""} onClick={() => setForm((f) => ({ ...f, all: false }))}>เลือก MC{!form.all && form.hostIds.length ? ` (${form.hostIds.length})` : ""}</button>
+            </div>
+            {!form.all && (
+              <div className="ls-hol-pick">
+                <input className="ox-control" type="search" placeholder="ค้นหา MC" aria-label="ค้นหา MC" value={q} onChange={(e) => setQ(e.target.value)} />
+                <div className="ls-hol-pick__list">
+                  {shownHosts.map((h) => (
+                    <label key={h.id} className="ls-check">
+                      <input type="checkbox" checked={form.hostIds.includes(h.id)} onChange={(e) => { const on = e.target.checked; setForm((f) => ({ ...f, hostIds: on ? [...f.hostIds, h.id] : f.hostIds.filter((x) => x !== h.id) })); }} />
+                      <Avatar member={h} /><span>{h.nickname || h.name}</span>
+                    </label>
+                  ))}
+                  {!shownHosts.length && <p className="ox-xs ox-muted">ไม่พบ MC</p>}
+                </div>
+              </div>
+            )}
+            {err && <p className="ox-xs ls-hol-form__err" role="alert">{err}</p>}
+            <div className="ox-row">
+              <Button variant="primary" disabled={busy || !!err} onClick={() => void save()}>{busy ? "กำลังบันทึก…" : form.id ? "บันทึกการแก้ไข" : `เพิ่มวันหยุด${holidayDays(draft) > 1 && !err ? ` ${holidayDays(draft)} วัน` : ""}`}</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => { setOpen(false); setForm(blank); }}>ยกเลิก</Button>
+            </div>
+          </div>
+        )}
+        {upcoming.length === 0 ? <p className="ox-xs ox-muted">ยังไม่มีวันหยุดพิเศษที่กำลังจะถึง</p> : <ul className="ls-hol-list">{upcoming.map(row)}</ul>}
+        {past.length > 0 && <>
+          <button type="button" className="ls-hol-more" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast}>{showPast ? "ซ่อนวันหยุดที่ผ่านมา" : `ดูวันหยุดที่ผ่านมา (${past.length})`}</button>
+          {showPast && <ul className="ls-hol-list">{past.map(row)}</ul>}
+        </>}
+      </>}
     </div>
   );
 }
@@ -320,7 +443,7 @@ function Recalc() {
   return (
     <div className="ls-comm-admin__block">
       <h3 className="ls-comm-admin__h">คำนวณค่าคอมใหม่</h3>
-      <p className="ox-xs ox-muted">ใช้หลังแก้อัตรา ตั้งประเภท MC หรือเวลางาน · คิดใหม่ทุกรอบที่มียอดตั้งแต่วันที่เลือก (ค่าคอมพิเศษที่อนุมัติแล้วยังนับ)</p>
+      <p className="ox-xs ox-muted">ใช้หลังแก้อัตรา ตั้งประเภท MC เวลางาน หรือวันหยุดพิเศษ · คิดใหม่ทุกรอบที่มียอดตั้งแต่วันที่เลือก (ค่าคอมพิเศษที่อนุมัติแล้วยังนับ)</p>
       <div className="ox-row">
         <input type="date" className="ox-control ox-num ls-recalc__date" aria-label="ตั้งแต่วันที่" value={from} max={todayBangkok()} onChange={(e) => setFrom(e.target.value)} />
         <Button variant="secondary" disabled={busy || !from} onClick={() => void run()}>{busy ? "กำลังคำนวณ…" : "คำนวณค่าคอมใหม่"}</Button>

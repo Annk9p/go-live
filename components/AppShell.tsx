@@ -344,6 +344,7 @@ function useCrumbs(): Crumb[] {
   const { t } = useLang();
   const searchParams = useSearchParams();
   const shopParam = searchParams.get("id") ?? "";
+  const { mode: navMode } = useMobileNavMode();
   const seg = pathname.split("/").filter(Boolean);
   const pages: Record<string, [string, string]> = {
     "/schedule/me": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ของฉัน", "My schedule")], "/schedule/team": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ทีม", "Team schedule")],
@@ -355,6 +356,9 @@ function useCrumbs(): Crumb[] {
     "/announcements": [t("ข่าวสาร", "News"), t("ประกาศ", "Announcements")], "/profile": [t("บัญชีของฉัน", "My account"), t("โปรไฟล์", "Profile")],
     "/": [t("หน้าหลัก", "Home"), t("ภาพรวมการไลฟ์", "Live overview")],
   };
+  // MC: หน้า "ตารางไลฟ์" แบบใหม่ (ScheduleHub) — หัวข้อตามโหมดที่เลือก
+  const hub = navMode === "mc" && searchParams.get("classic") !== "1" && (pathname === "/schedule/team" || (pathname === "/schedule/me" && searchParams.get("view") === "all"));
+  if (hub) return [{ label: t("ตารางไลฟ์", "Live schedule") }, { label: searchParams.get("slots") === "1" ? t("เวลาว่าง", "Open slots") : searchParams.get("mode") === "team" ? t("ตารางรวม", "Team schedule") : t("ตารางของฉัน", "My schedule") }];
   if (pages[pathname]) return [{ label: pages[pathname][0] }, { label: pages[pathname][1] }];
   if (seg[0] === "platform") {
     const p = platformBySlug(seg[1] ?? "");

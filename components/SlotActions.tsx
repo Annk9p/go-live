@@ -17,9 +17,10 @@ type Act = Parameters<typeof backend.slotAction>[1];
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
 const fmtStamp = (iso: string) => new Date(iso).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** เรียก backend แล้วอัปเดตข้อมูลในหน้า · คืน true ถ้าสำเร็จ */
-function useSlotAction() {
-  const { putSlotAction, membersById, me } = useStore();
+/** เรียก backend แล้วอัปเดตข้อมูลในหน้า · คืน true ถ้าสำเร็จ
+ *  รอบถูกคนอื่นจอง/เปลี่ยนสถานะไปก่อน (TAKEN · BAD_STATUS · TOO_LATE) → โหลดข้อมูลล่าสุดใหม่ทันที */
+export function useSlotAction() {
+  const { putSlotAction, membersById, me, refreshReports } = useStore();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   async function run(s: Schedule, action: Act, opts: { to?: string; note?: string; clash?: boolean } = {}, done?: string) {
@@ -31,7 +32,11 @@ function useSlotAction() {
       action, { ...opts, toName: toM ? toM.nickname || toM.name : undefined, myName: me.nickname || me.name },
     );
     setBusy(false);
-    if (!r.ok) { toast("danger", errorText(r)); return false; }
+    if (!r.ok) {
+      toast("danger", errorText(r));
+      if (r.error === "TAKEN" || r.error === "BAD_STATUS" || r.error === "TOO_LATE") void refreshReports();
+      return false;
+    }
     putSlotAction((r as { action: SlotAction }).action);
     if (done) toast("success", done);
     return true;
@@ -90,7 +95,7 @@ export function NextLiveActions({ s, nowAbs }: { s: Schedule; nowAbs: number }) 
   </>;
 }
 
-function SlotSummary({ s }: { s: Schedule }) {
+export function SlotSummary({ s }: { s: Schedule }) {
   const { shopsById } = useStore();
   return <div className="ls-slot-sum">
     <PlatformMark platform={s.platform} size={30} />

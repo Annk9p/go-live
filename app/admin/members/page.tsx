@@ -143,17 +143,22 @@ function MembersInner() {
           onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }} />
       )}
       {creds && <CredentialsModal items={creds} onClose={() => setCreds(null)} />}
-      {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }} />}
+      {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }}
+        account={edit.id && (edit.isHost || edit.id === "mem_admin") ? (accounts ? accOf.get(edit.id) ?? null : undefined) : undefined}
+        onAccount={() => { const m = db.members.find((x) => x.id === edit.id); if (m) { setEdit(null); setAccFor(m); } }} />}
     </>
   );
 }
 
-function MemberModal({ m, onClose, onSave }: { m: Partial<Member>; onClose: () => void; onSave: (v: Omit<Member, "id"> & { id?: string }) => void }) {
+// account: บัญชีที่ผูกกับพนักงานคนนี้ (null = ยังไม่มีบัญชี · undefined = ไม่แสดงส่วนนี้) — สิทธิ์ Admin/Employee ตั้งที่หน้าต่างบัญชี ไม่ได้เก็บกับพนักงาน
+function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Member>; onClose: () => void; onSave: (v: Omit<Member, "id"> & { id?: string }) => void; account?: Account | null; onAccount?: () => void }) {
   const [v, setV] = useState({ name: "", nickname: "", email: "", role: "EMPLOYEE" as Role, isHost: true, color: HOST_COLORS[0], active: true, ...m });
   const [touched, setTouched] = useState(false);
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((x) => ({ ...x, [k]: val }));
   const err = touched && !v.name.trim() ? "กรุณาระบุชื่อ" : null;
   const submit = () => { setTouched(true); if (v.name.trim()) onSave(v as Omit<Member, "id"> & { id?: string }); };
+  const dirty = (["name", "nickname", "email", "isHost", "color", "active"] as const).some((k) => v[k] !== { name: "", nickname: "", email: "", isHost: true, color: HOST_COLORS[0], active: true, ...m }[k]);
+  const openAccount = () => { if (!dirty || window.confirm("ข้อมูลพนักงานที่แก้ไว้ยังไม่ได้บันทึก — ไปหน้าบัญชีโดยไม่บันทึก?")) onAccount?.(); };
   return (
     <Modal title={m.id ? "แก้ไขพนักงาน" : "เพิ่มพนักงาน"} onClose={onClose} foot={<><Button variant="secondary" onClick={onClose}>ยกเลิก</Button><Button variant="primary" onClick={submit}>บันทึกพนักงาน</Button></>}>
       <Field label="ชื่อ (ใช้จับคู่กับคอลัมน์ host_name ในชีต)" required htmlFor="m-name" error={err}>
@@ -172,6 +177,18 @@ function MemberModal({ m, onClose, onSave }: { m: Partial<Member>; onClose: () =
         </Field>
       )}
       <Toggle checked={v.active} onChange={(x) => set("active", x)} label="เปิดใช้งานบัญชี" />
+      {account !== undefined && onAccount && (
+        <div className="ls-member-acc">
+          <div className="ls-member-acc__info">
+            <strong>บัญชีเข้าสู่ระบบ · สิทธิ์</strong>
+            {account
+              ? <span className="ox-row" style={{ gap: 6 }}><span className="ls-mono">@{account.username}</span>{account.role === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : <span className="ox-badge">Employee</span>}</span>
+              : <span className="ox-xs ox-muted">ยังไม่มีบัญชีเข้าสู่ระบบ</span>}
+            <span className="ox-xs ox-muted">ตั้งเป็น Admin ได้ที่หน้าต่างบัญชี · MC ที่เป็น Admin สลับมุมมอง MC / Admin ได้ในหน้าโปรไฟล์</span>
+          </div>
+          <Button size="sm" variant="secondary" onClick={openAccount}>{account ? <><Shield size={14} />เปลี่ยนสิทธิ์ / จัดการบัญชี</> : <><Plus size={14} />สร้างบัญชี</>}</Button>
+        </div>
+      )}
     </Modal>
   );
 }

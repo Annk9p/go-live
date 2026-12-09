@@ -246,6 +246,8 @@
 .ls-swatch[aria-checked="true"] { border-color: var(--omnix-fg); box-shadow: inset 0 0 0 2px var(--omnix-surface); }
 .ls-two-col { display: grid; gap: var(--omnix-space-4); grid-template-columns: 1fr; }
 @media (min-width: 1024px) { .ls-two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ls-member-acc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--omnix-space-3); padding: var(--omnix-space-3) var(--omnix-space-4); border: 1px solid var(--omnix-border); border-radius: var(--omnix-radius-xl); background: var(--omnix-surface-2); }
+.ls-member-acc__info { display: grid; gap: 4px; min-width: 0; flex: 1 1 220px; }
 
 /* ฟอนต์จาก next/font (แทนชื่อฟอนต์ใน token ด้วยตัวแปรที่ next/font สร้าง) */
 /* ฟอนต์: ดูหัวข้อ "Typography (iOS)" ท้ายไฟล์ — กำหนดที่เดียวทั้งแอป */
@@ -2620,3 +2622,174 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-perf-main__card strong { font-size: 44px; }
 }
 :root.dark .ls-perf-card, :root[data-theme="dark"] .ls-perf-card, :root.dark .ls-perf-quick, :root[data-theme="dark"] .ls-perf-quick { background: var(--omnix-surface); border-color: var(--omnix-border); }
+
+/* ===== หน้า "ตารางไลฟ์" ของ MC (ScheduleHub) — ตารางของฉัน / ตารางรวม → แพลตฟอร์ม → ดูเวลาว่าง → ปฏิทิน / รายการ ===== */
+.ls-sch { --perf-red: #E1122D; --perf-red-d: #b30d22; --perf-red-soft: #fdecee; --perf-shopee: #EE4D2D; --perf-tiktok: #111111; --sch-tiktok-dot: #e8175d;
+  width: 100%; min-width: 0; max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 8px; }
+.ls-sch__head { display: flex; align-items: center; gap: 12px; }
+.ls-sch__ico { flex: none; display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(180deg, #ef2a43, var(--perf-red-d)); color: #fff; box-shadow: 0 6px 14px rgba(225, 18, 45, .25); }
+.ls-sch__head h1 { margin: 0; font-size: 24px; font-weight: 800; color: #111827; letter-spacing: -.01em; line-height: 1.2; }
+.ls-sch__head p { margin: 2px 0 0; color: #6b7280; font-size: 13px; }
+.ls-sch__controls { display: flex; flex-direction: column; gap: 12px; }
+
+/* 1. ตารางของฉัน / ตารางรวม */
+.ls-sch-mode { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: #fff; box-shadow: 0 2px 10px rgba(15, 23, 42, .08); }
+.ls-sch-mode button { height: 46px; border: 0; border-radius: 999px; background: transparent; color: #374151; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.ls-sch-mode button.is-on { background: linear-gradient(180deg, #ef2a43, var(--perf-red-d)); color: #fff; box-shadow: 0 4px 12px rgba(225, 18, 45, .28); }
+.ls-sch-mode button:focus-visible, .ls-sch-view button:focus-visible, .ls-sch-free:focus-visible, .ls-sch-item:focus-visible, .ls-sch-cal__day:focus-visible { outline: 3px solid rgba(225, 18, 45, .35); outline-offset: 2px; }
+
+/* 3. ดูเวลาว่าง */
+.ls-sch-free { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 12px 12px 12px 14px; border: 1px solid #fbd5db; border-radius: 18px; background: linear-gradient(100deg, #fff1f3, #ffe4e8); color: #111827; font: inherit; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(225, 18, 45, .08); }
+.ls-sch-free:active { transform: scale(.99); }
+.ls-sch-free__ico { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff; color: var(--perf-red); box-shadow: 0 2px 6px rgba(225, 18, 45, .12); }
+.ls-sch-free__txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ls-sch-free__txt strong { font-size: 17px; font-weight: 800; }
+.ls-sch-free__txt small { color: #6b7280; font-size: 13px; }
+.ls-sch-free__n { flex: none; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; background: #fff; color: var(--perf-red); font-weight: 800; font-size: 14px; display: inline-grid; place-items: center; }
+.ls-sch-free__go { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: linear-gradient(180deg, #ef2a43, var(--perf-red-d)); color: #fff; box-shadow: 0 4px 10px rgba(225, 18, 45, .3); }
+
+/* 4. ปฏิทิน / รายการ + เดือน */
+.ls-sch__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ls-sch-view { display: inline-flex; padding: 3px; border-radius: 999px; background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, .07); }
+.ls-sch-view button { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: #4b5563; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.ls-sch-view button.is-on { background: #111827; color: #fff; }
+.ls-sch-month { display: inline-flex; align-items: center; gap: 4px; }
+.ls-sch-month__btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: #fff; color: #374151; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 42, .07); }
+.ls-sch-month__label { min-width: 118px; text-align: center; font-size: 15px; font-weight: 800; }
+.ls-sch-month__today { height: 32px; margin-left: 2px; padding: 0 12px; border: 1px solid #fbd5db; border-radius: 999px; background: #fff; color: var(--perf-red); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+.ls-sch__grid { display: flex; flex-direction: column; gap: 14px; }
+.ls-sch-cal, .ls-sch-day, .ls-sch-list { padding: 14px; border: 1px solid #f0f1f4; border-radius: 20px; background: #fff; box-shadow: 0 4px 14px rgba(15, 23, 42, .06); min-width: 0; }
+.ls-sch-cal__wd, .ls-sch-cal__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ls-sch-cal__wd span { text-align: center; font-size: 12px; font-weight: 700; color: #9ca3af; padding-bottom: 4px; }
+.ls-sch-cal__wd span:last-child, .ls-sch-cal__wd span:nth-last-child(2) { color: #e86b7b; }
+.ls-sch-cal__day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-width: 0; height: 52px; padding: 6px 0 0; border: 0; border-radius: 14px; background: transparent; color: #111827; font: inherit; cursor: pointer; }
+.ls-sch-cal__day:hover { background: #f9fafb; }
+.ls-sch-cal__n { font-size: 15px; font-weight: 700; line-height: 1.2; }
+.ls-sch-cal__day.is-past .ls-sch-cal__n { color: #9ca3af; }
+.ls-sch-cal__day.is-today { box-shadow: inset 0 0 0 2px var(--perf-red); }
+.ls-sch-cal__day.is-today .ls-sch-cal__n { color: var(--perf-red); }
+.ls-sch-cal__day.is-sel { background: linear-gradient(180deg, #ef2a43, var(--perf-red-d)); box-shadow: 0 4px 10px rgba(225, 18, 45, .3); }
+.ls-sch-cal__day.is-sel .ls-sch-cal__n { color: #fff; }
+.ls-sch-cal__dots { display: inline-flex; gap: 3px; height: 7px; }
+.ls-sch-cal__dots i, .ls-sch-cal__legend i { display: inline-block; width: 7px; height: 7px; border-radius: 999px; }
+.ls-sch-cal__dots i.is-shopee, .ls-sch-cal__legend i.is-shopee { background: #f7871f; }
+.ls-sch-cal__dots i.is-tiktok, .ls-sch-cal__legend i.is-tiktok { background: var(--sch-tiktok-dot); }
+.ls-sch-cal__day.is-sel .ls-sch-cal__dots i { box-shadow: 0 0 0 1.5px #fff; }
+.ls-sch-cal__hol { font-size: 9px; font-weight: 800; line-height: 1; color: #c40f27; }
+.ls-sch-cal__day.is-hol:not(.is-sel) { background: #fff5f6; }
+.ls-sch-cal__day.is-sel .ls-sch-cal__hol { color: #fff; }
+.ls-sch-cal__pad { height: 52px; }
+.ls-sch-cal__legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #f3f4f6; font-size: 12px; color: #6b7280; }
+.ls-sch-cal__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ls-sch-cal__legend b { font-size: 10px; color: #c40f27; }
+
+.ls-sch-day__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 10px; }
+.ls-sch-day__head h2 { margin: 0; font-size: 16px; font-weight: 800; }
+.ls-sch-day__hol { margin: 0 0 10px; padding: 8px 12px; border-radius: 12px; background: #fff5f6; color: #c40f27; font-size: 13px; font-weight: 600; }
+.ls-sch-empty { margin: 0; padding: 18px 8px; text-align: center; color: #6b7280; font-size: 14px; }
+
+.ls-sch-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ls-sch-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px 10px 0; border: 1px solid #f0f1f4; border-left: 4px solid #d1d5db; border-radius: 14px; background: #fff; color: #111827; font: inherit; text-align: left; cursor: pointer; }
+.ls-sch-item.pf-SHOPEE { border-left-color: var(--perf-shopee); }
+.ls-sch-item.pf-TIKTOK { border-left-color: var(--perf-tiktok); }
+.ls-sch-item:hover { background: #fafafa; }
+.ls-sch-item.is-now { background: #fff5f6; border-color: #fbd5db; }
+.ls-sch-item.is-past, .ls-sch-item.is-cancelled { opacity: .72; }
+.ls-sch-item__time { flex: none; width: 58px; display: flex; flex-direction: column; align-items: center; }
+.ls-sch-item__time strong { font-size: 16px; font-weight: 800; }
+.ls-sch-item__time small { font-size: 12px; color: #9ca3af; }
+.ls-sch-item__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ls-sch-item__shop { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ls-sch-item__shop strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.ls-sch-item__sub { font-size: 12px; color: #6b7280; }
+.ls-sch-item__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.ls-sch-item__go { flex: none; color: #c4c7cd; }
+.ls-sch-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ls-sch-chip.is-ok { background: #e8f7ee; color: #15803d; }
+.ls-sch-chip.is-wait { background: #fff6e0; color: #b45309; }
+.ls-sch-chip.is-cancel { background: #f3f4f6; color: #6b7280; }
+.ls-sch-chip.is-open { background: var(--perf-red-soft); color: #c40f27; }
+.ls-sch-chip.is-moved { background: #eaf1ff; color: #1d4ed8; }
+.ls-sch-chip.is-live { background: var(--perf-red); color: #fff; }
+.ls-sch-chip.is-done { background: #f3f4f6; color: #4b5563; }
+
+/* ตารางรวม: แยกตาม MC */
+.ls-sch-hosts { display: flex; flex-direction: column; gap: 14px; }
+.ls-sch-host__head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ls-sch-host__head strong { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-sch-host__dot { width: 28px; height: 28px; border-radius: 999px; background: #e5e7eb; }
+.ls-sch-host__me { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--perf-red-soft); color: #c40f27; font-size: 11px; font-weight: 700; vertical-align: 2px; }
+.ls-sch-host + .ls-sch-host { padding-top: 12px; border-top: 1px dashed #eceef2; }
+
+/* รายการทั้งเดือน */
+.ls-sch-list { display: flex; flex-direction: column; gap: 16px; }
+.ls-sch-list__day { display: flex; flex-direction: column; gap: 8px; }
+.ls-sch-list__date { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; font-weight: 800; color: #111827; }
+.ls-sch-list__date small { margin-left: auto; font-weight: 600; }
+.ls-sch-list__day.is-today .ls-sch-list__date > span:first-child { color: var(--perf-red); }
+.ls-sch-list__hol { padding: 1px 8px; border-radius: 999px; background: #fff5f6; color: #c40f27; font-size: 11px; font-weight: 700; }
+.ls-sch-list__past { align-self: flex-start; padding: 6px 12px; border: 1px dashed #d1d5db; border-radius: 999px; background: #fff; color: #4b5563; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ls-sch__classic { margin: 0; text-align: center; font-size: 13px; }
+.ls-sch__classic a { color: #6b7280; text-decoration: underline; }
+
+/* เวลาว่าง */
+.ls-sch-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 14px 0 8px; border: 0; border-radius: 999px; background: #fff; color: #374151; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 42, .07); }
+.ls-sch-dates { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.ls-sch-dates::-webkit-scrollbar { display: none; }
+.ls-sch-dates > button, .ls-sch-dates__pick { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border: 1px solid #eceef2; border-radius: 999px; background: #fff; color: #374151; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ls-sch-dates > button.is-on, .ls-sch-dates__pick.is-on { border-color: transparent; background: linear-gradient(180deg, #ef2a43, var(--perf-red-d)); color: #fff; }
+.ls-sch-dates__pick { position: relative; overflow: hidden; }
+.ls-sch-dates__pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ls-sch-slotlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ls-sch-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #f0f1f4; border-left: 4px solid var(--perf-shopee); border-radius: 16px; background: #fff; box-shadow: 0 4px 14px rgba(15, 23, 42, .06); }
+.ls-sch-slot.pf-TIKTOK { border-left-color: var(--perf-tiktok); }
+.ls-sch-slot__top { display: flex; align-items: center; gap: 10px; }
+.ls-sch-slot__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ls-sch-slot__main strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls-sch-slot__main small { font-size: 13px; color: #6b7280; }
+.ls-sch-slot__soon { margin: 0; font-size: 12px; font-weight: 700; color: #b45309; }
+.ls-sch-slot__clash { margin: 0; font-size: 12px; font-weight: 600; color: #c40f27; }
+.ls-sch-slot__book { width: 100%; height: 42px; font-size: 15px; }
+.ls-sch-slots__empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; border: 1px dashed #e5e7eb; border-radius: 18px; background: #fff; text-align: center; color: #6b7280; font-size: 14px; }
+.ls-sch-slots__empty strong { color: #111827; font-size: 16px; }
+
+@media (max-width: 400px) {
+  .ls-sch__head h1 { font-size: 22px; }
+  .ls-sch-mode button { font-size: 15px; }
+  .ls-sch-month__label { min-width: 104px; font-size: 14px; }
+  .ls-sch-view button { padding: 0 11px; }
+  .ls-sch-cal, .ls-sch-day, .ls-sch-list { padding: 12px 10px; }
+  .ls-sch-cal__day { height: 48px; }
+  .ls-sch-cal__pad { height: 48px; }
+}
+/* แท็บเล็ต/เดสก์ท็อป: ตัวเลือกเรียงแถวเดียว · ปฏิทินซ้าย รายการของวันขวา */
+@media (min-width: 900px) {
+  .ls-sch__controls { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; align-items: stretch; }
+  .ls-sch-mode { align-self: center; }
+  .ls-sch-plat { grid-column: 2; grid-row: 1; }
+  .ls-sch-plat .ls-perf-plat__btn { min-height: 56px; flex-direction: row; gap: 10px; }
+  .ls-sch-free { grid-column: 1 / -1; }
+  .ls-sch__grid { display: grid; grid-template-columns: minmax(340px, 400px) 1fr; align-items: start; }
+  .ls-sch-cal { position: sticky; top: 84px; }
+  .ls-sch-slotlist { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ls-sch-slots .ls-sch-plat { max-width: 640px; }
+}
+:root.dark .ls-sch-cal, :root[data-theme="dark"] .ls-sch-cal, :root.dark .ls-sch-day, :root[data-theme="dark"] .ls-sch-day, :root.dark .ls-sch-list, :root[data-theme="dark"] .ls-sch-list,
+:root.dark .ls-sch-item, :root[data-theme="dark"] .ls-sch-item, :root.dark .ls-sch-slot, :root[data-theme="dark"] .ls-sch-slot { background: var(--omnix-surface); border-color: var(--omnix-border); color: var(--omnix-fg); }
+
+/* แอดมิน: วันหยุดพิเศษ */
+.ls-hol-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--omnix-border); border-radius: 12px; background: var(--omnix-surface-2); }
+.ls-hol-form__dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ls-hol-form__dates .ox-field { margin: 0; }
+.ls-hol-form__err { margin: 0; color: #c40f27; font-weight: 600; }
+.ls-hol-pick { display: flex; flex-direction: column; gap: 8px; }
+.ls-hol-pick__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; padding: 2px; }
+.ls-hol-pick__list .ls-check { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 8px; background: var(--omnix-surface); }
+.ls-hol-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ls-hol-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--omnix-border); border-left: 4px solid #E1122D; border-radius: 10px; background: var(--omnix-surface); }
+.ls-hol-row.is-past { border-left-color: var(--omnix-border); opacity: .75; }
+.ls-hol-row__date { min-width: 150px; font-weight: 700; }
+.ls-hol-row__name { flex: 1; min-width: 160px; display: flex; flex-direction: column; }
+.ls-hol-row__btns { display: inline-flex; gap: 4px; }
+.ls-hol-more { align-self: flex-start; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--omnix-fg-muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
