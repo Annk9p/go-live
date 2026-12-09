@@ -5,7 +5,7 @@ import { fnv, scheduleId } from "./import.ts";
 import { REAL_SHOPS } from "./mock-data.ts";
 import { mergeSlots, type MatrixIssue, type MatrixResult } from "./sheet-matrix.ts";
 
-export type TabStatus = "OK" | "ERROR_KEPT" | "SKIPPED";
+export type TabStatus = "OK" | "ERROR_KEPT" | "SKIPPED" | "APP_MANAGED"; // APP_MANAGED = เดือนที่แอดมินทำตารางในแอป (supabase/020) → ไม่ใช้ข้อมูลจากชีต
 export interface PublishedTab {
   name: string;
   platform: PlatformCode | null;
@@ -73,7 +73,10 @@ interface ParsedTab { name: string; result: MatrixResult | null }
  * - แท็บที่ผ่าน → ใช้ข้อมูลใหม่ทั้งเดือน + Platform นั้น (Replace ตาม Scope)
  * - แท็บที่ไม่ผ่าน → ไม่แทนที่ คงข้อมูลเดิมจากรอบก่อน (previous) ของเดือน + Platform นั้น
  */
-export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: string; now: string; previous?: PublishedData | null }): PublishedData {
+export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: string; now: string; previous?: PublishedData | null; appFrom?: string | null }): PublishedData {
+  // เดือนที่ทำในแอป (ตั้งแต่ appFrom): ไม่อ่านจากชีต · คงรอบเดิมทั้งหมดของเดือนเหล่านั้น (ฐานข้อมูลบังคับซ้ำใน supabase/020)
+  const appCut = opts.appFrom ? `${opts.appFrom}-01` : null;
+  const appKept = appCut ? (opts.previous?.schedules ?? []).filter((s) => s.date >= appCut) : [];
   const outTabs: PublishedTab[] = [];
   const schedules: Schedule[] = [];
   const shops = new Map<string, Shop>();
@@ -86,6 +89,11 @@ export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: st
     const r = t.result;
     if (!r) { outTabs.push({ name: t.name, platform: null, month: null, status: "SKIPPED", sessions: 0, shops: [], errors: [], warnings: [{ row: 0, message: "ชื่อแท็บไม่ใช่รูปแบบ \"Shopee MM/YYYY\" หรือ \"Tiktok MM/YYYY\" — ข้ามแท็บนี้" }] }); continue; }
     const key = scopeKey(r.tab.platform, r.tab.month);
+    if (opts.appFrom && r.tab.month >= opts.appFrom) {
+      const n = appKept.filter((s) => s.platform === r.tab.platform && s.date.startsWith(r.tab.month)).length;
+      outTabs.push({ name: t.name, platform: r.tab.platform, month: r.tab.month, status: "APP_MANAGED", sessions: n, shops: r.shops, errors: [], warnings: [] });
+      continue;
+    }
     if (done.has(key)) {
       outTabs.push({ name: t.name, platform: r.tab.platform, month: r.tab.month, status: "ERROR_KEPT", sessions: 0, shops: r.shops, errors: [{ row: 0, message: `มีแท็บของ ${r.tab.platform} ${r.tab.month} ซ้ำกัน — ใช้แท็บแรกเท่านั้น` }], warnings: [] });
       continue;
@@ -109,6 +117,9 @@ export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: st
     }
     outTabs.push({ name: t.name, platform: r.tab.platform, month: r.tab.month, status: "OK", sessions: merged.length, shops: r.shops.map((n) => canonicalShopName(r.tab.platform, n)), errors: [], warnings: r.warnings });
   }
+
+  schedules.push(...appKept);
+  for (const s of appKept) if (!shops.has(s.shopId)) { const ps = opts.previous?.shops.find((x) => x.id === s.shopId); if (ps) shops.set(ps.id, ps); }
 
   // MC = ทุกคนที่มีชื่อในตาราง
   const hostNames = new Map<string, string>();

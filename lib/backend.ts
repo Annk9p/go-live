@@ -9,6 +9,8 @@ import { storage } from "./storage";
 import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, validSchedule, validValue, type CommissionConfig, type McType, type WorkDays, type WorkSchedule } from "./commission";
 import { holidayDates, holidayFromRow, validHoliday, type Holiday, type HolidayRow } from "./holidays";
 import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Announcement, type AnnouncementInput, type DevAnnouncementStore } from "./announcements";
+import { checkPublish, DEFAULT_APP_FROM, type PlanRow } from "./app-schedule";
+import { dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 
 /** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
  *  เปลี่ยนได้ด้วย env NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY · ตั้ง NEXT_PUBLIC_SUPABASE_URL=off เพื่อทดสอบแบบออฟไลน์ */
@@ -21,7 +23,8 @@ export const backendMode: BackendMode = SUPABASE_URL && SUPABASE_ANON_KEY ? "sup
 export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
-  | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY";
+  | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY"
+  | "NOT_APP_MONTH" | "LOCKED_ROUNDS" | "PAST_ROUNDS" | "HOST_CLASH";
 export type FeedbackKind = "BUG" | "IDEA" | "CONTACT";
 export type FeedbackStatus = "NEW" | "SEEN" | "DONE";
 export type FeedbackItem = {
@@ -59,6 +62,10 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   OFF: "ยังไม่ได้เชื่อมต่อฐานข้อมูล",
   NOT_FOUND: "ไม่พบรายการนี้ อาจถูกลบไปแล้ว",
   NOT_READY: "ฐานข้อมูลยังไม่ได้ติดตั้งฟีเจอร์นี้",
+  NOT_APP_MONTH: "เดือนนี้ยังใช้ตารางจากชีต — เปลี่ยนเดือนเริ่มทำในแอปก่อน",
+  LOCKED_ROUNDS: "มีรอบที่ยกเลิก/ส่งต่อ/จอง หรือบันทึกผลแล้ว ถูกลบหรือเปลี่ยน — คืนสถานะรอบนั้นก่อน",
+  PAST_ROUNDS: "แก้รอบที่เริ่มไปแล้วไม่ได้",
+  HOST_CLASH: "มี MC ที่เวลาไลฟ์ชนกัน",
 };
 export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? String(r.error);
 
@@ -110,6 +117,16 @@ const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
 const DEV_HOLIDAYS = "live-schedule:dev-holidays";
+const DEV_PLAN = "live-schedule:dev-plan-drafts";
+/** ฉบับร่างตารางที่แอดมินทำในแอป (supabase/020) */
+export interface PlanDraft { rows: PlanRow[]; shops: { id: string; platform: string; name: string }[]; members: { id: string; name: string; color: string }[]; updatedBy: string; updatedAt: string }
+type DraftRow = { rows: PlanRow[]; shops: PlanDraft["shops"]; members: PlanDraft["members"]; updated_by: string; updated_at: string };
+const devPlans = () => storage.get<Record<string, PlanDraft>>(DEV_PLAN) ?? {};
+async function devPublishedData(): Promise<PublishedData | null> {
+  const d = storage.get<PublishedData>(DEV_PUBLISHED);
+  if (d) return d;
+  try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); return r.ok ? ((await r.json()) as PublishedData) : null; } catch { return null; }
+}
 const devHolidays = () => storage.get<Holiday[]>(DEV_HOLIDAYS) ?? [];
 /** แนบวันหยุดพิเศษของ MC แต่ละคนเข้ากับวัน-เวลาทำงาน (supabase/019) */
 const withHolidays = (profiles: Record<string, McProfile>, list: Holiday[]): Record<string, McProfile> =>
@@ -634,6 +651,97 @@ export const backend = {
       return { ok: true, id: a.id };
     }
     return rpc("gl_announcement_save", { p_token: token, p_id: a.id, p_title: a.title, p_body: a.body, p_priority: a.priority, p_requires_ack: a.requires_ack, p_publish_at: a.publish_at, p_archived: true });
+  },
+
+  /** แอดมิน: เดือนแรกที่ทำตารางในแอป + ฉบับร่างของ Platform/เดือน (supabase/020) · NOT_READY = ยังไม่ได้รัน 020 */
+  async planGet(platform?: string, month?: string): Promise<Result<{ appFrom: string; draft: PlanDraft | null }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const from = String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM);
+      return { ok: true, appFrom: from, draft: platform && month ? devPlans()[`${platform}|${month}`] ?? null : null };
+    }
+    const r = await rpc<{ app_from: string; draft: DraftRow | null }>("gl_plan_get", { p_token: token, p_platform: platform ?? null, p_month: month ?? null });
+    if (!r.ok) return r;
+    const x = r as { app_from: string; draft: DraftRow | null };
+    return { ok: true, appFrom: x.app_from, draft: x.draft ? { rows: x.draft.rows, shops: x.draft.shops, members: x.draft.members, updatedBy: x.draft.updated_by, updatedAt: x.draft.updated_at } : null };
+  },
+
+  /** แอดมิน: เปลี่ยนเดือนแรกที่ทำตารางในแอป */
+  async planSetFrom(month: string): Promise<Result<{ appFrom: string }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      storage.set(DEV_SETTINGS, { ...devSettings(), "schedule.app_from": month });
+      return { ok: true, appFrom: month };
+    }
+    const r = await rpc<{ app_from: string }>("gl_plan_set_from", { p_token: token, p_month: month });
+    return r.ok ? { ok: true, appFrom: (r as { app_from: string }).app_from } : r;
+  },
+
+  /** แอดมิน: บันทึกฉบับร่าง (MC ยังไม่เห็น) */
+  async planSaveDraft(platform: string, month: string, draft: Omit<PlanDraft, "updatedBy" | "updatedAt">): Promise<Result<{ updatedAt: string }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
+      const updatedAt = new Date().toISOString();
+      storage.set(DEV_PLAN, { ...devPlans(), [`${platform}|${month}`]: { ...draft, updatedBy: me.username, updatedAt } });
+      return { ok: true, updatedAt };
+    }
+    const r = await rpc<{ updated_at: string }>("gl_plan_save_draft", { p_token: token, p_platform: platform, p_month: month, p_rows: draft.rows, p_shops: draft.shops, p_members: draft.members });
+    return r.ok ? { ok: true, updatedAt: (r as { updated_at: string }).updated_at } : r;
+  },
+
+  /** แอดมิน: ทิ้งฉบับร่าง (กลับไปใช้ตารางที่เผยแพร่อยู่) */
+  async planDiscardDraft(platform: string, month: string): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = devPlans(); delete all[`${platform}|${month}`]; storage.set(DEV_PLAN, all);
+      return { ok: true };
+    }
+    return rpc("gl_plan_discard_draft", { p_token: token, p_platform: platform, p_month: month });
+  },
+
+  /** แอดมิน: เผยแพร่ตารางของ Platform + เดือน (แทนที่ทั้งเดือน) → MC เห็นทันที · ids = รอบที่เป็นปัญหา (ถ้ามี) */
+  async planPublish(platform: string, month: string, draft: Omit<PlanDraft, "updatedBy" | "updatedAt">): Promise<{ ok: true; added: number; removed: number; total: number } | { ok: false; error: ApiError; ids?: string[] }> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
+      const d = await devPublishedData();
+      if (!d) return { ok: false, error: "NOT_FOUND" };
+      const inScope = (x: { platform: string; date: string }) => x.platform === platform && x.date.startsWith(month);
+      const old = d.schedules.filter(inScope);
+      const others = d.schedules.filter((x) => !inScope(x));
+      const acts = devSlotActions();
+      const protectedIds = new Set([...Object.keys(devReports()), ...Object.values(acts).filter((a) => a.cancel_kind || a.booked_by || a.handover_status === "PENDING" || a.handover_status === "ACCEPTED").map((a) => a.schedule_id)]);
+      const nowAbs = dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
+      const chk = checkPublish(old, draft.rows, protectedIds, nowAbs, others);
+      if (!chk.ok) return chk;
+      const oldById = new Map(old.map((x) => [x.id, x]));
+      const now = new Date().toISOString();
+      const next = draft.rows.map((r) => oldById.get(r.id) ?? { ...r, status: "SCHEDULED" as const, source: `app:${me.username}`, importRef: null, updatedAt: now });
+      const shops = [...d.shops, ...draft.shops.filter((x) => !d.shops.some((y) => y.id === x.id)).map((x, i) => ({ id: x.id, platform: platform as Schedule["platform"], name: x.name, active: true, sortOrder: 200 + i, createdAt: now }))];
+      const members = [...d.members, ...draft.members.filter((x) => !d.members.some((y) => y.id === x.id)).map((x) => ({ id: x.id, name: x.name, nickname: x.name, email: "", role: "EMPLOYEE" as const, isHost: true, color: x.color, active: true }))];
+      storage.set(DEV_PUBLISHED, { ...d, schedules: [...others, ...next], shops, members, hash: `${d.hash}|${now}` });
+      const all = devPlans(); delete all[`${platform}|${month}`]; storage.set(DEV_PLAN, all);
+      const added = next.filter((x) => !oldById.has(x.id)).length;
+      return { ok: true, added, removed: old.length - (next.length - added), total: next.length };
+    }
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/gl_plan_publish`, { method: "POST", headers: headers(), cache: "no-store",
+        body: JSON.stringify({ p_token: token, p_platform: platform, p_month: month, p_rows: draft.rows, p_shops: draft.shops, p_members: draft.members }) });
+      if (r.status === 404) return { ok: false, error: "NOT_READY" };
+      if (!r.ok) return { ok: false, error: "NETWORK" };
+      const j = await r.json();
+      if (!j.ok && j.error === "AUTH") { session.set(null); onAuthLost?.(); }
+      return j;
+    } catch { return { ok: false, error: "NETWORK" }; }
   },
 
   /** แอดมิน: ส่งข้อมูลที่อ่านจากชีตเข้าระบบทันที (ซิงก์ทันที) */

@@ -35,8 +35,8 @@ async function listTabs(base: string, init: Init) {
   return { title, tabs };
 }
 
-/** อ่านทุกแท็บ → สร้างข้อมูลชุดใหม่ · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิมจาก previous */
-export async function readSheet(sheetId: string, previous: PublishedData | null, opts: { now?: string; init?: Init } = {}): Promise<PublishedData> {
+/** อ่านทุกแท็บ → สร้างข้อมูลชุดใหม่ · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิมจาก previous · เดือนตั้งแต่ appFrom = ทำในแอป ไม่อ่านจากชีต */
+export async function readSheet(sheetId: string, previous: PublishedData | null, opts: { now?: string; init?: Init; appFrom?: string | null } = {}): Promise<PublishedData> {
   if (!/^[\w-]{20,}$/.test(sheetId)) throw new Error("รหัสชีตไม่ถูกต้อง");
   const init = opts.init ?? {};
   const base = `https://docs.google.com/spreadsheets/d/${sheetId}`;
@@ -46,5 +46,5 @@ export async function readSheet(sheetId: string, previous: PublishedData | null,
     if (/^\s*<(!doctype|html)/i.test(csv)) throw new Error(`แท็บ "${t.name}" ได้หน้า HTML แทน CSV — ชีตอาจไม่ได้แชร์`);
     return { name: t.name, result: parseMatrixTab(parseCSV(csv), t.name) };
   }));
-  return buildPublished(parsed, { title, url: `${base}/edit`, now: opts.now ?? new Date().toISOString(), previous });
+  return buildPublished(parsed, { title, url: `${base}/edit`, now: opts.now ?? new Date().toISOString(), previous, appFrom: opts.appFrom });
 }

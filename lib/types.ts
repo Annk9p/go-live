@@ -165,5 +165,5 @@ export interface PublishedMeta {
   generatedAt: string;
   hash: string;
   source: { title: string; url: string };
-  tabs: { name: string; platform: PlatformCode | null; month: string | null; status: "OK" | "ERROR_KEPT" | "SKIPPED"; sessions: number; shops: string[]; errors: { row: number; message: string }[]; warnings: { row: number; message: string }[] }[];
+  tabs: { name: string; platform: PlatformCode | null; month: string | null; status: "OK" | "ERROR_KEPT" | "SKIPPED" | "APP_MANAGED"; sessions: number; shops: string[]; errors: { row: number; message: string }[]; warnings: { row: number; message: string }[] }[];
 }

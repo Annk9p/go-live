@@ -1,6 +1,7 @@
 // Sync Google Sheets → Supabase (รันบน GitHub Actions ทุก 30 นาที และตอน push)
 // 1–2) อ่านทุกแท็บ → ตรวจสอบ (lib/sheet-sync — ตัวเดียวกับปุ่มซิงก์ทันทีของแอดมินในแอป)
 // 3) แท็บที่ไม่ผ่าน = ไม่แทนที่ คงข้อมูลเดิมของเดือน + Platform นั้น (ข้อมูลเดิมดึงจาก Supabase)
+//    เดือนที่แอดมินทำตารางในแอป (supabase/020) = ข้ามแท็บของเดือนนั้น คงรอบในระบบไว้
 // 4) ส่งเข้า Supabase ด้วย SYNC_KEY (ฟังก์ชัน gl_publish_schedule) — คนที่ล็อกอินแล้วเท่านั้นที่อ่านได้ · ไม่สร้างไฟล์สาธารณะ
 // รันในเครื่อง: SHEET_ID=… SYNC_KEY=… node scripts/sync-sheet.ts   (ไม่ใส่ SYNC_KEY = เขียนไฟล์ OUT สำหรับทดสอบในเครื่องเท่านั้น)
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -22,13 +23,15 @@ if (!/^[\w-]{20,}$/.test(SHEET_ID)) throw new Error("ต้องตั้งค
 
 async function main() {
   let previous: PublishedData | null = null;
+  let appFrom: string | null = null; // เดือนแรกที่แอดมินทำตารางในแอป (supabase/020) · ยังไม่ได้รัน 020 = null
   if (SYNC_KEY) {
-    const r = await rpc<{ ok: boolean; error?: string; data: PublishedData | null }>("gl_sync_previous", { p_key: SYNC_KEY });
+    const r = await rpc<{ ok: boolean; error?: string; data: PublishedData | null; appFrom?: string }>("gl_sync_previous", { p_key: SYNC_KEY });
     if (!r.ok) throw new Error(`SYNC_KEY ไม่ถูกต้อง (${r.error}) — ตั้ง Secret SYNC_KEY ใน GitHub ให้ตรงกับที่ได้จาก supabase/003-login.sql`);
     previous = r.data;
+    appFrom = r.appFrom ?? null;
   }
 
-  const data = await readSheet(SHEET_ID, previous, { init: { headers: { "user-agent": "go-live-sync" } } });
+  const data = await readSheet(SHEET_ID, previous, { init: { headers: { "user-agent": "go-live-sync" } }, appFrom });
   const changed = !previous || previous.hash !== data.hash;
   if (SYNC_KEY) {
     // ส่งทุกรอบ (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" ในแอปเป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง
@@ -45,6 +48,7 @@ async function main() {
     // แสดงเป็นคำเตือนในหน้า Actions ของ GitHub
     for (const e of t.errors) console.log(`::warning title=${t.name}::แถว ${e.row}: ${e.message} (ไม่แทนที่ข้อมูลเดือนนี้ คงข้อมูลเดิมไว้)`);
     for (const w of t.warnings) console.log(`::notice title=${t.name}::${w.message}`);
+    if (t.status === "APP_MANAGED") console.log(`::notice title=${t.name}::เดือนนี้แอดมินทำตารางในแอป — ไม่ใช้ข้อมูลจากแท็บนี้`);
   }
   console.log(`รวม ${data.schedules.length} ไลฟ์ · ${data.members.length} Host · ${data.shops.length} ร้าน · hash ${data.hash} · ${changed ? "มีการเปลี่ยนแปลง" : "ไม่มีการเปลี่ยนแปลง"}`);
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${changed}\n`);

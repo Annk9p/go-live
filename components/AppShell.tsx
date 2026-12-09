@@ -273,6 +273,7 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
           <>
             <div className="ls-nav-label">{t("จัดการระบบ", "Admin")}</div>
             <NavItem href="/admin/dashboard" icon={<Grid size={16} />}>{t("ภาพรวมระบบ", "System overview")}</NavItem>
+            <NavItem href="/admin/planner" icon={<Calendar size={16} />}>{t("จัดตารางไลฟ์", "Plan schedule")}</NavItem>
             <NavItem href="/admin/import" icon={<Import size={16} />}>{t("นำเข้าข้อมูล", "Import data")}</NavItem>
             <NavItem href="/admin/shops" icon={<StoreIcon size={16} />}>{t("จัดการร้านค้า", "Manage shops")}</NavItem>
             <NavItem href="/admin/members" icon={<Shield size={16} />}>{t("จัดการพนักงาน", "Manage staff")}</NavItem>
@@ -349,7 +350,7 @@ function useCrumbs(): Crumb[] {
   const pages: Record<string, [string, string]> = {
     "/schedule/me": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ของฉัน", "My schedule")], "/schedule/team": [t("ตารางไลฟ์", "Live schedule"), t("ตารางไลฟ์ทีม", "Team schedule")],
     "/team/members": [t("ข้อมูลทีม", "Team"), t("สมาชิกในทีม", "Team members")], "/team/summary": [t("ข้อมูลทีม", "Team"), showPersonalSummary(isAdmin, !!user.host_id, searchParams.get("view")) ? t("สรุปผลงานของฉัน", "My performance") : t("สรุปผลงานทีม", "Team performance")],
-    "/admin/dashboard": [t("จัดการระบบ", "Admin"), t("ภาพรวมระบบ", "System overview")], "/admin/import": [t("จัดการระบบ", "Admin"), t("นำเข้าข้อมูล", "Import data")],
+    "/admin/dashboard": [t("จัดการระบบ", "Admin"), t("ภาพรวมระบบ", "System overview")], "/admin/import": [t("จัดการระบบ", "Admin"), t("นำเข้าข้อมูล", "Import data")], "/admin/planner": [t("จัดการระบบ", "Admin"), t("จัดตารางไลฟ์", "Plan schedule")],
     "/admin/shops": [t("จัดการระบบ", "Admin"), t("จัดการร้านค้า", "Manage shops")], "/admin/members": [t("จัดการระบบ", "Admin"), t("จัดการพนักงาน", "Manage staff")],
     "/admin/reports": [t("จัดการระบบ", "Admin"), t("รายงาน", "Reports")], "/admin/settings": [t("จัดการระบบ", "Admin"), t("ตั้งค่าระบบ", "Settings")],
     "/feedback": [t("ช่วยเหลือ", "Help"), t("แจ้งปัญหา", "Report a problem")],
@@ -579,8 +580,11 @@ let refreshing = false; // กันกดซ้ำ / ดึงซ้ำระ�
 /** แอดมิน: อ่าน Google Sheets ตอนนี้เลย → ส่งเข้าระบบ (ทุกคนได้ข้อมูลใหม่ทันที) · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิม */
 async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: string[] } | { ok: false; message: string }> {
   const { data: prev } = await backend.getSchedule();
+  // เดือนที่แอดมินทำตารางในแอป (supabase/020) ไม่อ่านจากชีต · ยังไม่ได้รัน 020 = อ่านทุกเดือนเหมือนเดิม
+  const plan = await backend.planGet();
+  const appFrom = plan.ok ? plan.appFrom : null;
   let data: PublishedData;
-  try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev); }
+  try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev, { appFrom }); }
   catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
   // ส่งทุกครั้ง (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" เป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง
   const r = await backend.adminPublish(data);

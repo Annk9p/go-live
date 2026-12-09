@@ -275,7 +275,7 @@ function HistoryRow({ x, shop, showSales, onOpen }: { x: Session; shop: string; 
 // falls back to whatever fonts the device has. Fetch the stylesheet ourselves, keep only the
 // Latin + Thai subsets, and inline those font files as data URLs. Cached for the page's lifetime.
 let fontCssCache: Promise<string> | null = null;
-function exportFontCss(): Promise<string> {
+export function exportFontCss(): Promise<string> {
   return (fontCssCache ??= (async () => {
     const href = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]')?.href;
     if (!href) return "";

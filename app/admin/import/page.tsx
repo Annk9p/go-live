@@ -53,6 +53,7 @@ function SheetSync() {
   const bad = p.tabs.filter((t) => t.status === "ERROR_KEPT");
   const statusBadge = (s: string) => s === "OK" ? <span className="ox-badge ox-badge--success">ผ่าน · แทนที่แล้ว</span>
     : s === "ERROR_KEPT" ? <span className="ox-badge ox-badge--danger">ไม่ผ่าน · คงข้อมูลเดิม</span>
+    : s === "APP_MANAGED" ? <span className="ox-badge ox-badge--info" title="เดือนนี้แอดมินจัดตารางในแอป (เมนู จัดตารางไลฟ์) — ไม่ใช้ข้อมูลจากแท็บนี้">ทำในแอป · ไม่ใช้ชีต</span>
     : <span className="ox-badge">ข้าม</span>;
   return (
     <div className="ox-stack">
