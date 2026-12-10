@@ -7,6 +7,8 @@ import { StoreProvider, useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { useNotifications, type NotiTone } from "@/lib/notifications";
 import { PendingPopup } from "./PendingPopup";
+import { PushSettings } from "./PushSettings";
+import { createPortal } from "react-dom";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
 import { todayBangkok } from "@/lib/time";
@@ -526,6 +528,7 @@ function ProfileMenu() {
   const [dark, setDark] = useState<boolean | null>(null);
   const [changing, setChanging] = useState(false);
   const [editingPhoto, setEditingPhoto] = useState(false);
+  const [pushOpen, setPushOpen] = useState(false);   // แจ้งเตือนเข้าเครื่องนี้ (บนคอมไม่มีหน้าโปรไฟล์ในเมนู)
   const feedback = useFeedback();
   const { t } = useLang();
   useEffect(() => {
@@ -567,12 +570,15 @@ function ProfileMenu() {
           </button>
           <div className="ls-menu__sep" />
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setEditingPhoto(true); }}><Camera size={16} />{t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")}</button>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setPushOpen(true); }}><Bell size={16} />{t("แจ้งเตือนเข้าเครื่องนี้", "Notifications on this device")}</button>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); feedback.open("BUG"); }}><ChatIcon size={16} />{t("แจ้งปัญหา / ติดต่อผู้พัฒนา", "Report a problem / contact developer")}</button>
           <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { setOpen(false); setChanging(true); }}><Shield size={16} />{t("เปลี่ยนรหัสผ่าน", "Change password")}</button>
           <button role="menuitem" type="button" className="ls-menu__item ls-menu__logout" onClick={() => { setOpen(false); void logout(); }}><X size={16} />{t("ออกจากระบบ", "Sign out")}</button>
         </div>
       )}
       {editingPhoto && <AvatarEditor onClose={() => setEditingPhoto(false)} />}
+      {/* วางที่ body: แถบบนมี backdrop-filter ทำให้หน้าต่างถูกตัดถ้าอยู่ข้างใน */}
+      {pushOpen && createPortal(<Modal title={t("แจ้งเตือนเข้าเครื่องนี้", "Notifications on this device")} onClose={() => setPushOpen(false)}><PushSettings bare /></Modal>, document.body)}
       {changing && (
         <Modal title={t("เปลี่ยนรหัสผ่าน", "Change password")} onClose={() => setChanging(false)}>
           <ChangePasswordForm onCancel={() => setChanging(false)} onDone={() => { setChanging(false); toast("success", t("เปลี่ยนรหัสผ่านแล้ว · เครื่องอื่นที่เคยเข้าสู่ระบบจะถูกออกจากระบบ", "Password changed · other devices will be signed out")); }} />

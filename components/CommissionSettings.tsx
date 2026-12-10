@@ -5,16 +5,18 @@
 // - ประเภท MC ใน / MC นอก + วัน-เวลาทำงาน รายคน (เลือกหลายคนแล้วตั้งทีเดียวได้)
 // - วันหยุดพิเศษ นอกเหนือจากวันทำงานปกติ (supabase/019) · ทั้งทีม หรือเลือก MC
 // - คำนวณค่าคอมใหม่ของรอบที่บันทึกแล้ว
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText } from "@/lib/backend";
-import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MC_TYPE_LABEL, MC_TYPES, parseClock, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
+import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MC_TYPE_LABEL, MC_TYPES, parseClock, round2, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
 import { fmtBaht } from "@/lib/live-report";
 import { addDays, fmtD, fmtDY, todayBangkok } from "@/lib/time";
 import { HOLIDAY_NAME_MAX, holidayDays, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
 import { Avatar, Button, Card, Field, PlatformMark, SectionTitle, useToast } from "./ui";
 import { BonusDecision, useCommission } from "./LiveReport";
+import { Time } from "./icons";
+import { GiftIcon, SaveBar, SettingsBox, SettingsPanel, WalletIcon } from "./SettingsKit";
 
 const platformName = (p: PlatformCode) => PLATFORMS.find((x) => x.code === p)?.name ?? p;
 const cleanNum = (s: string, dp: number) => {
@@ -25,24 +27,44 @@ const cleanNum = (s: string, dp: number) => {
 };
 const CLOCK_KEYS = new Set<string>(Object.values(GLOBAL_KEYS));
 
-export function CommissionCard() {
+type CommSub = "rates" | "mc" | "holiday" | "bonus";
+const COMM_SUBS: { id: CommSub; label: string }[] = [
+  { id: "rates", label: "อัตราค่าคอม" },
+  { id: "mc", label: "ประเภท MC และเวลางาน" },
+  { id: "holiday", label: "วันหยุดพิเศษ" },
+  { id: "bonus", label: "อนุมัติและคำนวณใหม่" },
+];
+
+/** แท็บ "ค่าคอมมิชชัน MC" ในหน้าตั้งค่า · หมวดย่อยทุกหมวดยังโหลดค้างไว้ (สลับหมวดย่อยแล้วค่าที่แก้ไม่หาย) */
+export function CommissionTab({ onDirty }: { onDirty(d: boolean): void }) {
   const c = useCommission();
+  const { schedulesById } = useStore();
+  const [sub, setSub] = useState<CommSub>("rates");
+  const [ratesDirty, setRatesDirty] = useState(false);
+  const pending = useMemo(() => [...schedulesById.values()].filter((s) => s.report?.bonusClaim && s.report.bonusStatus === "PENDING").length, [schedulesById]);
+  const markDirty = useCallback((d: boolean) => { setRatesDirty(d); onDirty(d); }, [onDirty]);
   return (
-    <Card className="ls-comm-admin">
-      <SectionTitle title="ค่าคอมมิชชัน MC" />
+    <SettingsPanel icon={<WalletIcon size={26} />} title="ค่าคอมมิชชัน MC" desc="อัตราค่าคอมแยกแพลตฟอร์ม ช่วงเวลาค่าคอมพิเศษ ประเภท MC เวลางาน และวันหยุดพิเศษ">
       {c.loaded && !c.installed ? (
         <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งค่าคอมแบบแยกแพลตฟอร์ม — รัน supabase/015-commission-platform.sql ใน Supabase ก่อน · ระหว่างนี้ MC จะยังไม่เห็นค่าคอม</div>
       ) : (
         <>
-          <p className="ox-muted ox-xs">ค่าคอม = ยอดขายของรอบ × % · รีไลฟ์ใช้ยอดรวม 2 รอบ · ใช้ <strong>วันและเวลาเริ่ม slot</strong> เทียบกับวัน-เวลาทำงานของ MC คนที่ไลฟ์ ตัดสินว่าในเวลาหรือนอกเวลา · MC เห็นเฉพาะของตัวเอง · แก้อัตราแล้วมีผลกับรอบที่บันทึกหลังจากนี้ (รอบเก่ากด "คำนวณค่าคอมใหม่")</p>
-          <BonusQueue />
-          <RatesEditor />
-          <McTypeTable />
-          <HolidayEditor />
-          <Recalc />
+          <div className="ls-set-subnav" role="tablist" aria-label="หมวดย่อยค่าคอม">
+            {COMM_SUBS.map((s) => (
+              <button key={s.id} type="button" role="tab" aria-selected={sub === s.id} className={`ls-set-subnav__item${sub === s.id ? " is-active" : ""}`} onClick={() => setSub(s.id)}>
+                {s.label}
+                {s.id === "rates" && ratesDirty && <span className="ls-set-dot" title="ยังไม่ได้บันทึก" aria-label="ยังไม่ได้บันทึก" />}
+                {s.id === "bonus" && pending > 0 && <span className="ls-comm-count is-on">{pending}</span>}
+              </button>
+            ))}
+          </div>
+          <div hidden={sub !== "rates"}><RatesEditor onDirty={markDirty} /></div>
+          <div hidden={sub !== "mc"} className="ls-set-sub"><McTypeTable /></div>
+          <div hidden={sub !== "holiday"} className="ls-set-sub"><HolidayEditor /></div>
+          <div hidden={sub !== "bonus"} className="ls-set-sub"><BonusQueue /><Recalc /></div>
         </>
       )}
-    </Card>
+    </SettingsPanel>
   );
 }
 
@@ -84,85 +106,131 @@ function BonusQueue() {
 }
 
 /* ---------- อัตรา % ---------- */
-function RatesEditor() {
+function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
   const c = useCommission();
   const toast = useToast();
   const init = () => Object.fromEntries(Object.entries(configToSettings(c.config)).map(([k, v]) => [k, CLOCK_KEYS.has(k) ? fmtClock(v) : String(v)]));
   const [draft, setDraft] = useState<Record<string, string>>(init);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
   useEffect(() => setDraft(init()), [c.config]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }));
+  const set = (k: string, v: string) => { setError(null); setDraft((d) => ({ ...d, [k]: v })); };
   const saved = configToSettings(c.config);
+  const parse = (k: string, raw: string) => CLOCK_KEYS.has(k) ? parseClock(raw, k === GLOBAL_KEYS.bonusEnd) : raw.trim() === "" ? NaN : Number(raw);
+  const bad = new Set(Object.entries(draft).filter(([k, raw]) => !validValue(k, parse(k, raw))).map(([k]) => k));
+  const dirty = Object.entries(draft).some(([k, v]) => v !== (CLOCK_KEYS.has(k) ? fmtClock(saved[k]) : String(saved[k])));
+  useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
 
   async function save() {
+    if (bad.size) { setError("แก้ช่องที่มีกรอบแดงก่อน"); return; }
     const values: Record<string, number> = {};
-    for (const [k, raw] of Object.entries(draft)) {
-      const n = CLOCK_KEYS.has(k) ? parseClock(raw, k === GLOBAL_KEYS.bonusEnd) : raw.trim() === "" ? NaN : Number(raw);
-      if (!validValue(k, n)) { toast("danger", CLOCK_KEYS.has(k) ? "กรอกเวลาให้ครบ" : "% ต้องอยู่ระหว่าง 0–50 (ค่าคอมพิเศษ 0–10) ทศนิยมไม่เกิน 2 ตำแหน่ง · ยอดขั้นเป็นจำนวนเต็ม"); return; }
-      if (n !== saved[k]) values[k] = n;
-    }
-    if (!Object.keys(values).length) { toast("success", "ไม่มีค่าที่เปลี่ยน"); return; }
+    for (const [k, raw] of Object.entries(draft)) { const n = parse(k, raw); if (n !== saved[k]) values[k] = n; }
+    if (!Object.keys(values).length) return;
     setBusy(true);
+    setError(null);
     const r = await backend.setCommissionConfig(values);
-    if (!r.ok) { setBusy(false); toast("danger", errorText(r)); return; }
+    if (!r.ok) { setBusy(false); setError(errorText(r)); toast("danger", errorText(r)); return; }
     await c.reload();
     setBusy(false);
+    setSavedAt(new Date().toISOString());
     toast("success", `บันทึกอัตราค่าคอมแล้ว (${Object.keys(values).length} ค่า)`);
   }
 
   const pct = (k: string, label: string) => (
-    <span className="ls-pct"><input aria-label={label} className="ox-control ox-num" inputMode="decimal" value={draft[k] ?? ""} onChange={(e) => set(k, cleanNum(e.target.value, 2))} /><span aria-hidden>%</span></span>
+    <span className="ls-pct"><input aria-label={label} aria-invalid={bad.has(k) || undefined} className={`ox-control ox-num${bad.has(k) ? " is-invalid" : ""}`} inputMode="decimal" value={draft[k] ?? ""} onChange={(e) => set(k, cleanNum(e.target.value, 2))} /><span aria-hidden>%</span></span>
   );
-  const dirty = Object.entries(draft).some(([k, v]) => v !== (CLOCK_KEYS.has(k) ? fmtClock(saved[k]) : String(saved[k])));
+  const baht = (k: string, label: string) => (
+    <span className="ls-baht"><span aria-hidden>฿</span><input aria-label={label} aria-invalid={bad.has(k) || undefined} className={`ox-control ox-num${bad.has(k) ? " is-invalid" : ""}`} inputMode="numeric" value={draft[k] ?? ""} onChange={(e) => set(k, cleanNum(e.target.value, 0))} /></span>
+  );
+  const num = (k: string) => Number(draft[k]) || 0;
+  const bs = draft[GLOBAL_KEYS.bonusStart] || "—", be = draft[GLOBAL_KEYS.bonusEnd] || "—";
+  const tkBonus = num(bonusKey("TIKTOK"));
 
   return (
-    <div className="ls-comm-admin__block">
-      <h3 className="ls-comm-admin__h">อัตราค่าคอม</h3>
-      <div className="ls-two-col">
-        <Field label="ช่วงเวลาที่ได้ค่าคอมพิเศษ" htmlFor="cm-bs" help="slot ต้องอยู่ในช่วงนี้ทั้ง slot · 00:00 ด้านขวา = เที่ยงคืน">
-          <div className="ls-time-range">
-            <input id="cm-bs" type="time" className="ox-control ox-num" value={draft[GLOBAL_KEYS.bonusStart] ?? ""} onChange={(e) => set(GLOBAL_KEYS.bonusStart, e.target.value)} />
-            <span>–</span>
-            <input aria-label="สิ้นสุดช่วงค่าคอมพิเศษ" type="time" className="ox-control ox-num" value={draft[GLOBAL_KEYS.bonusEnd] ?? ""} onChange={(e) => set(GLOBAL_KEYS.bonusEnd, e.target.value)} />
-          </div>
-        </Field>
-      </div>
+    <div className="ls-set-rates">
+      <p className="ox-xs ox-muted">ค่าคอม = ยอดขายของรอบ × % · รีไลฟ์ใช้ยอดรวม 2 รอบ · MC เห็นเฉพาะของตัวเอง · แก้อัตราแล้วมีผลกับรอบที่บันทึกหลังจากนี้ (รอบเก่าใช้ "คำนวณค่าคอมใหม่" ในหมวดอนุมัติและคำนวณใหม่)</p>
 
-      {COMMISSION_PLATFORMS.map((p) => (
-        <div key={p} className={`ls-rate-card is-${p.toLowerCase()}`}>
-          <div className="ls-rate-card__head"><PlatformMark platform={p} size={20} /><strong>{platformName(p)}</strong></div>
-          <div className="ls-rate-grid" role="table" aria-label={`อัตราค่าคอม ${platformName(p)}`}>
-            <div role="row" className="ls-rate-grid__head">
-              <span role="columnheader">ประเภท</span><span role="columnheader">ในเวลา</span><span role="columnheader">นอกเวลา</span><span role="columnheader">นอกเวลา · ยอดถึงขั้น</span>
-            </div>
-            {MC_TYPES.map((t) => {
-              const tk = ruleKey(p, t, "tierAt");
-              const tierOn = Number(draft[tk]) > 0;
-              return (
-                <div role="row" key={t}>
-                  <span role="rowheader"><span className={`ls-mctype is-${t.toLowerCase()}`}>{MC_TYPE_LABEL[t]}</span></span>
-                  <span role="cell">{pct(ruleKey(p, t, "in"), `${platformName(p)} ${MC_TYPE_LABEL[t]} ในเวลา %`)}</span>
-                  <span role="cell">{pct(ruleKey(p, t, "out"), `${platformName(p)} ${MC_TYPE_LABEL[t]} นอกเวลา %`)}</span>
-                  <span role="cell" className="ls-rate-tier">
-                    <span className="ls-baht"><span aria-hidden>≥ ฿</span><input aria-label={`${platformName(p)} ${MC_TYPE_LABEL[t]} ยอดขั้น (บาท · 0 = ไม่มี)`} className="ox-control ox-num" inputMode="numeric" value={draft[tk] ?? ""} onChange={(e) => set(tk, cleanNum(e.target.value, 0))} /></span>
-                    {tierOn ? pct(ruleKey(p, t, "outHigh"), `${platformName(p)} ${MC_TYPE_LABEL[t]} นอกเวลา ยอดถึงขั้น %`) : <small className="ox-muted">ไม่มีขั้น</small>}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-          <div className="ls-rate-card__bonus">
-            <span>ค่าคอมพิเศษ ลงชื่อแทน slot ที่ยกเลิก (ทั้ง MC ใน และ MC นอก) <b>+</b></span>
-            {pct(bonusKey(p), `${platformName(p)} ค่าคอมพิเศษ %`)}
-            <small className="ox-muted">{Number(draft[bonusKey(p)]) > 0 ? "MC ขอได้ตอนบันทึกผล · แอดมินอนุมัติ" : "0 = ไม่มีค่าคอมพิเศษ"}</small>
-          </div>
+      <SettingsBox icon={<Time size={18} />} title="ช่วงเวลาค่าคอมพิเศษ">
+        <div className="ls-set-grid2">
+          <Field label="เวลาเริ่มต้น" htmlFor="cm-bs">
+            <input id="cm-bs" type="time" className={`ox-control ox-num${bad.has(GLOBAL_KEYS.bonusStart) ? " is-invalid" : ""}`} value={draft[GLOBAL_KEYS.bonusStart] ?? ""} onChange={(e) => set(GLOBAL_KEYS.bonusStart, e.target.value)} />
+          </Field>
+          <Field label="เวลาสิ้นสุด" htmlFor="cm-be">
+            <input id="cm-be" type="time" className={`ox-control ox-num${bad.has(GLOBAL_KEYS.bonusEnd) ? " is-invalid" : ""}`} value={draft[GLOBAL_KEYS.bonusEnd] ?? ""} onChange={(e) => set(GLOBAL_KEYS.bonusEnd, e.target.value)} />
+          </Field>
         </div>
-      ))}
-      <p className="ox-xs ox-muted">ยอดขั้น 0 = ไม่มีขั้น · ยอดถึงขั้นแล้วใช้ % ขั้นกับยอดทั้งรอบ (เช่น ≥ ฿20,000 ได้ 4% ทั้งยอด)</p>
-      <div className="ox-row">
-        <Button variant="primary" disabled={busy || !c.loaded || !dirty} onClick={() => void save()}>{busy ? "กำลังบันทึก…" : "บันทึกอัตราค่าคอม"}</Button>
-        {dirty && <Button variant="ghost" disabled={busy} onClick={() => setDraft(init())}>ยกเลิกการแก้</Button>}
-      </div>
+        <p className="ox-help">slot ต้องอยู่ในช่วงนี้ทั้ง slot จึงขอค่าคอมพิเศษได้ · เวลาสิ้นสุด 00:00 = เที่ยงคืน (จบวัน) · slot ที่ไลฟ์ข้ามเที่ยงคืน เช่น 22:00–02:00 จะอยู่นอกช่วงนี้</p>
+      </SettingsBox>
+
+      {COMMISSION_PLATFORMS.map((p) => {
+        const showTier = p === "TIKTOK" || MC_TYPES.some((t) => num(ruleKey(p, t, "tierAt")) > 0 || saved[ruleKey(p, t, "tierAt")] > 0);
+        const name = platformName(p);
+        return (
+          <section key={p} className={`ls-set-plat is-${p.toLowerCase()}`} aria-label={`ค่าคอม ${name}`}>
+            <header className="ls-set-plat__head"><PlatformMark platform={p} size={24} /><strong>{name}</strong><span className="ls-set-plat__tag">ค่าคอมปกติ</span></header>
+            <div className="ls-set-plat__scroll">
+              <table className={`ls-set-rate${showTier ? " has-tier" : ""}`}>
+                <thead><tr>
+                  <th scope="col">ประเภท MC</th><th scope="col">ในเวลางาน</th><th scope="col">นอกเวลางาน</th>
+                  {showTier && <><th scope="col">นอกเวลา · ยอดขายตั้งแต่</th><th scope="col">อัตรา</th></>}
+                </tr></thead>
+                <tbody>
+                  {MC_TYPES.map((t) => {
+                    const tk = ruleKey(p, t, "tierAt");
+                    const label = `${name} ${MC_TYPE_LABEL[t]}`;
+                    return (
+                      <tr key={t}>
+                        <th scope="row"><span className={`ls-mctype is-${t.toLowerCase()}`}>{MC_TYPE_LABEL[t]}</span></th>
+                        <td>{pct(ruleKey(p, t, "in"), `${label} ในเวลางาน %`)}</td>
+                        <td>{pct(ruleKey(p, t, "out"), `${label} นอกเวลางาน %`)}</td>
+                        {showTier && <>
+                          <td>{baht(tk, `${label} ยอดขายตั้งแต่ (บาท · 0 = ไม่มีขั้น)`)}</td>
+                          <td>{num(tk) > 0 ? pct(ruleKey(p, t, "outHigh"), `${label} อัตราเมื่อยอดถึงขั้น %`) : <span className="ox-xs ox-muted">ไม่มีขั้น</span>}</td>
+                        </>}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <ul className="ls-set-rules">
+              <li>ในเวลา / นอกเวลา ดูจากวันและเวลาเริ่ม slot เทียบกับวัน-เวลางานของ MC คนที่ไลฟ์ · วันหยุดและวันหยุดพิเศษ = นอกเวลาทั้งวัน</li>
+              {MC_TYPES.filter((t) => num(ruleKey(p, t, "tierAt")) > 0).map((t) => (
+                <li key={t}>{MC_TYPE_LABEL[t]}: นอกเวลาและยอดตั้งแต่ <b className="ox-num">฿{num(ruleKey(p, t, "tierAt")).toLocaleString("th-TH")}</b> ขึ้นไป (รวมยอดเท่ากับพอดี) ได้ <b className="ox-num">{fmtRate(num(ruleKey(p, t, "outHigh")))}</b> ของยอดทั้งรอบ</li>
+              ))}
+              {showTier && <li>ยอดขายตั้งแต่ 0 = ไม่มีขั้น (ใช้อัตรานอกเวลาตามปกติ)</li>}
+            </ul>
+          </section>
+        );
+      })}
+
+      <section className="ls-set-bonus" aria-label="ค่าคอมพิเศษ">
+        <header className="ls-set-bonus__head">
+          <span className="ls-set-bonus__icon"><GiftIcon size={22} /></span>
+          <div><strong>ค่าคอมพิเศษเมื่อรับ slot ที่ถูกยกเลิก</strong><p className="ox-xs ox-muted">แยกจากค่าคอมปกติ · บวกเพิ่มเป็นจุดเปอร์เซ็นต์ · ใช้ทั้ง MC ใน และ MC นอก</p></div>
+        </header>
+        <div className="ls-set-bonus__rows">
+          {COMMISSION_PLATFORMS.map((p) => {
+            const k = bonusKey(p);
+            const show = p === "TIKTOK" || saved[k] > 0 || num(k) > 0;
+            return (
+              <div key={p} className={`ls-set-bonus__row${show ? "" : " is-off"}`}>
+                <PlatformMark platform={p} size={18} /><span>{platformName(p)}</span>
+                {show ? <><b aria-hidden>+</b>{pct(k, `${platformName(p)} ค่าคอมพิเศษ %`)}</> : <span className="ox-xs ox-muted">ไม่มีค่าคอมพิเศษ</span>}
+              </div>
+            );
+          })}
+        </div>
+        <ul className="ls-set-rules">
+          <li>MC ติ๊ก &quot;ลงชื่อแทน slot ที่ถูกยกเลิก&quot; ตอนบันทึกผล แล้วแอดมินตรวจว่ารับช่วงต่อจาก slot ที่ถูกยกเลิกจริงก่อนอนุมัติ</li>
+          <li>slot ต้องอยู่ในช่วงเวลาค่าคอมพิเศษทั้ง slot (<span className="ox-num">{bs}–{be}</span>)</li>
+          {tkBonus > 0 && <li>ตัวอย่าง TikTok +{fmtRate(tkBonus)}: {[1, 3, 4].map((x) => `${fmtRate(x)} → ${fmtRate(round2(x + tkBonus))}`).join(" · ")}</li>}
+        </ul>
+      </section>
+
+      {bad.size > 0 && <div className="ox-alert ox-alert--danger" role="alert">ช่องที่มีกรอบแดงไม่ถูกต้อง · % ต้องอยู่ระหว่าง 0–50 (ค่าคอมพิเศษ 0–10) ทศนิยมไม่เกิน 2 ตำแหน่ง · ยอดขายเป็นจำนวนเต็ม · เวลาต้องกรอกให้ครบ</div>}
+      <SaveBar dirty={dirty} busy={busy} disabled={!c.loaded || bad.size > 0} error={error} savedAt={savedAt} onSave={() => void save()} onReset={() => { setError(null); setDraft(init()); }} />
     </div>
   );
 }

@@ -7,7 +7,8 @@ import { disablePush, enablePush, pushState, testNotification, type PushState } 
 import { useStore } from "@/lib/store";
 import { useToast } from "./ui";
 
-export function PushSettings() {
+/** bare = ไม่มีกรอบการ์ดและหัวข้อ (ใช้ในหน้าต่างจากเมนูโปรไฟล์บนคอม) */
+export function PushSettings({ bare = false }: { bare?: boolean }) {
   const { t } = useLang();
   const { isAdmin, me } = useStore();
   const toast = useToast();
@@ -44,7 +45,7 @@ export function PushSettings() {
     ? t("MC ยังไม่ยืนยันเมื่อเลยเวลาเริ่ม 10 นาที · MC ยกเลิกรอบ · MC ขอคนแทน", "MC not confirmed 10 min after start · cancellations · cover requests")
     : me.isHost ? t("อีก 30 นาทีถึงเวลาไลฟ์แต่ยังไม่ยืนยัน · มีคนขอให้ไลฟ์แทน · มี Slot ว่างให้จอง", "30 min before an unconfirmed live · cover requests · open slots")
     : t("แจ้งเตือนสำคัญจากทีม", "Important team alerts");
-  return <div className="ox-card ls-profile-page__settings ls-profile-pf"><strong>{t("แจ้งเตือนเข้ามือถือ", "Phone notifications")}</strong>
+  return <div className={bare ? "ls-push-bare ls-profile-pf" : "ox-card ls-profile-page__settings ls-profile-pf"}>{!bare && <strong>{t("แจ้งเตือนเข้ามือถือ", "Phone notifications")}</strong>}
     <p className="ox-xs ox-muted" style={{ margin: 0 }}>{what}</p>
     {state === "ios-home" ? <p className="ox-xs ls-push-note">{t("iPhone/iPad: เปิดแอปจากหน้าจอโฮมก่อน — ใน Safari กดปุ่มแชร์ → \"เพิ่มไปยังหน้าจอโฮม\" แล้วเปิด GO LIVE จากไอคอนนั้น (iOS 16.4 ขึ้นไป)", "iPhone/iPad: open the app from your Home Screen first — in Safari tap Share → \"Add to Home Screen\" (iOS 16.4+)")}</p>
       : state === "unsupported" ? <p className="ox-xs ls-push-note">{t("เบราว์เซอร์นี้รับแจ้งเตือนไม่ได้ — ลอง Chrome / Safari เวอร์ชันล่าสุด", "This browser can't receive notifications — try the latest Chrome or Safari")}</p>
@@ -53,7 +54,7 @@ export function PushSettings() {
           <span className={`ls-switch${on ? " is-on" : ""}`}><input type="checkbox" role="switch" checked={on} disabled={busy || state === "denied"} aria-label={t("รับแจ้งเตือนบนเครื่องนี้", "Notify this device")} onChange={() => void flip()} /><i aria-hidden /></span>
         </label>
         {state === "denied" && <p className="ox-xs ls-push-note">{t("เครื่องนี้บล็อกการแจ้งเตือนของ GO LIVE ไว้ — เปิดอนุญาตในการตั้งค่าของเครื่อง/เบราว์เซอร์ แล้วกลับมาเปิดสวิตช์", "Notifications are blocked — allow them in device/browser settings, then come back")}</p>}
-        {on && <button type="button" className="ls-push-test" disabled={busy} onClick={() => void sendTest()}>{t("ส่งแจ้งเตือนทดสอบ", "Send a test notification")}</button>}
+        {on && <button type="button" className={bare ? "ox-btn ox-btn--secondary ls-push-test" : "ls-push-test"} disabled={busy} onClick={() => void sendTest()}>{t("ส่งแจ้งเตือนทดสอบ", "Send a test notification")}</button>}
       </>}
   </div>;
 }
