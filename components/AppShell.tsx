@@ -424,12 +424,34 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
       </div>
       <span className="ls-header__spacer" />
       {isAdmin && <Link href={db0.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className={`ls-status is-${status.tone} ls-hide-md`} title={t("ดูสถานะการนำเข้าและ Auto Sync", "View import and Auto Sync status")}>{pill}</Link>}
+      <ModeSwitch />
       <LangToggle />
       <RefreshButton />
       <Notifications />
       <ProfileMenu />
     </header>
   );
+}
+
+/** สลับโหมด MC / แอดมิน (เฉพาะ MC ที่ได้สิทธิ์แอดมิน) · สลับแล้วไปหน้าแรกของโหมดนั้น */
+export function ModeSwitch({ inline }: { inline?: boolean }) {
+  const { canSwitchMode, appMode, setAppMode } = useStore();
+  const router = useRouter();
+  const { t } = useLang();
+  if (!canSwitchMode) return null;
+  const go = (m: "mc" | "admin") => {
+    if (m === appMode) return;
+    setAppMode(m);
+    router.push(m === "admin" ? "/" : "/schedule/me");
+  };
+  return <div className={`ls-mode${inline ? " is-inline" : ""}`} role="group" aria-label={t("โหมดการใช้งาน", "App mode")}>
+    <button type="button" className={appMode === "mc" ? "is-active" : ""} aria-pressed={appMode === "mc"} onClick={() => go("mc")}>MC</button>
+    <button type="button" className={appMode === "admin" ? "is-active" : ""} aria-pressed={appMode === "admin"} onClick={() => go("admin")}>{t("แอดมิน", "Admin")}</button>
+    {/* จอแคบ: ปุ่มเดียว แตะเพื่อสลับ */}
+    <button type="button" className="ls-mode__flip is-active" aria-label={t("สลับโหมด", "Switch mode")} onClick={() => go(appMode === "admin" ? "mc" : "admin")}>
+      {appMode === "admin" ? t("แอดมิน", "Admin") : "MC"}<span aria-hidden>⇄</span>
+    </button>
+  </div>;
 }
 
 /** ปิดเมื่อคลิกนอกกล่อง / กด Escape */

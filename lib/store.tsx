@@ -13,6 +13,7 @@ import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 import { applyReports, markBeforeStart, reportWindowStart, startAbs, type LiveReport } from "./live-report";
 import { applySlotActions, type SlotAction } from "./slot-actions";
 import { backend, backendMode, errorText, type AuthUser } from "./backend";
+import { effectiveNavMode, NAV_MODE_KEY, type NavMode } from "./mobile-nav";
 
 const AVATAR_KEY = "live-schedule:avatars";
 type AvatarCache = { since: string; map: Record<string, string> };
@@ -34,7 +35,14 @@ interface ImportInput {
 export interface Store {
   db: Db;
   me: Member;
+  /** ใช้หน้าจอแบบแอดมินอยู่ไหม — MC ที่ได้สิทธิ์แอดมินสลับโหมดได้ (โหมด MC = เห็นเหมือน MC ทั่วไป) · สิทธิ์จริงฝั่งเซิร์ฟเวอร์ไม่เปลี่ยน */
   isAdmin: boolean;
+  /** บัญชีนี้มีสิทธิ์แอดมิน (ไม่ขึ้นกับโหมด) */
+  canAdmin: boolean;
+  /** โหมดการใช้งาน · MC ที่มีสิทธิ์แอดมินสลับได้ · คนอื่นคงที่ */
+  appMode: NavMode;
+  canSwitchMode: boolean;
+  setAppMode(mode: NavMode): void;
   shopsById: Map<string, Shop>;
   membersById: Map<string, Member>;
   hosts: Member[];
@@ -349,26 +357,36 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   const startsAbs = useMemo(() => (mcStarts ? new Map([...mcStarts].map(([h, iso]) => [h, startAbs(iso)])) : null), [mcStarts]);
   const view = useMemo(() => (db ? { ...db, schedules: markBeforeStart(applySlotActions(applyReports(db.schedules, reports), slotActions), startsAbs) } : null), [db, reports, slotActions, startsAbs]);
 
+  // โหมด MC / แอดมิน (ค่าที่เลือกเก็บในเครื่อง = การตั้งค่าหน้าจอ ไม่ใช่ข้อมูลหลัก)
+  const [savedMode, setSavedMode] = useState<NavMode | null>(() => {
+    const v = storage.get<NavMode>(NAV_MODE_KEY);
+    return v === "mc" || v === "admin" ? v : null;
+  });
+  const setAppMode = useCallback((m: NavMode) => { storage.set(NAV_MODE_KEY, m); setSavedMode(m); }, []);
+
   const derived = useMemo(() => {
     const db = view;
     if (!db) return null;
     const shopsById = new Map(db.shops.map((s) => [s.id, s]));
     const membersById = new Map(db.members.map((m) => [m.id, m]));
     const found = membersById.get(db.currentUserId) ?? db.members[0];
-    const me = { ...found, role: user.role }; // สิทธิ์มาจากบัญชีที่ล็อกอินเสมอ
+    const canAdmin = user.role === "ADMIN";
+    const appMode = effectiveNavMode(canAdmin, found.isHost, savedMode);
+    // สิทธิ์มาจากบัญชีที่ล็อกอินเสมอ · โหมด MC ของคนที่มีสิทธิ์แอดมิน = หน้าจอแบบพนักงาน (เซิร์ฟเวอร์ยังตรวจสิทธิ์ตามบัญชีเหมือนเดิม)
+    const me = { ...found, role: canAdmin && appMode === "mc" ? ("EMPLOYEE" as const) : user.role };
     return {
       shopsById, membersById, me, user,
-      isAdmin: user.role === "ADMIN",
+      isAdmin: canAdmin && appMode === "admin", canAdmin, appMode, canSwitchMode: canAdmin && me.isHost,
       canSeeSales: (hostId: string) => user.role === "ADMIN" || hostId === (user.host_id ?? ""),
       hosts: db.members.filter((m) => m.isHost),
       schedulesById: new Map(db.schedules.map((s) => [s.id, s])),
       conflicts: detectConflicts(db.schedules),
       hasDemo: db.schedules.some((s) => s.isDemo) || db.shops.some((s) => s.isDemo),
     };
-  }, [view, user]);
+  }, [view, user, savedMode]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, setAppMode, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

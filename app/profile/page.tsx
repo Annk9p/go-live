@@ -3,16 +3,15 @@ import { useEffect, useState } from "react";
 import { Avatar, Modal, PageHead, useToast } from "@/components/ui";
 import { AvatarEditor } from "@/components/AvatarEditor";
 import { ChangePasswordForm, useAuth } from "@/components/Auth";
-import { useMobileNavMode } from "@/components/MobileNavMode";
+import { ModeSwitch } from "@/components/AppShell";
 import { UserRoundOutline } from "@/components/MobileNavIcons";
 import { useStore } from "@/lib/store";
 import { LangToggle, useLang } from "@/lib/i18n";
 import { storage } from "@/lib/storage";
 
 export default function ProfilePage() {
-  const { me, isAdmin } = useStore();
+  const { me, isAdmin, canSwitchMode } = useStore();
   const { user, logout } = useAuth();
-  const { mode, setMode } = useMobileNavMode();
   const { t } = useLang();
   const toast = useToast();
   const [dark, setDark] = useState<boolean | null>(null);
@@ -37,11 +36,9 @@ export default function ProfilePage() {
       </button>
       <div className="ls-profile-page__who"><strong>{me.name}</strong><div className="ox-muted">@{user.username}</div><div className="ls-profile-page__badges"><span className="ox-badge">{isAdmin ? "Admin" : "Employee"}</span>{me.isHost && <span className="ox-badge">MC</span>}</div></div>
     </div>
-    {isAdmin && me.isHost && <div className="ox-card ls-profile-page__settings"><strong>{t("มุมมองเมนูมือถือ", "Mobile menu view")}</strong>
-      <div className="ls-profile-page__modes" role="group" aria-label={t("มุมมองเมนูมือถือ", "Mobile menu view")}>
-        <button type="button" className={mode === "mc" ? "is-active" : ""} aria-pressed={mode === "mc"} onClick={() => setMode("mc")}>MC</button>
-        <button type="button" className={mode === "admin" ? "is-active" : ""} aria-pressed={mode === "admin"} onClick={() => setMode("admin")}>Admin</button>
-      </div>
+    {canSwitchMode && <div className="ox-card ls-profile-page__settings"><strong>{t("โหมดการใช้งาน", "App mode")}</strong>
+      <p className="ox-xs ox-muted" style={{ margin: 0 }}>{t("โหมด MC = ใช้งานแบบ MC ทั่วไป · โหมดแอดมิน = จัดการทีมและตาราง", "MC mode = use the app as an MC · Admin mode = manage the team and schedule")}</p>
+      <ModeSwitch inline />
     </div>}
     <div className="ox-card ls-profile-page__settings">
       <button type="button" onClick={() => setEditingPhoto(true)}>{t("เปลี่ยนรูปโปรไฟล์", "Change profile photo")}</button>

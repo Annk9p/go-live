@@ -2812,7 +2812,9 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-plan-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--omnix-border); border-radius: 999px; background: var(--omnix-surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--omnix-fg); cursor: pointer; white-space: nowrap; }
 .ls-plan-chip small { font-weight: 500; color: var(--omnix-fg-muted); font-size: 11px; }
 .ls-plan-chip__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, #999); flex: none; }
-.ls-plan-chip.is-active { background: var(--t, var(--omnix-surface-2)); border-color: var(--c, var(--omnix-fg)); box-shadow: 0 0 0 2px var(--c, var(--omnix-fg)); color: #111827; }
+.ls-plan-chip.is-active { background: var(--bg, var(--omnix-surface-2)); border-color: var(--c, var(--omnix-fg)); box-shadow: 0 0 0 2px var(--c, var(--omnix-fg)); color: var(--fg, var(--omnix-fg)); }
+.ls-plan-chip.is-active small { color: var(--fg, var(--omnix-fg-muted)); opacity: .8; }
+.ls-plan-chip.is-select.is-active { background: #DBEAFE; border-color: #2563EB; box-shadow: 0 0 0 2px #2563EB; color: #1E3A8A; }
 .ls-plan-chip.is-erase.is-active { background: var(--omnix-surface-2); box-shadow: 0 0 0 2px var(--omnix-fg); border-color: var(--omnix-fg); color: var(--omnix-fg); }
 .ls-plan-chip.is-add { border-style: dashed; color: var(--omnix-fg-muted); }
 .ls-plan-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -2835,10 +2837,13 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-plan-grid th, .ls-plan-grid td { border-right: 1px solid var(--omnix-border); border-bottom: 1px solid var(--omnix-border); }
 .ls-plan-grid thead th { position: sticky; top: 0; background: var(--omnix-surface-2); font-weight: 600; min-width: 52px; height: 22px; padding: 0 2px; text-align: center; color: var(--omnix-fg-muted); }
 .ls-plan-grid thead th.is-weekend { color: #E1122D; }
-.ls-plan-grid__corner { position: sticky; left: 0; z-index: 2; min-width: 96px !important; background: #E1122D !important; color: #fff !important; font-size: 12px; }
+.ls-plan-grid__corner { position: sticky; left: 0; z-index: 2; min-width: 104px !important; background: #E1122D !important; color: #fff !important; font-size: 12px; }
+.ls-plan-grid__corner-in { display: inline-flex; align-items: center; gap: 4px; }
+.ls-plan-grid__corner-in .ls-app-ico { background: #fff; border-radius: 4px; }
 .ls-plan-grid__time { position: sticky; left: 0; z-index: 1; background: var(--omnix-surface-2); font-weight: 500; white-space: nowrap; padding: 0 8px; color: var(--omnix-fg-muted); text-align: center; }
-.ls-plan-cell { height: 24px; min-width: 52px; max-width: 52px; padding: 0 2px; text-align: center; font-weight: 600; font-size: 10.5px; overflow: hidden; white-space: nowrap; text-overflow: clip; color: #111827; }
-.ls-plan-cell.is-filled { background: var(--t); box-shadow: inset 3px 0 0 var(--c); }
+.ls-plan-cell { height: 24px; min-width: 52px; max-width: 52px; padding: 0 2px; text-align: center; font-weight: 700; font-size: 10.5px; letter-spacing: .01em; overflow: hidden; white-space: nowrap; text-overflow: clip; color: #111827;
+  --z: 0 0 0 0 transparent; box-shadow: var(--bar, var(--z)), var(--sl, var(--z)), var(--sr, var(--z)), var(--st, var(--z)), var(--sb, var(--z)); }
+.ls-plan-cell.is-filled { background: var(--bg); color: var(--fg); --bar: inset 3px 0 0 var(--c); }
 .ls-plan-cell.is-editable { cursor: pointer; }
 .ls-plan-cell.is-editable:hover { outline: 2px solid var(--omnix-fg); outline-offset: -2px; }
 .ls-plan-cell.is-locked { cursor: not-allowed; background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(15, 23, 42, .07) 6px 8px); }
@@ -2858,3 +2863,81 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-plan-month strong { min-width: 110px; }
   .ls-plan-from { width: 100%; justify-content: center; }
 }
+
+/* ===== สลับโหมด MC / แอดมิน (MC ที่ได้สิทธิ์แอดมิน) ===== */
+.ls-mode { display: inline-flex; align-items: center; padding: 3px; border-radius: 999px; background: var(--omnix-surface-2); border: 1px solid var(--omnix-border); flex: 0 0 auto; }
+.ls-mode button { height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--omnix-fg-muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.ls-mode button.is-active { background: #E1122D; color: #fff; box-shadow: 0 1px 3px rgb(225 18 45 / .3); }
+.ls-mode.is-inline { align-self: flex-start; }
+.ls-mode.is-inline button { height: 36px; padding: 0 20px; font-size: 14px; }
+.ls-mode__flip { display: none; }
+.ls-mode__flip span { margin-left: 4px; font-size: 12px; opacity: .85; }
+@media (max-width: 767px) { .ls-mode:not(.is-inline) button { height: 28px; padding: 0 9px; font-size: 12px; } }
+@media (max-width: 520px) {
+  .ls-mode:not(.is-inline) { padding: 2px; }
+  .ls-mode:not(.is-inline) > button:not(.ls-mode__flip) { display: none; }
+  .ls-mode:not(.is-inline) .ls-mode__flip { display: inline-flex; align-items: center; }
+}
+
+/* ----- จัดตาราง: Platform · เวลางาน · เลือกช่อง · แถวรายละเอียด · Pop-up ----- */
+.ls-plan-pf { display: inline-flex; gap: 6px; padding: 4px; border-radius: 16px; background: var(--omnix-surface-2); border: 1px solid var(--omnix-border); }
+.ls-plan-pf__btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 14px 4px 8px; border: 2px solid transparent; border-radius: 12px; background: transparent; font: inherit; color: var(--omnix-fg-muted); cursor: pointer; text-align: left; }
+.ls-plan-pf__btn span { display: grid; line-height: 1.15; }
+.ls-plan-pf__btn strong { font-size: 15px; color: var(--omnix-fg); }
+.ls-plan-pf__btn small { font-size: 11px; }
+.ls-plan-pf__btn.is-active { background: var(--omnix-surface); box-shadow: 0 1px 4px rgb(15 23 42 / .12); }
+.ls-plan-pf__btn.is-shopee.is-active { border-color: #EE4D2D; }
+.ls-plan-pf__btn.is-tiktok.is-active { border-color: #111827; }
+.ls-plan-tools__pf { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--omnix-fg-muted); }
+.ls-plan-tools__pf strong { color: var(--omnix-fg); font-size: 14px; }
+.ls-plan.is-shopee .ls-plan-tools { border-top: 4px solid #EE4D2D; }
+.ls-plan.is-tiktok .ls-plan-tools { border-top: 4px solid #111827; }
+.ls-plan-h2 { display: inline-flex; align-items: center; gap: 8px; }
+.ls-plan-block__toggle .ls-app-ico { flex: none; }
+.ls-linkbtn { border: 0; background: none; padding: 0; font: inherit; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+
+/* เวลางาน 08:00–16:00 = สีฟ้า */
+.ls-plan-grid__time.is-work { background: #DBEAFE; color: #1E40AF; font-weight: 700; }
+.ls-plan-cell.is-work:not(.is-filled) { background: #EFF6FF; }
+.ls-plan-legend { display: inline-flex; align-items: center; gap: 6px; }
+.ls-plan-legend i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #93C5FD; }
+.ls-plan-legend i.is-work { background: #DBEAFE; }
+
+/* เลือกช่องแบบชีต */
+.ls-plan-cell.is-sel { background-image: linear-gradient(rgb(37 99 235 / .16), rgb(37 99 235 / .16)); }
+.ls-plan-cell.sl { --sl: inset 2px 0 0 #2563EB; }
+.ls-plan-cell.sr { --sr: inset -2px 0 0 #2563EB; }
+.ls-plan-cell.st { --st: inset 0 2px 0 #2563EB; }
+.ls-plan-cell.sb { --sb: inset 0 -2px 0 #2563EB; }
+.ls-plan-grid:not(.is-brush) .ls-plan-cell { cursor: cell; }
+.ls-plan-selbar { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; border-radius: 999px; background: #0F172A; color: #fff; box-shadow: 0 8px 24px rgb(15 23 42 / .3); font-size: 13px; max-width: calc(100vw - 24px); overflow-x: auto; }
+.ls-plan-selbar span { white-space: nowrap; margin-right: 4px; opacity: .8; }
+.ls-plan-selbar button { height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(255 255 255 / .12); color: #fff; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.ls-plan-selbar button:hover { background: rgb(255 255 255 / .22); }
+@media (max-width: 767px) { .ls-plan-selbar { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* แถวรายละเอียด (Campaign) */
+.ls-plan-notes th, .ls-plan-notes td { height: 26px; }
+.ls-plan-grid__note-label { position: sticky; left: 0; z-index: 2; background: #1D4ED8 !important; color: #fff !important; font-size: 12px; font-weight: 700; min-width: 104px; }
+.ls-plan-note { padding: 1px !important; background: var(--omnix-surface); }
+.ls-plan-note.is-add { cursor: pointer; }
+.ls-plan-note.is-add:hover { background: #FEF3C7; }
+.ls-plan-note.is-add:hover::after { content: "+"; display: block; text-align: center; font-weight: 700; color: #B45309; }
+.ls-plan-note button { width: 100%; height: 24px; border: 0; border-radius: 4px; background: var(--n); color: #fff; font: inherit; font-size: 11.5px; font-weight: 700; font-style: italic; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.ls-plan-note.is-holiday button { font-style: normal; background: repeating-linear-gradient(135deg, var(--n) 0 8px, color-mix(in srgb, var(--n) 85%, #000) 8px 16px); }
+.ls-plan-note-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ls-plan-swatches, .ls-plan-scope { display: flex; flex-wrap: wrap; gap: 8px 16px; border: 0; padding: 0; margin: 0; align-items: center; }
+.ls-plan-swatches legend, .ls-plan-scope legend { margin-bottom: 6px; }
+.ls-plan-swatches button { width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; color: #fff; display: inline-grid; place-items: center; cursor: pointer; }
+.ls-plan-swatches button.is-active { box-shadow: 0 0 0 2px var(--omnix-surface), 0 0 0 4px var(--omnix-fg); }
+.ls-plan-scope .ox-check { display: inline-flex; align-items: center; gap: 6px; }
+.ls-plan-note-preview span { display: inline-block; padding: 4px 12px; border-radius: 4px; color: #fff; font-weight: 700; font-style: italic; }
+
+/* Pop-up MC ชนกัน / ยืนยัน */
+.ls-plan-clashlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ls-plan-clashlist li { padding: 10px 12px; border: 1px solid #FCA5A5; border-radius: 10px; background: #FEF2F2; font-size: 13px; color: #111827; }
+.ls-plan-clashlist__pair { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; }
+.ls-plan-clashlist__pair > span { display: inline-flex; align-items: center; gap: 6px; }
+.ls-plan-clashlist__vs { color: #B91C1C; font-weight: 700; }
+.ls-plan-ask p { margin: 0; }
+@media (max-width: 520px) { .ls-header__title { min-width: 0; } .ls-header__h { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }

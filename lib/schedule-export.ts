@@ -7,7 +7,8 @@ import { absInterval, addMonths } from "./time.ts";
 import { HOURS, hostTotals, hourLabel, monthDates, rowsToCells, cellKey, type PlanRow, type PlanShop } from "./app-schedule.ts";
 import { coverOf, CANCEL_LEAD_SHORT } from "./slot-actions.ts";
 import { REPORT_LABEL } from "./live-report.ts";
-import { buildXlsx, type XlsxCell, type XlsxSheet, type XlsxStyle } from "./xlsx.ts";
+import { buildXlsx, colName, type XlsxCell, type XlsxSheet, type XlsxStyle } from "./xlsx.ts";
+import { noteLanes, notesFor, type ScheduleNote } from "./schedule-notes.ts";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WD_TH = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
@@ -18,10 +19,16 @@ export const tabName = (platform: PlatformCode, month: string, excel = false) =>
   `${platform === "SHOPEE" ? "Shopee" : "Tiktok"} ${month.slice(5, 7)}${excel ? "-" : "/"}${month.slice(0, 4)}`;
 
 /** แบบตารางชีต (ข้อความล้วน) */
-export function matrixRows(month: string, shops: readonly PlanShop[], rows: readonly PlanRow[], names: ReadonlyMap<string, string>): string[][] {
+export function matrixRows(month: string, shops: readonly PlanShop[], rows: readonly PlanRow[], names: ReadonlyMap<string, string>, notes: readonly ScheduleNote[] = [], platform?: PlatformCode): string[][] {
   const cells = rowsToCells(rows);
   const dates = monthDates(month);
   const out: string[][] = [];
+  // แถวแคมเปญ: ข้อความอยู่ที่วันแรกของช่วง (CSV รวมช่องไม่ได้)
+  if (platform) noteLanes(notesFor(notes, platform, dates), dates).forEach((lane, li) => {
+    const r = ["", li === 0 ? "Campaign" : "", "", ...dates.map(() => "")];
+    for (const { item, start, span } of lane) r[3 + start] = span > 1 ? `${item.text} (${item.from.slice(8)}–${item.to.slice(8)})` : item.text;
+    out.push(r);
+  });
   for (const shop of shops) {
     out.push(["", shop.name.toUpperCase(), "", ...dates.map((d) => WD[weekday(d)])]);
     out.push(["", "", "", ...dates.map((d) => d.slice(8, 10))]);
@@ -78,6 +85,29 @@ export function tint(hex: string, amount = 0.72): string {
   return "#" + c.map((v) => Math.round(v + (255 - v) * amount).toString(16).padStart(2, "0")).join("").toUpperCase();
 }
 
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const lum = (hex: string) => {
+  const [r, g, b] = rgbOf(hex).map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** อัตราส่วนคอนทราสต์ (WCAG) */
+export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const shade = (hex: string, amount: number) => "#" + rgbOf(hex).map((v) => Math.round(v * (1 - amount)).toString(16).padStart(2, "0")).join("").toUpperCase();
+
+/** คู่สีของ MC ในตาราง: พื้นอ่อน + ตัวอักษรเข้มโทนเดียวกัน (คอนทราสต์ ≥ 5.5:1 อ่านชัด ไม่กลืนกัน) */
+export function mcColors(hex: string): { bg: string; fg: string } {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return { bg: "#F1F3F6", fg: "#1F2937" };
+  const bg = tint(hex, 0.6);
+  let k = 0.3, fg = shade(hex, k);
+  while (contrast(fg, bg) < 5.5 && k < 0.95) { k += 0.05; fg = shade(hex, k); }
+  return { bg, fg };
+}
+
+/** เวลางานปกติ (ไฮไลต์สีฟ้าในตาราง) 08:00–16:00 */
+export const WORK_HOUR_FROM = 8, WORK_HOUR_TO = 16;
+export const isWorkHour = (h: number) => h >= WORK_HOUR_FROM && h < WORK_HOUR_TO;
+export const WORK_TIME_FILL = "#DBEAFE", WORK_TIME_FG = "#1E40AF", WORK_CELL_FILL = "#EFF6FF";
+
 export interface ExportScope {
   platform: PlatformCode;
   shops: readonly PlanShop[];
@@ -88,30 +118,49 @@ const H: XlsxStyle = { bold: true, fill: "#F1F3F6", border: true, align: "center
 const SHOP: XlsxStyle = { bold: true, size: 12, fill: "#E1122D", color: "#FFFFFF" };
 const TIME: XlsxStyle = { border: true, align: "center", fill: "#F7F8FA" };
 const EMPTY: XlsxStyle = { border: true };
+const WORK_TIME: XlsxStyle = { border: true, align: "center", fill: WORK_TIME_FILL, color: WORK_TIME_FG, bold: true };
+const WORK_EMPTY: XlsxStyle = { border: true, fill: WORK_CELL_FILL };
+const CAMPAIGN: XlsxStyle = { bold: true, fill: "#FCD34D", align: "center", border: true };
 
-function matrixSheet(month: string, sc: ExportScope, hosts: ReadonlyMap<string, { name: string; color: string }>): XlsxSheet {
+function matrixSheet(month: string, sc: ExportScope, hosts: ReadonlyMap<string, { name: string; color: string }>, notes: readonly ScheduleNote[]): XlsxSheet {
   const cells = rowsToCells(sc.rows);
   const dates = monthDates(month);
   const rows: XlsxCell[][] = [];
+  const merges: string[] = [];
+  // แถวแคมเปญ / หมายเหตุ (บนสุดของแท็บ แบบชีตของทีม)
+  const lanes = noteLanes(notesFor(notes, sc.platform, dates), dates);
+  lanes.forEach((lane, li) => {
+    const r: XlsxCell[] = ["", { v: li === 0 ? "Campaign" : "", s: CAMPAIGN }, { v: "", s: CAMPAIGN }, ...dates.map(() => ({ v: "", s: EMPTY }) as XlsxCell)];
+    const rowNo = rows.length + 1;
+    for (const { item, start, span } of lane) {
+      r[3 + start] = { v: item.text, s: { bold: true, align: "center", border: true, fill: item.color, color: "#FFFFFF" } };
+      for (let i = 1; i < span; i++) r[3 + start + i] = { v: "", s: { border: true, fill: item.color } };
+      if (span > 1) merges.push(`${colName(3 + start)}${rowNo}:${colName(3 + start + span - 1)}${rowNo}`);
+    }
+    rows.push(r);
+  });
+  if (lanes.length) rows.push([]);
   for (const shop of sc.shops) {
     rows.push(["", { v: shop.name.toUpperCase(), s: SHOP }, { v: "", s: SHOP }, ...dates.map((d) => ({ v: WD[weekday(d)], s: { ...H, color: weekday(d) % 6 === 0 ? "#E1122D" : undefined } }))]);
     rows.push(["", "", { v: "", s: H }, ...dates.map((d) => ({ v: d.slice(8, 10), s: H }))]);
     for (const h of HOURS) {
-      rows.push(["", "", { v: hourLabel(h), s: TIME }, ...dates.map((d) => {
+      const work = isWorkHour(h);
+      rows.push(["", "", { v: hourLabel(h), s: work ? WORK_TIME : TIME }, ...dates.map((d) => {
         const id = cells[cellKey(shop.id, d, h)];
-        if (!id) return { v: "", s: EMPTY };
+        if (!id) return { v: "", s: work ? WORK_EMPTY : EMPTY };
         const host = hosts.get(id);
-        return { v: (host?.name ?? id.replace(/^host_/, "")).toUpperCase(), s: { border: true, align: "center" as const, fill: tint(host?.color ?? "") } };
+        const c = mcColors(host?.color ?? "");
+        return { v: (host?.name ?? id.replace(/^host_/, "")).toUpperCase(), s: { border: true, bold: true, align: "center" as const, fill: c.bg, color: c.fg } };
       })]);
     }
     rows.push([]);
   }
-  return { name: tabName(sc.platform, month, true), rows, widths: [2, 14, 14, ...dates.map(() => 10)], freeze: { rows: 0, cols: 3 } };
+  return { name: tabName(sc.platform, month, true), rows, widths: [2, 14, 14, ...dates.map(() => 10)], freeze: { rows: 0, cols: 3 }, merges };
 }
 
 /** ไฟล์ Excel ของเดือน: แท็บละ Platform (แบบชีต) + แท็บรายการรอบ + แท็บสรุป MC */
-export function buildMonthWorkbook(month: string, scopes: readonly ExportScope[], schedules: readonly Schedule[], hosts: ReadonlyMap<string, { name: string; color: string }>, nowAbs: number): Uint8Array {
-  const sheets: XlsxSheet[] = scopes.map((sc) => matrixSheet(month, sc, hosts));
+export function buildMonthWorkbook(month: string, scopes: readonly ExportScope[], schedules: readonly Schedule[], hosts: ReadonlyMap<string, { name: string; color: string }>, nowAbs: number, notes: readonly ScheduleNote[] = []): Uint8Array {
+  const sheets: XlsxSheet[] = scopes.map((sc) => matrixSheet(month, sc, hosts, notes));
   const list = listRows(schedules.filter((s) => s.date.startsWith(month) && scopes.some((sc) => sc.platform === s.platform)), nowAbs);
   sheets.push({
     name: `รายการรอบ ${month.slice(5, 7)}-${month.slice(0, 4)}`,

@@ -1,7 +1,9 @@
 "use client";
 // หน้า "จัดตารางไลฟ์" ของแอดมิน (supabase/020) — หน้าตาเหมือนแท็บในชีต: บล็อกละร้าน · แถวชั่วโมง × คอลัมน์วันที่ · ช่องละ MC
-// เลือก MC (แปรง) แล้วคลิก/ลากบนช่องเพื่อใส่ · ยางลบ = ล้างช่อง · ไม่เลือกแปรงแล้วคลิกช่องที่มีชื่อ = หยิบ MC คนนั้นมาเป็นแปรง
+// โหมดแปรง: เลือก MC แล้วคลิก/ลากบนช่อง · ยางลบ = ล้างช่อง (แทนที่/ล้างชื่อเดิม = ถามยืนยันก่อน)
+// โหมดเลือกช่อง (ไม่ได้เลือกแปรง): คลิก/ลากเลือกช่วง · Ctrl/⌘+C คัดลอก · Ctrl/⌘+V วาง · Delete ล้าง — เหมือนชีต (วางข้ามเดือน/วางจาก Google Sheets ได้)
 // ฉบับร่าง → เผยแพร่ (MC เห็นเมื่อเผยแพร่) · รอบที่มีการยกเลิก/ส่งต่อ/จอง/บันทึกผล หรือเริ่มไปแล้ว = ล็อก
+// แถวบนสุด = แคมเปญ / หมายเหตุ (supabase/021) + วันหยุดพิเศษ (supabase/019 · อ่านอย่างเดียว)
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText, type ApiError, type PlanDraft } from "@/lib/backend";
@@ -11,24 +13,43 @@ import {
   HOURS, cellKey, cellsToRows, checkPublish, clearCells, copyDays, copyFromMonth, fmtRow, hostTotals, hourLabel, isAppMonth, lockReason,
   LOCK_LABEL, minutesLabel, monthDates, parseKey, planClashes, planDiff, planRowOf, rowsToCells, type LockReason, type PlanCells, type PlanRow,
 } from "@/lib/app-schedule";
-import { assignHostColors, hostIdOf, shopIdOf } from "@/lib/published";
-import { buildMonthWorkbook, fileBase, listRows, LIST_HEADER, matrixRows, tint, toCsv } from "@/lib/schedule-export";
+import { assignHostColors, hostIdOf, shopIdOf, titleCase } from "@/lib/published";
+import { buildMonthWorkbook, fileBase, isWorkHour, listRows, LIST_HEADER, matrixRows, mcColors, toCsv, WORK_HOUR_FROM, WORK_HOUR_TO } from "@/lib/schedule-export";
+import { NOTE_COLORS, noteLanes, notesFor, validNote, type LaneItem, type ScheduleNote } from "@/lib/schedule-notes";
+import type { Holiday } from "@/lib/holidays";
 import { exportFontCss } from "./MyPerformance";
-import { Button, Field, Modal, PageHead, Segment, useToast } from "./ui";
+import { Button, Field, Modal, PageHead, PlatformMark, useToast } from "./ui";
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit, File, Plus, Sheet, Table, Trash, Undo, X } from "./icons";
 
 const ERASE = "__erase__";
 type Host = { id: string; name: string; color: string };
 type ShopItem = { id: string; name: string; extra?: boolean };
+type Sel = { shopId: string; a: [number, number]; b: [number, number] }; // [คอลัมน์วันที่, ชั่วโมง]
+type Rect = { c0: number; c1: number; r0: number; r1: number };
+type Clip = { grid: (string | null)[][]; text: string };
+type BarItem = { key: string; text: string; color: string; from: string; to: string; note?: ScheduleNote; holiday?: Holiday };
+type ClashPair = { a: PlanRow; b: { platform: PlatformCode; shopName: string; date: string; startTime: string; endTime: string; hostName: string } };
+type Ask = { title: string; body: ReactNode; ok: string; danger?: boolean; resolve: (v: boolean) => void };
+
 const WD_TH = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 const wdOf = (date: string) => (dayIndex(date) + 4) % 7;
 const nowAbsOf = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
+const otherPf = (p: PlatformCode): PlatformCode => (p === "SHOPEE" ? "TIKTOK" : "SHOPEE");
+const rectOf = (s: Sel): Rect => ({ c0: Math.min(s.a[0], s.b[0]), c1: Math.max(s.a[0], s.b[0]), r0: Math.min(s.a[1], s.b[1]), r1: Math.max(s.a[1], s.b[1]) });
+const inEditable = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea, select, [contenteditable='true']");
 
 function save(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** ข้อความแบบชีต (แท็บคั่นคอลัมน์ · ขึ้นบรรทัดคั่นแถว) → ตาราง */
+function parseClip(text: string): string[][] {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  return lines.slice(0, 24).map((l) => l.split("\t").slice(0, 31).map((x) => x.trim().replace(/^"|"$/g, "")));
 }
 
 export function SchedulePlanner() {
@@ -40,16 +61,29 @@ export function SchedulePlanner() {
   const [month, setMonth] = useState<string | null>(null);
   const [platform, setPlatform] = useState<PlatformCode>("SHOPEE");
   const [draft, setDraft] = useState<PlanDraft | null>(null);
+  const [otherDraft, setOtherDraft] = useState<PlanRow[] | null>(null);
   const [cells, setCells] = useState<PlanCells>({});
   const [base, setBase] = useState<PlanCells>({}); // ฉบับที่โหลดมา (ร่าง หรือที่เผยแพร่) ใช้บอกว่ามีการแก้ที่ยังไม่บันทึก
   const [extraHosts, setExtraHosts] = useState<Host[]>([]);
   const [extraShops, setExtraShops] = useState<ShopItem[]>([]);
   const [brush, setBrush] = useState<string | null>(null);
+  const [sel, setSel] = useState<Sel | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [modal, setModal] = useState<null | "publish" | "week" | "host" | "shop" | "from">(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [hostQuery, setHostQuery] = useState("");
   const [loadKey, setLoadKey] = useState(0);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [clashPopup, setClashPopup] = useState<ClashPair[] | null>(null);
+  const [strokeTick, setStrokeTick] = useState(0);
+  const [notes, setNotes] = useState<ScheduleNote[]>([]);
+  const [notesState, setNotesState] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
+  const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [noteEdit, setNoteEdit] = useState<{ note?: ScheduleNote; date: string } | null>(null);
+
+  /** ถามยืนยันในแอป (แทน confirm ของเบราว์เซอร์) */
+  const confirmAsk = useCallback((title: string, body: ReactNode, ok = "ยืนยัน", danger = false) =>
+    new Promise<boolean>((resolve) => setAsk({ title, body, ok, danger, resolve })), []);
 
   // เดือนแรกที่ทำในแอป → เลือกเดือนเริ่มต้น
   useEffect(() => {
@@ -59,11 +93,25 @@ export function SchedulePlanner() {
       if (r.ok) { setAppFrom(r.appFrom); setReady("ok"); setMonth((m) => m ?? (r.appFrom > thisMonth ? r.appFrom : addMonths(thisMonth, 1))); }
       else { setReady(r.error === "NOT_READY" ? "not_ready" : "error"); setMonth((m) => m ?? addMonths(thisMonth, 1)); }
     });
+    void backend.holidays().then((r) => { if (alive && r.ok) setHolidays(r.list); });
     return () => { alive = false; };
   }, [thisMonth]);
 
+  // แถวรายละเอียด (แคมเปญ / หมายเหตุ) ของเดือน
+  useEffect(() => {
+    if (!month) return;
+    let alive = true;
+    const ds = monthDates(month);
+    void backend.scheduleNotes(ds[0], ds[ds.length - 1]).then((r) => {
+      if (!alive) return;
+      if (r.ok) { setNotes(r.list); setNotesState("ok"); } else setNotesState(r.error === "NOT_READY" ? "not_ready" : "error");
+    });
+    return () => { alive = false; };
+  }, [month]);
+
   const editable = ready === "ok" && !!month && isAppMonth(month, appFrom);
   const nowAbs = useMemo(() => nowAbsOf(), [cells, month, platform]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dates = useMemo(() => (month ? monthDates(month) : []), [month]);
 
   // รอบที่เผยแพร่อยู่ของ Platform + เดือนนี้ (พร้อมสถานะยกเลิก/บันทึกผล)
   const scopeSchedules = useMemo(() => (month ? db.schedules.filter((s) => s.platform === platform && s.date.startsWith(month)) : []), [db.schedules, platform, month]);
@@ -82,11 +130,11 @@ export function SchedulePlanner() {
   const lockedSet = useMemo(() => new Set(lockedCells.keys()), [lockedCells]);
   const publishedCells = useMemo(() => rowsToCells(published), [published]);
 
-  // โหลดฉบับร่างเมื่อเปลี่ยนเดือน / Platform
+  // โหลดฉบับร่างเมื่อเปลี่ยนเดือน / Platform (+ ร่างของอีก Platform ไว้ตรวจ MC ชนกัน)
   useEffect(() => {
     if (!month) return;
     let alive = true;
-    setBrush(null);
+    setBrush(null); setSel(null); setOtherDraft(null);
     const apply = (d: PlanDraft | null) => {
       if (!alive) return;
       setDraft(d);
@@ -97,8 +145,10 @@ export function SchedulePlanner() {
       setExtraHosts((d?.members ?? []).map((m) => ({ id: m.id, name: m.name, color: m.color })));
       setExtraShops((d?.shops ?? []).map((s) => ({ id: s.id, name: s.name, extra: true })));
     };
-    if (ready === "ok" && isAppMonth(month, appFrom)) void backend.planGet(platform, month).then((r) => apply(r.ok ? r.draft : null));
-    else apply(null);
+    if (ready === "ok" && isAppMonth(month, appFrom)) {
+      void backend.planGet(platform, month).then((r) => apply(r.ok ? r.draft : null));
+      void backend.planGet(otherPf(platform), month).then((r) => { if (alive) setOtherDraft(r.ok && r.draft ? r.draft.rows : null); });
+    } else apply(null);
     return () => { alive = false; };
     // publishedCells/lockedSet เปลี่ยนเมื่อข้อมูลในระบบเปลี่ยน → โหลดใหม่ผ่าน loadKey เท่านั้น เพื่อไม่ทับงานที่กำลังแก้
   }, [month, platform, ready, appFrom, loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -133,24 +183,94 @@ export function SchedulePlanner() {
   const shopNames = useMemo(() => new Map(shopList.map((s) => [s.id, s.name])), [shopList]);
   const shopIds = useMemo(() => new Set(shopList.map((s) => s.id)), [shopList]);
 
-  // ตาราง → รอบ · MC ชน · สรุป
+  // ตาราง → รอบ · MC ชน (รวมอีก Platform: ฉบับร่างถ้ามี ไม่งั้นที่เผยแพร่) · สรุป
   const rows = useMemo(() => (month ? cellsToRows(platform, month, cells, shopNames, hostNames, fixedRows) : []), [platform, month, cells, shopNames, hostNames, fixedRows]);
-  const others = useMemo(() => db.schedules.filter((s) => !(s.platform === platform && s.date.startsWith(month ?? "-"))), [db.schedules, platform, month]);
+  const others = useMemo(() => {
+    const op = otherPf(platform), m = month ?? "-";
+    const keep = db.schedules.filter((s) => !(s.date.startsWith(m) && (s.platform === platform || (otherDraft && s.platform === op))));
+    return otherDraft ? [...keep, ...otherDraft.map((r) => ({ ...r, status: "SCHEDULED" as const }))] : keep;
+  }, [db.schedules, platform, month, otherDraft]);
   const clashes = useMemo(() => planClashes(rows, others), [rows, others]);
   const clashCells = useMemo(() => new Set(Object.keys(rowsToCells(rows.filter((r) => clashes.has(r.id))))), [rows, clashes]);
   const totals = useMemo(() => hostTotals(rows), [rows]);
   const minutesOf = useMemo(() => new Map(totals.map((t) => [t.hostId, t.minutes])), [totals]);
   const diff = useMemo(() => planDiff(published, rows), [published, rows]);
-  const othersById = useMemo(() => new Map(db.schedules.map((s) => [s.id, s])), [db.schedules]);
+  const othersById = useMemo(() => new Map(others.map((s) => [s.id, s])), [others]);
+  const clashPairs = useCallback((list: [string, string][]): ClashPair[] => list.flatMap(([id, o]) => {
+    const a = rows.find((x) => x.id === id), b = othersById.get(o) ?? rows.find((x) => x.id === o);
+    return a && b ? [{ a, b: { platform: b.platform, shopName: b.shopName, date: b.date, startTime: b.startTime, endTime: b.endTime, hostName: "hostName" in b ? b.hostName : a.hostName } }] : [];
+  }), [rows, othersById]);
 
-  // ระบาย
+  // แจ้งเตือนแบบ Pop-up เมื่อมี MC เวลาชนกันใหม่ (หลังระบาย/วาง/คัดลอก · เดือนใหม่แจ้งครั้งแรกที่เปิด)
+  const acked = useRef(new Set<string>());
   const painting = useRef(false);
-  const last = useRef<string | null>(null);
+  const [clashShown, setClashShown] = useState(0); // ป้ายเตือนอัปเดตหลังปล่อยเมาส์ — ไม่ให้ตารางเลื่อนระหว่างลาก
+  useEffect(() => { acked.current = new Set(); }, [month, platform]);
   useEffect(() => {
-    const up = () => { painting.current = false; last.current = null; };
+    if (painting.current) return;
+    setClashShown(clashes.size);
+    if (!editable) return;
+    const fresh: [string, string][] = [];
+    for (const [id, list] of clashes) for (const o of list) {
+      const sig = `${id}|${o}`;
+      if (!acked.current.has(sig)) { acked.current.add(sig); fresh.push([id, o]); }
+    }
+    const pairs = clashPairs(fresh);
+    if (pairs.length) setClashPopup(pairs);
+  }, [clashes, strokeTick, editable]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const colors = useMemo(() => new Map(hostList.map((h) => [h.id, { ...mcColors(h.color), c: h.color }])), [hostList]);
+
+  // แถวรายละเอียด: แคมเปญ/หมายเหตุ + วันหยุดพิเศษ
+  const bars = useMemo<LaneItem<BarItem>[][]>(() => {
+    const ns: BarItem[] = notesFor(notes, platform, dates).map((n) => ({ key: `n${n.id}`, text: n.text, color: n.color, from: n.from, to: n.to, note: n }));
+    const hs: BarItem[] = holidays.filter((h) => dates.length && h.to >= dates[0] && h.from <= dates[dates.length - 1]).map((h) => ({
+      key: `h${h.id}`, from: h.from, to: h.to, color: "#9F1239", holiday: h,
+      text: `วันหยุด: ${h.name}${h.hostIds.length ? ` (${h.hostIds.map((id) => hostNames.get(id) ?? id.replace(/^host_/, "")).join(", ")})` : ""}`,
+    }));
+    return noteLanes([...ns, ...hs].sort((a, b) => a.from.localeCompare(b.from) || b.to.localeCompare(a.to)), dates);
+  }, [notes, holidays, platform, dates, hostNames]);
+  const canNote = notesState === "ok";
+
+  // ---------- ระบาย (แปรง) ----------
+  const cellsRef = useRef(cells);
+  cellsRef.current = cells;
+  const brushRef = useRef(brush);
+  brushRef.current = brush;
+  const last = useRef<string | null>(null);
+  const strokeBase = useRef<PlanCells | null>(null);
+  const selecting = useRef(false);
+
+  /** สรุปการเปลี่ยนแปลงที่ทับ/ล้างชื่อเดิม เพื่อถามยืนยัน */
+  const describeChanges = useCallback((before: PlanCells, after: PlanCells): { count: number; body: ReactNode } => {
+    const touched = Object.keys(before).filter((k) => after[k] !== before[k]);
+    const byOld = new Map<string, number>();
+    for (const k of touched) byOld.set(before[k], (byOld.get(before[k]) ?? 0) + 1);
+    const list = [...byOld].map(([id, n]) => `${hostNames.get(id) ?? id.replace(/^host_/, "")} ${n} ช่อง`).join(", ");
+    return { count: touched.length, body: <p>ช่องที่มีชื่ออยู่แล้วจะถูกเปลี่ยน/ล้าง {touched.length} ช่อง: <b>{list}</b></p> };
+  }, [hostNames]);
+
+  const endStroke = useCallback(async () => {
+    const before = strokeBase.current;
+    strokeBase.current = null; painting.current = false; last.current = null;
+    if (!before) return;
+    const after = cellsRef.current;
+    const ch = describeChanges(before, after);
+    if (ch.count) {
+      const erase = brushRef.current === ERASE;
+      const ok = await confirmAsk(erase ? "ล้างช่องที่มีชื่อ?" : "แทนที่ชื่อเดิม?", <>{ch.body}{!erase && <p>เปลี่ยนเป็น <b>{hostNames.get(brushRef.current ?? "") ?? ""}</b></p>}</>, erase ? "ล้างช่อง" : "แทนที่", erase);
+      if (!ok) { setCells(before); return; }
+    }
+    setStrokeTick((t) => t + 1);
+  }, [confirmAsk, describeChanges, hostNames]);
+  const endStrokeRef = useRef(endStroke);
+  endStrokeRef.current = endStroke;
+  useEffect(() => {
+    const up = () => { selecting.current = false; if (strokeBase.current) void endStrokeRef.current(); };
     window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
     return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
   }, []);
+
   const paint = useCallback((keys: string[]) => {
     if (!editable || !brush) return;
     setCells((c) => {
@@ -164,14 +284,32 @@ export function SchedulePlanner() {
       return next ?? c;
     });
   }, [editable, lockedSet, brush]);
-  const onCellDown = useCallback((k: string, host: string | undefined) => {
-    if (!editable) return;
-    if (!brush) { if (host) setBrush(host); else toast("warning", "เลือก MC ด้านบนก่อน แล้วคลิกหรือลากบนช่อง"); return; }
-    painting.current = true; last.current = k; paint([k]);
-  }, [editable, brush, paint, toast]);
+
+  const posOf = useCallback((k: string) => { const p = parseKey(k); return { shopId: p.shopId, c: dates.indexOf(p.date), h: p.hour }; }, [dates]);
+
+  const onCellDown = useCallback((k: string, _host: string | undefined, shift: boolean) => {
+    if (brush) {
+      if (!editable) return;
+      setSel(null);
+      strokeBase.current = cellsRef.current; painting.current = true; last.current = k; paint([k]);
+      return;
+    }
+    // โหมดเลือกช่อง (ใช้ได้ทุกเดือน · คัดลอกจากเดือนที่มาจากชีตได้)
+    const p = posOf(k);
+    selecting.current = true;
+    setSel((s) => (shift && s && s.shopId === p.shopId ? { ...s, b: [p.c, p.h] } : { shopId: p.shopId, a: [p.c, p.h], b: [p.c, p.h] }));
+  }, [brush, editable, paint, posOf]);
+  const onCellTap = useCallback((k: string, host: string | undefined) => {
+    if (brush) { if (!editable) return; strokeBase.current = cellsRef.current; paint([k]); setTimeout(() => void endStrokeRef.current(), 0); return; }
+    onCellDown(k, host, false); selecting.current = false;
+  }, [brush, editable, paint, onCellDown]);
   // ลากเร็วจนข้ามช่อง → เติมช่องระหว่างทาง (แถวเดียวกัน หรือคอลัมน์เดียวกัน)
-  const onCellTap = useCallback((k: string, host: string | undefined) => { onCellDown(k, host); painting.current = false; last.current = null; }, [onCellDown]);
   const onCellEnter = useCallback((k: string) => {
+    if (selecting.current) {
+      const p = posOf(k);
+      setSel((s) => (s && s.shopId === p.shopId && (s.b[0] !== p.c || s.b[1] !== p.h) ? { ...s, b: [p.c, p.h] } : s));
+      return;
+    }
     if (!painting.current) return;
     const keys = [k];
     const a = last.current ? parseKey(last.current) : null, b = parseKey(k);
@@ -181,7 +319,171 @@ export function SchedulePlanner() {
     }
     last.current = k;
     paint(keys);
-  }, [paint]);
+  }, [paint, posOf]);
+  const onCellDouble = useCallback((_k: string, host: string | undefined) => {
+    if (!editable || !host) return;
+    setSel(null); setBrush(host);
+    toast("success", `เลือก ${hostNames.get(host) ?? ""} เป็นแปรงแล้ว — คลิก/ลากบนช่องเพื่อใส่`);
+  }, [editable, hostNames, toast]);
+
+  // ---------- คัดลอก / วาง / ล้าง แบบชีต ----------
+  const clip = useRef<Clip | null>(null);
+  const selRef = useRef(sel);
+  selRef.current = sel;
+  const selKeys = useCallback((s: Sel) => {
+    const r = rectOf(s), out: string[] = [];
+    for (let h = r.r0; h <= r.r1; h++) for (let c = r.c0; c <= r.c1; c++) if (dates[c]) out.push(cellKey(s.shopId, dates[c], h));
+    return out;
+  }, [dates]);
+  const copySel = useCallback((): Clip | null => {
+    const s = selRef.current;
+    if (!s) return null;
+    const r = rectOf(s), cur = cellsRef.current, grid: (string | null)[][] = [];
+    for (let h = r.r0; h <= r.r1; h++) {
+      const row: (string | null)[] = [];
+      for (let c = r.c0; c <= r.c1; c++) row.push(dates[c] ? cur[cellKey(s.shopId, dates[c], h)] ?? null : null);
+      grid.push(row);
+    }
+    const text = grid.map((row) => row.map((id) => (id ? (hostNames.get(id) ?? id.replace(/^host_/, "")).toUpperCase() : "")).join("\t")).join("\n");
+    clip.current = { grid, text };
+    return clip.current;
+  }, [dates, hostNames]);
+
+  const applyGrid = useCallback(async (grid: (string | null)[][], label: string) => {
+    const s = selRef.current;
+    if (!s) return;
+    if (!editable) { toast("warning", "เดือนนี้แก้ไม่ได้ (มาจากชีต หรือยังไม่ได้ติดตั้ง)"); return; }
+    const r = rectOf(s);
+    const one = grid.length === 1 && grid[0].length === 1;
+    const rowsN = one ? r.r1 - r.r0 + 1 : grid.length, colsN = one ? r.c1 - r.c0 + 1 : Math.max(...grid.map((x) => x.length));
+    const before = cellsRef.current, next = { ...before };
+    let skipped = 0;
+    for (let i = 0; i < rowsN; i++) for (let j = 0; j < colsN; j++) {
+      const h = r.r0 + i, c = r.c0 + j;
+      if (h > 23 || !dates[c]) continue;
+      const k = cellKey(s.shopId, dates[c], h);
+      if (lockedSet.has(k)) { skipped++; continue; }
+      const v = one ? grid[0][0] : grid[i]?.[j] ?? null;
+      if (v) next[k] = v; else delete next[k];
+    }
+    const ch = describeChanges(before, next);
+    if (ch.count) {
+      const ok = await confirmAsk(`${label}ทับชื่อเดิม?`, ch.body, label);
+      if (!ok) return;
+    }
+    setCells(next);
+    setSel({ shopId: s.shopId, a: [r.c0, r.r0], b: [Math.min(r.c0 + colsN - 1, dates.length - 1), Math.min(r.r0 + rowsN - 1, 23)] });
+    setStrokeTick((t) => t + 1);
+    if (skipped) toast("warning", `ข้าม ${skipped} ช่องที่ล็อก`);
+  }, [editable, dates, lockedSet, describeChanges, confirmAsk, toast]);
+
+  /** ข้อความจากคลิปบอร์ด → รหัส MC (ชื่อไม่รู้จัก = ถามเพิ่มเป็น MC ใหม่) */
+  const pasteText = useCallback(async (text: string) => {
+    const c = clip.current;
+    if (c && c.text === text) { await applyGrid(c.grid, "วาง"); return; }
+    const raw = parseClip(text);
+    if (!raw.length) return;
+    const byName = new Map<string, string>();
+    for (const h of hostList) { byName.set(h.name.trim().toLowerCase(), h.id); byName.set(h.id.replace(/^host_/, ""), h.id); }
+    const unknown = new Set<string>();
+    const look = (v: string) => (v ? byName.get(v.toLowerCase()) ?? byName.get(hostIdOf(v).replace(/^host_/, "")) ?? null : null);
+    for (const row of raw) for (const v of row) if (v && !look(v)) unknown.add(v);
+    let added: Host[] = [];
+    if (unknown.size) {
+      const names = [...new Set([...unknown].map((n) => titleCase(n)))].slice(0, 20);
+      if (names.some((n) => n.length > 40)) { toast("warning", "ข้อความที่วางไม่ใช่ชื่อ MC"); return; }
+      const ok = await confirmAsk("พบชื่อที่ยังไม่มีในระบบ", <p>เพิ่มเป็น MC ใหม่: <b>{names.join(", ")}</b>?</p>, "เพิ่มแล้ววาง");
+      if (!ok) return;
+      const colorsNew = assignHostColors([...hostList.map((h) => h.name), ...names]);
+      added = names.map((n) => ({ id: hostIdOf(n), name: n, color: colorsNew.get(n) ?? "#E1122D" }));
+      setExtraHosts((x) => [...x, ...added.filter((a) => !x.some((y) => y.id === a.id))]);
+      for (const a of added) { byName.set(a.name.toLowerCase(), a.id); }
+    }
+    await applyGrid(raw.map((row) => row.map((v) => look(v))), "วาง");
+  }, [hostList, applyGrid, confirmAsk, toast]);
+
+  const clearSel = useCallback(async () => {
+    const s = selRef.current;
+    if (!s || !editable) return;
+    const before = cellsRef.current, next = { ...before };
+    for (const k of selKeys(s)) if (!lockedSet.has(k)) delete next[k];
+    const ch = describeChanges(before, next);
+    if (!ch.count) return;
+    const ok = await confirmAsk("ล้างช่องที่เลือก?", ch.body, "ล้างช่อง", true);
+    if (ok) { setCells(next); setStrokeTick((t) => t + 1); }
+  }, [editable, selKeys, lockedSet, describeChanges, confirmAsk]);
+
+  async function copyToClipboard() {
+    const c = copySel();
+    if (!c) return;
+    try { await navigator.clipboard.writeText(c.text); } catch { /* ใช้คลิปบอร์ดในแอปแทน */ }
+    toast("success", `คัดลอก ${c.grid.length * (c.grid[0]?.length ?? 0)} ช่องแล้ว — เลือกช่องปลายทาง แล้วกดวาง`);
+  }
+  async function pasteFromClipboard() {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { /* ไม่ได้รับสิทธิ์ → ใช้ที่คัดลอกในแอป */ }
+    if (!text && clip.current) text = clip.current.text;
+    if (!text) { toast("warning", "ยังไม่ได้คัดลอกอะไร"); return; }
+    await pasteText(text);
+  }
+
+  // คีย์ลัดแบบชีต (เมื่อไม่ได้พิมพ์ในช่องกรอก และไม่มีหน้าต่างเปิดอยู่)
+  const blocked = !!(ask || modal || noteEdit || clashPopup);
+  useEffect(() => {
+    if (blocked) return;
+    let pastePending = false, copyPending: "copy" | "cut" | null = null;
+    const onCopy = (e: ClipboardEvent) => {
+      if (inEditable(e.target) || !selRef.current) return;
+      copyPending = null;
+      const c = copySel();
+      if (!c) return;
+      e.clipboardData?.setData("text/plain", c.text); e.preventDefault();
+      toast("success", `คัดลอก ${c.grid.length * (c.grid[0]?.length ?? 0)} ช่องแล้ว`);
+    };
+    const onCut = (e: ClipboardEvent) => { onCopy(e); if (selRef.current) void clearSel(); };
+    const onPaste = (e: ClipboardEvent) => {
+      if (inEditable(e.target) || !selRef.current) return;
+      pastePending = false;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      e.preventDefault();
+      if (text) void pasteText(text); else if (clip.current) void pasteText(clip.current.text);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (inEditable(e.target)) return;
+      const s = selRef.current;
+      if (e.key === "Escape") { setSel(null); setBrush(null); return; }
+      if (!s) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && (e.key.toLowerCase() === "c" || e.key.toLowerCase() === "x")) {
+        // ถ้าเบราว์เซอร์ไม่ส่งเหตุการณ์ copy → คัดลอกเอง
+        const cut = e.key.toLowerCase() === "x";
+        copyPending = cut ? "cut" : "copy";
+        setTimeout(() => { if (copyPending) { copyPending = null; void copyToClipboard().then(() => { if (cut) void clearSel(); }); } }, 60);
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "v") {
+        // บางเบราว์เซอร์ไม่ส่งเหตุการณ์ paste ถ้าไม่ได้อยู่ในช่องกรอก → อ่านคลิปบอร์ดเอง
+        pastePending = true;
+        setTimeout(() => { if (pastePending) { pastePending = false; void pasteFromClipboard(); } }, 60);
+        return;
+      }
+      if (mod) return;
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); void clearSel(); return; }
+      const mv: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      const d = mv[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const clampC = (v: number) => Math.max(0, Math.min(dates.length - 1, v)), clampH = (v: number) => Math.max(0, Math.min(23, v));
+      const nb: [number, number] = [clampC(s.b[0] + d[0]), clampH(s.b[1] + d[1])];
+      setSel(e.shiftKey ? { ...s, b: nb } : { shopId: s.shopId, a: nb, b: nb });
+    };
+    document.addEventListener("copy", onCopy); document.addEventListener("cut", onCut); document.addEventListener("paste", onPaste);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("copy", onCopy); document.removeEventListener("cut", onCut); document.removeEventListener("paste", onPaste);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [blocked, copySel, clearSel, pasteText, dates.length, toast]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!month) return <div className="ox-skeleton" style={{ height: 400 }} />;
 
@@ -203,7 +505,8 @@ export function SchedulePlanner() {
     toast("success", "บันทึกฉบับร่างแล้ว — MC ยังไม่เห็นจนกว่าจะกดเผยแพร่");
   }
   async function discard() {
-    if (!confirm(draft ? "ทิ้งฉบับร่างนี้ แล้วกลับไปใช้ตารางที่เผยแพร่อยู่?" : "ยกเลิกการแก้ไขที่ยังไม่บันทึก?")) return;
+    const ok = await confirmAsk(draft ? "ทิ้งฉบับร่าง?" : "ยกเลิกการแก้ไข?", <p>{draft ? "ทิ้งฉบับร่างนี้ แล้วกลับไปใช้ตารางที่เผยแพร่อยู่" : "การแก้ไขที่ยังไม่บันทึกจะหายไป"}</p>, draft ? "ทิ้งฉบับร่าง" : "ยกเลิกการแก้ไข", true);
+    if (!ok) return;
     if (draft) {
       const r = await backend.planDiscardDraft(platform, month!);
       if (!r.ok) { toast("danger", errorText(r)); return; }
@@ -215,7 +518,7 @@ export function SchedulePlanner() {
     setBusy("publish");
     const payload = draftPayload();
     const pre = checkPublish(published, payload.rows, new Set([...locks.keys()].filter((id) => locks.get(id)!.reason !== "STARTED")), nowAbsOf(), others);
-    if (!pre.ok && pre.error === "HOST_CLASH") { setBusy(null); toast("danger", `${errorText(pre)} — แก้ช่องที่ขึ้นกรอบแดงก่อน`); return; }
+    if (!pre.ok && pre.error === "HOST_CLASH") { setBusy(null); setModal(null); setClashPopup(clashPairs([...clashes].flatMap(([id, l]) => l.map((o) => [id, o] as [string, string])))); return; }
     const r = await backend.planPublish(platform, month!, payload);
     if (!r.ok) {
       setBusy(null);
@@ -229,32 +532,31 @@ export function SchedulePlanner() {
     toast("success", `เผยแพร่ตาราง ${platformByCode(platform).name} ${fmtMonthName(month!)} แล้ว · เพิ่ม ${r.added} · ลบ ${r.removed} · รวม ${r.total} รอบ`);
   }
 
-  const goMonth = (m: string) => {
-    if (dirty && !confirm("มีการแก้ไขที่ยังไม่บันทึก — เปลี่ยนเดือนโดยไม่บันทึก?")) return;
-    setMonth(m);
-  };
-  const goPlatform = (p: PlatformCode) => {
-    if (dirty && !confirm("มีการแก้ไขที่ยังไม่บันทึก — เปลี่ยน Platform โดยไม่บันทึก?")) return;
-    setPlatform(p);
-  };
+  const leaveOk = async (what: string) => !dirty || confirmAsk("มีการแก้ไขที่ยังไม่บันทึก", <p>{what}โดยไม่บันทึก? การแก้ไขจะหายไป (กด “บันทึกร่าง” ก่อนถ้าต้องการเก็บไว้)</p>, what, true);
+  const goMonth = async (m: string) => { if (await leaveOk("เปลี่ยนเดือน")) setMonth(m); };
+  const goPlatform = async (p: PlatformCode) => { if (p !== platform && await leaveOk("เปลี่ยน Platform")) setPlatform(p); };
 
   const prev = addMonths(month, -1);
-  const copyPrev = () => {
+  const copyPrev = async () => {
     const src = db.schedules.filter((s) => s.platform === platform && s.date.startsWith(prev)).map(planRowOf);
     if (!src.length) { toast("danger", `ไม่มีตาราง ${platformByCode(platform).name} ของ${fmtMonthName(prev)}ให้คัดลอก`); return; }
-    if (Object.keys(cells).some((k) => !lockedSet.has(k)) && !confirm(`แทนที่ตารางทั้งเดือนด้วยตารางของ${fmtMonthName(prev)} (ตามวันในสัปดาห์)? ช่องที่ล็อกไม่เปลี่ยน`)) return;
-    setCells(copyFromMonth(src, prev, month, cells, lockedSet, shopIds));
+    const filled = Object.keys(cells).filter((k) => !lockedSet.has(k)).length;
+    const ok = await confirmAsk(`คัดลอกจาก${fmtMonthName(prev)}?`, <p>วางตาราง {platformByCode(platform).name} ของ{fmtMonthName(prev)} ลงทั้งเดือน (จับคู่ตามวันในสัปดาห์){filled ? <> · <b>แทนที่ {filled} ช่องที่มีชื่ออยู่</b></> : null} · ช่องที่ล็อกไม่เปลี่ยน</p>, "คัดลอก", filled > 0);
+    if (!ok) return;
+    setCells(copyFromMonth(src, prev, month, cells, lockedSet, shopIds)); setStrokeTick((t) => t + 1);
     toast("success", `คัดลอกจาก${fmtMonthName(prev)}แล้ว — ตรวจแล้วกดบันทึกร่าง / เผยแพร่`);
   };
-  const clearAll = (shopId?: string) => {
-    if (!confirm(shopId ? `ล้างช่องทั้งหมดของร้าน ${shopNames.get(shopId)} ในเดือนนี้?` : "ล้างช่องทั้งหมดของเดือนนี้? (ช่องที่ล็อกไม่เปลี่ยน)")) return;
-    setCells(clearCells(cells, lockedSet, shopId));
+  const clearAll = async (shopId?: string) => {
+    const n = Object.keys(cells).filter((k) => !lockedSet.has(k) && (!shopId || k.startsWith(`${shopId}|`))).length;
+    if (!n) { toast("warning", "ไม่มีช่องให้ล้าง"); return; }
+    const ok = await confirmAsk(shopId ? `ล้างร้าน ${shopNames.get(shopId)}?` : "ล้างทั้งเดือน?", <p>ล้าง <b>{n} ช่อง</b>{shopId ? ` ของร้าน ${shopNames.get(shopId)}` : ` ของ ${platformByCode(platform).name} ${fmtMonthName(month)}`} · ช่องที่ล็อกไม่เปลี่ยน · ยังไม่กระทบ MC จนกว่าจะเผยแพร่</p>, "ล้างช่อง", true);
+    if (ok) setCells(clearCells(cells, lockedSet, shopId));
   };
 
   const appMonthNote = ready === "not_ready"
     ? <div className="ox-alert ox-alert--warning" role="status">ฐานข้อมูลยังไม่ได้ติดตั้งการจัดตารางในแอป — รันไฟล์ <code>supabase/020-app-schedule.sql</code> ใน Supabase ก่อน · ระหว่างนี้ดูและดาวน์โหลดตารางได้</div>
     : ready === "error" ? <div className="ox-alert ox-alert--danger" role="alert">โหลดการตั้งค่าไม่สำเร็จ ลองรีเฟรชหน้า</div>
-    : !editable ? <div className="ox-alert ox-alert--info" role="status">{fmtMonthName(month)} ใช้ตารางจาก Google Sheets (ดูอย่างเดียว) · ทำตารางในแอปได้ตั้งแต่{appFrom ? fmtMonthName(appFrom) : "—"} · ดาวน์โหลดเป็นไฟล์ได้ตามปกติ</div>
+    : !editable ? <div className="ox-alert ox-alert--info" role="status">{fmtMonthName(month)} ใช้ตารางจาก Google Sheets (ดูอย่างเดียว) · ทำตารางในแอปได้ตั้งแต่{appFrom ? fmtMonthName(appFrom) : "—"} · เลือกช่องแล้วคัดลอกไปวางในเดือนที่ทำในแอปได้</div>
     : null;
 
   const status = !editable ? null
@@ -264,56 +566,67 @@ export function SchedulePlanner() {
     : <span className="ls-plan-status">ยังไม่มีตาราง</span>;
 
   const filteredHosts = hostList.filter((h) => !hostQuery.trim() || h.name.toLowerCase().includes(hostQuery.trim().toLowerCase()));
-  const dates = monthDates(month);
+  const pfName = platformByCode(platform).name;
+  const selCount = sel ? (rectOf(sel).c1 - rectOf(sel).c0 + 1) * (rectOf(sel).r1 - rectOf(sel).r0 + 1) : 0;
+  const selHost = sel ? cells[cellKey(sel.shopId, dates[sel.a[0]] ?? "", sel.a[1])] : undefined;
+  const pfCount = (p: PlatformCode) => (p === platform ? rows.length : otherDraft ? otherDraft.length : db.schedules.filter((s) => s.platform === p && s.date.startsWith(month)).length);
 
   return (
-    <div className="ls-plan">
+    <div className={`ls-plan is-${platform.toLowerCase()}`}>
       <PageHead icon={<Calendar />} title="จัดตารางไลฟ์" desc="ทำตารางไลฟ์รายเดือนแบบเดียวกับชีต · บันทึกร่างไว้ก่อน แล้วกดเผยแพร่ให้ MC เห็น">
-        <PlannerDownload month={month} platform={platform} rows={rows} shops={shopList} hosts={hostsById} />
+        <PlannerDownload month={month} platform={platform} rows={rows} shops={shopList} hosts={hostsById} notes={notes} />
       </PageHead>
 
       <div className="ls-plan-bar">
         <div className="ls-plan-month">
-          <Button variant="ghost" icon aria-label="เดือนก่อนหน้า" onClick={() => goMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
+          <Button variant="ghost" icon aria-label="เดือนก่อนหน้า" onClick={() => void goMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
           <strong>{fmtMonthName(month)}</strong>
-          <Button variant="ghost" icon aria-label="เดือนถัดไป" onClick={() => goMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
+          <Button variant="ghost" icon aria-label="เดือนถัดไป" onClick={() => void goMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
         </div>
-        <Segment label="Platform" value={platform} onChange={goPlatform} options={PLATFORMS.map((p) => ({ value: p.code, label: p.name }))} />
+        <div className="ls-plan-pf" role="tablist" aria-label="Platform">
+          {PLATFORMS.map((p) => <button key={p.code} type="button" role="tab" aria-selected={platform === p.code} className={`ls-plan-pf__btn is-${p.code.toLowerCase()}${platform === p.code ? " is-active" : ""}`} onClick={() => void goPlatform(p.code)}>
+            <PlatformMark platform={p.code} size={24} /><span><strong>{p.name}</strong><small className="ox-num">{pfCount(p.code)} รอบ</small></span>
+          </button>)}
+        </div>
         {status}
         <span className="ls-plan-bar__spacer" />
         {ready === "ok" && <button type="button" className="ls-plan-from" onClick={() => setModal("from")}>ทำในแอปตั้งแต่ <strong>{appFrom ? fmtMonthName(appFrom) : "—"}</strong><Edit size={14} /></button>}
       </div>
 
       {appMonthNote}
+      {notesState === "not_ready" && <div className="ox-alert ox-alert--warning" role="status">แถวรายละเอียด (แคมเปญ / หมายเหตุ) ยังใช้ไม่ได้ — รันไฟล์ <code>supabase/021-schedule-notes.sql</code> ใน Supabase ก่อน</div>}
 
       {editable && <div className="ls-plan-tools">
+        <div className="ls-plan-tools__pf"><PlatformMark platform={platform} size={20} />กำลังจัดตาราง <strong>{pfName}</strong> · {fmtMonthName(month)}</div>
         <div className="ls-plan-palette" role="toolbar" aria-label="เลือก MC สำหรับใส่ในช่อง">
-          <button type="button" className={`ls-plan-chip is-erase${brush === ERASE ? " is-active" : ""}`} aria-pressed={brush === ERASE} onClick={() => setBrush(brush === ERASE ? null : ERASE)}><X size={14} />ยางลบ</button>
+          <button type="button" className={`ls-plan-chip is-select${!brush ? " is-active" : ""}`} aria-pressed={!brush} onClick={() => setBrush(null)}><Table size={14} />เลือกช่อง</button>
+          <button type="button" className={`ls-plan-chip is-erase${brush === ERASE ? " is-active" : ""}`} aria-pressed={brush === ERASE} onClick={() => { setSel(null); setBrush(brush === ERASE ? null : ERASE); }}><X size={14} />ยางลบ</button>
           {hostList.length > 8 && <input className="ox-control ls-plan-search" placeholder="ค้นหา MC" value={hostQuery} onChange={(e) => setHostQuery(e.target.value)} aria-label="ค้นหา MC" />}
-          {filteredHosts.map((h) => (
-            <button key={h.id} type="button" className={`ls-plan-chip${brush === h.id ? " is-active" : ""}`} style={{ ["--c" as string]: h.color, ["--t" as string]: tint(h.color) }} aria-pressed={brush === h.id} onClick={() => setBrush(brush === h.id ? null : h.id)}>
+          {filteredHosts.map((h) => {
+            const c = colors.get(h.id)!;
+            return <button key={h.id} type="button" className={`ls-plan-chip${brush === h.id ? " is-active" : ""}`} style={{ ["--c" as string]: h.color, ["--bg" as string]: c.bg, ["--fg" as string]: c.fg }} aria-pressed={brush === h.id} onClick={() => { setSel(null); setBrush(brush === h.id ? null : h.id); }}>
               <span className="ls-plan-chip__dot" />{h.name}<small className="ox-num">{minutesOf.get(h.id) ? `${minutesLabel(minutesOf.get(h.id)!)} ชม.` : ""}</small>
-            </button>
-          ))}
+            </button>;
+          })}
           <button type="button" className="ls-plan-chip is-add" onClick={() => setModal("host")}><Plus size={14} />เพิ่ม MC</button>
         </div>
         <div className="ls-plan-actions">
-          <Button size="sm" onClick={copyPrev}><Undo size={14} />คัดลอกจาก{fmtMonthName(prev)}</Button>
+          <Button size="sm" onClick={() => void copyPrev()}><Undo size={14} />คัดลอกจาก{fmtMonthName(prev)}</Button>
           <Button size="sm" onClick={() => setModal("week")}><Table size={14} />คัดลอกสัปดาห์</Button>
           <Button size="sm" onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>
-          <Button size="sm" variant="ghost" onClick={() => clearAll()}><Trash size={14} />ล้างทั้งเดือน</Button>
+          <Button size="sm" variant="ghost" onClick={() => void clearAll()}><Trash size={14} />ล้างทั้งเดือน</Button>
           <span className="ls-plan-bar__spacer" />
           {(dirty || draft) && <Button size="sm" variant="ghost" onClick={() => void discard()}>{draft ? "ทิ้งฉบับร่าง" : "ยกเลิกการแก้ไข"}</Button>}
           <Button size="sm" disabled={!dirty || !!busy} onClick={() => void saveDraft()}>{busy === "draft" ? "กำลังบันทึก…" : "บันทึกร่าง"}</Button>
           <Button size="sm" variant="primary" disabled={!!busy || (!dirty && !draft && !diff.added.length && !diff.removed.length)} onClick={() => setModal("publish")}>เผยแพร่ให้ MC</Button>
         </div>
-        <p className="ox-xs ox-muted ls-plan-hint">{brush ? (brush === ERASE ? "ยางลบ: คลิกหรือลากบนช่องเพื่อล้าง" : `กำลังใส่ ${hostsById.get(brush)?.name ?? ""}: คลิกหรือลากบนช่อง · กดชื่อเดิมอีกครั้งเพื่อเลิกเลือก`) : "เลือก MC ด้านบน แล้วคลิกหรือลากบนช่อง · คลิกช่องที่มีชื่อ = เลือก MC คนนั้น"}</p>
+        <p className="ox-xs ox-muted ls-plan-hint">{brush
+          ? (brush === ERASE ? "ยางลบ: คลิกหรือลากบนช่องเพื่อล้าง (ถามยืนยันก่อนล้าง)" : `กำลังใส่ ${hostsById.get(brush)?.name ?? ""}: คลิกหรือลากบนช่อง · ทับชื่อเดิมจะถามยืนยันก่อน`)
+          : "เลือกช่อง: คลิก/ลากเลือกช่วง · Ctrl/⌘+C คัดลอก · Ctrl/⌘+V วาง (วางจาก Google Sheets ได้) · Delete ล้าง · ดับเบิลคลิกชื่อ = ใช้ MC คนนั้นเป็นแปรง"}</p>
       </div>}
 
-      {clashes.size > 0 && <div className="ox-alert ox-alert--danger" role="alert">
-        <div><strong>MC เวลาชนกัน {clashes.size} รอบ</strong> — แก้ก่อนเผยแพร่ (ช่องกรอบแดง)
-          <ul className="ls-plan-clash">{[...clashes.entries()].slice(0, 5).map(([id, other]) => { const r = rows.find((x) => x.id === id)!; const o = othersById.get(other[0]) ?? rows.find((x) => x.id === other[0]); return <li key={id}>{fmtRow(r)} ↔ {o ? `${o.platform !== platform ? platformByCode(o.platform).name + " · " : ""}${fmtRow(o)}` : other[0]}</li>; })}</ul>
-        </div>
+      {clashShown > 0 && <div className="ox-alert ox-alert--danger" role="alert">
+        <div><strong>MC เวลาชนกัน {clashShown} รอบ</strong> — แก้ก่อนเผยแพร่ (ช่องกรอบแดง) · <button type="button" className="ls-linkbtn" onClick={() => setClashPopup(clashPairs([...clashes].flatMap(([id, l]) => l.map((o) => [id, o] as [string, string]))))}>ดูรายการ</button></div>
       </div>}
 
       <div className="ls-plan-summary">
@@ -322,31 +635,53 @@ export function SchedulePlanner() {
         <span><strong className="ox-num">{totals.length}</strong> MC</span>
         {editable && (diff.added.length > 0 || diff.removed.length > 0) && <span className="ls-plan-diff">เทียบกับที่เผยแพร่: <b className="is-add">+{diff.added.length}</b> <b className="is-del">−{diff.removed.length}</b></span>}
         {locks.size > 0 && <span className="ox-muted">ล็อก {locks.size} รอบ</span>}
+        <span className="ls-plan-legend"><i className="is-work" />เวลางาน {String(WORK_HOUR_FROM).padStart(2, "0")}:00–{WORK_HOUR_TO}:00</span>
       </div>
 
       <div className="ls-plan-blocks">
         {shopList.map((shop) => (
-          <ShopBlock key={shop.id} shop={shop} dates={dates} cells={cells} hosts={hostsById} lockedCells={lockedCells} clashCells={clashCells}
-            editable={editable} collapsed={collapsed.has(shop.id)} onToggle={() => setCollapsed((c) => { const n = new Set(c); if (n.has(shop.id)) n.delete(shop.id); else n.add(shop.id); return n; })}
-            onDown={onCellDown} onTap={onCellTap} onEnter={onCellEnter} onClear={() => clearAll(shop.id)} />
+          <ShopBlock key={shop.id} platform={platform} shop={shop} dates={dates} cells={cells} colors={colors} hosts={hostsById} lockedCells={lockedCells} clashCells={clashCells}
+            editable={editable} brushMode={!!brush} sel={sel && sel.shopId === shop.id ? rectOf(sel) : null} bars={bars} canNote={canNote}
+            collapsed={collapsed.has(shop.id)} onToggle={() => setCollapsed((c) => { const n = new Set(c); if (n.has(shop.id)) n.delete(shop.id); else n.add(shop.id); return n; })}
+            onDown={onCellDown} onTap={onCellTap} onEnter={onCellEnter} onDouble={onCellDouble} onClear={() => void clearAll(shop.id)}
+            onNote={(item, date) => {
+              if (item?.holiday) { toast("warning", "วันหยุดพิเศษแก้ได้ที่หน้า ตั้งค่า → วันหยุดพิเศษ"); return; }
+              if (!canNote) return;
+              setNoteEdit({ note: item?.note, date });
+            }} />
         ))}
-        {!shopList.length && <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีร้านของ {platformByCode(platform).name}</div>{editable && <Button onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>}</div>}
+        {!shopList.length && <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีร้านของ {pfName}</div>{editable && <Button onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>}</div>}
       </div>
 
       {totals.length > 0 && <div className="ox-card"><div className="ox-card__body">
-        <div className="ox-section-title"><h2>ชั่วโมงไลฟ์ต่อ MC · {platformByCode(platform).name} {fmtMonthName(month)}</h2></div>
-        <div className="ls-plan-totals">{totals.map((t) => <span key={t.hostId} className="ls-plan-total" style={{ ["--c" as string]: hostsById.get(t.hostId)?.color ?? "#999" }}><span className="ls-plan-chip__dot" />{t.hostName}<b className="ox-num">{minutesLabel(t.minutes)} ชม.</b><small className="ox-num">{t.rounds} รอบ</small></span>)}</div>
+        <div className="ox-section-title"><h2 className="ls-plan-h2"><PlatformMark platform={platform} size={20} />ชั่วโมงไลฟ์ต่อ MC · {pfName} {fmtMonthName(month)}</h2></div>
+        <div className="ls-plan-totals">{totals.map((t) => { const c = colors.get(t.hostId); return <span key={t.hostId} className="ls-plan-total" style={{ ["--c" as string]: c?.c ?? "#999", ["--bg" as string]: c?.bg, ["--fg" as string]: c?.fg }}><span className="ls-plan-chip__dot" />{t.hostName}<b className="ox-num">{minutesLabel(t.minutes)} ชม.</b><small className="ox-num">{t.rounds} รอบ</small></span>; })}</div>
       </div></div>}
 
+      {sel && <div className="ls-plan-selbar" role="toolbar" aria-label="ช่องที่เลือก">
+        <span className="ox-num">เลือก {selCount} ช่อง</span>
+        <button type="button" onClick={() => void copyToClipboard()}>คัดลอก</button>
+        {editable && <button type="button" onClick={() => void pasteFromClipboard()}>วาง</button>}
+        {editable && <button type="button" onClick={() => void clearSel()}>ล้าง</button>}
+        {editable && selHost && selCount === 1 && <button type="button" onClick={() => onCellDouble("", selHost)}>ใช้ {hostNames.get(selHost) ?? ""} ระบาย</button>}
+        <button type="button" aria-label="ยกเลิกการเลือก" onClick={() => setSel(null)}><X size={16} /></button>
+      </div>}
+
       {modal === "publish" && <PublishModal month={month} platform={platform} diff={diff} scope={scopeSchedules} busy={busy === "publish"} onClose={() => setModal(null)} onConfirm={() => void publish()} />}
-      {modal === "week" && <WeekModal month={month} onClose={() => setModal(null)} onCopy={(from, tos) => { let c = cells; for (const to of tos) c = copyDays(c, month, from, to, lockedSet, shopIds); setCells(c); setModal(null); toast("success", "คัดลอกสัปดาห์แล้ว"); }} />}
+      {modal === "week" && <WeekModal month={month} onClose={() => setModal(null)} onCopy={async (from, tos) => {
+        let c = cells; for (const to of tos) c = copyDays(c, month, from, to, lockedSet, shopIds);
+        const ch = describeChanges(cells, c);
+        setModal(null);
+        if (ch.count && !(await confirmAsk("คัดลอกสัปดาห์ทับชื่อเดิม?", ch.body, "คัดลอก"))) return;
+        setCells(c); setStrokeTick((t) => t + 1); toast("success", "คัดลอกสัปดาห์แล้ว");
+      }} />}
       {modal === "host" && <NameModal title="เพิ่ม MC" label="ชื่อ MC (ชื่อเล่นที่ใช้ในตาราง)" onClose={() => setModal(null)} onSave={(name) => {
         const id = hostIdOf(name);
         if (hostsById.has(id)) { setBrush(id); setModal(null); toast("warning", `มี ${hostsById.get(id)!.name} อยู่แล้ว — เลือกให้แล้ว`); return; }
-        const colors = assignHostColors([...hostList.map((h) => h.name), name]);
-        setExtraHosts((x) => [...x, { id, name, color: colors.get(name) ?? "#e1122d" }]); setBrush(id); setModal(null);
+        const cs = assignHostColors([...hostList.map((h) => h.name), name]);
+        setExtraHosts((x) => [...x, { id, name, color: cs.get(name) ?? "#e1122d" }]); setBrush(id); setModal(null);
       }} />}
-      {modal === "shop" && <NameModal title={`เพิ่มร้าน (${platformByCode(platform).name})`} label="ชื่อร้าน" onClose={() => setModal(null)} onSave={(name) => {
+      {modal === "shop" && <NameModal title={`เพิ่มร้าน (${pfName})`} label="ชื่อร้าน" onClose={() => setModal(null)} onSave={(name) => {
         const id = shopIdOf(platform, name);
         if (shopIds.has(id)) { setModal(null); toast("warning", `มีร้าน ${name} อยู่แล้ว`); return; }
         setExtraShops((x) => [...x, { id, name, extra: true }]); setModal(null);
@@ -357,65 +692,174 @@ export function SchedulePlanner() {
         setAppFrom(r.appFrom); setModal(null);
         toast("success", `ทำตารางในแอปตั้งแต่${fmtMonthName(r.appFrom)} · เดือนก่อนหน้านั้นใช้ชีตตามเดิม`);
       }} />}
+      {noteEdit && <NoteModal platform={platform} month={month} init={noteEdit} onClose={() => setNoteEdit(null)} confirmAsk={confirmAsk}
+        onSaved={(n, removed) => { setNotes((list) => (removed ? list.filter((x) => x.id !== n.id) : [...list.filter((x) => x.id !== n.id), n])); setNoteEdit(null); toast("success", removed ? "ลบรายการแล้ว" : "บันทึกรายการแล้ว"); }} />}
+      {clashPopup && <ClashModal pairs={clashPopup} platform={platform} onClose={() => setClashPopup(null)} />}
+      {ask && <Modal title={ask.title} onClose={() => { ask.resolve(false); setAsk(null); }}
+        foot={<><Button onClick={() => { ask.resolve(false); setAsk(null); }}>ยกเลิก</Button><Button variant={ask.danger ? "danger" : "primary"} autoFocus onClick={() => { ask.resolve(true); setAsk(null); }}>{ask.ok}</Button></>}>
+        <div className="ox-stack ls-plan-ask">{ask.body}</div>
+      </Modal>}
     </div>
   );
 }
 
-// จอสัมผัส: ลากนิ้ว = เลื่อนตาราง จึงใส่ชื่อเมื่อแตะ (click) ทีละช่องเท่านั้น
+// จอสัมผัส: ลากนิ้ว = เลื่อนตาราง จึงใส่ชื่อ/เลือกช่องเมื่อแตะ (click) ทีละช่อง
 let lastPointer = "mouse";
 
-/* ---------------- บล็อกร้าน (แถวชั่วโมง × คอลัมน์วันที่) ---------------- */
-const ShopBlock = memo(function ShopBlock({ shop, dates, cells, hosts, lockedCells, clashCells, editable, collapsed, onToggle, onDown, onTap, onEnter, onClear }: {
-  shop: ShopItem; dates: string[]; cells: PlanCells; hosts: ReadonlyMap<string, Host>; lockedCells: ReadonlyMap<string, LockReason>; clashCells: ReadonlySet<string>;
-  editable: boolean; collapsed: boolean; onToggle: () => void; onDown: (k: string, host: string | undefined) => void; onTap: (k: string, host: string | undefined) => void; onEnter: (k: string) => void; onClear: () => void;
+/* ---------------- บล็อกร้าน (แถวรายละเอียด + แถวชั่วโมง × คอลัมน์วันที่) ---------------- */
+const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors, hosts, lockedCells, clashCells, editable, brushMode, sel, bars, canNote, collapsed, onToggle, onDown, onTap, onEnter, onDouble, onClear, onNote }: {
+  platform: PlatformCode; shop: ShopItem; dates: string[]; cells: PlanCells; colors: ReadonlyMap<string, { bg: string; fg: string; c: string }>; hosts: ReadonlyMap<string, Host>;
+  lockedCells: ReadonlyMap<string, LockReason>; clashCells: ReadonlySet<string>; editable: boolean; brushMode: boolean; sel: Rect | null; bars: LaneItem<BarItem>[][]; canNote: boolean;
+  collapsed: boolean; onToggle: () => void; onDown: (k: string, host: string | undefined, shift: boolean) => void; onTap: (k: string, host: string | undefined) => void;
+  onEnter: (k: string) => void; onDouble: (k: string, host: string | undefined) => void; onClear: () => void; onNote: (item: BarItem | null, date: string) => void;
 }) {
   let hours = 0;
   for (const d of dates) for (const h of HOURS) if (cells[cellKey(shop.id, d, h)]) hours++;
+  const lanes = bars.length ? bars : [[]];
   return (
     <section className="ls-plan-block" data-shop={shop.id}>
       <header className="ls-plan-block__head">
         <button type="button" className="ls-plan-block__toggle" aria-expanded={!collapsed} onClick={onToggle}>
-          <ChevronDown size={16} className={collapsed ? "is-collapsed" : ""} /><strong>{shop.name.toUpperCase()}</strong>
+          <ChevronDown size={16} className={collapsed ? "is-collapsed" : ""} /><PlatformMark platform={platform} size={22} /><strong>{shop.name.toUpperCase()}</strong>
         </button>
-        <span className="ox-xs ox-muted ox-num">{hours} ชม.{shop.extra ? " · ร้านใหม่" : ""}</span>
+        <span className="ox-xs ox-muted ox-num">{platformByCode(platform).name} · {hours} ชม.{shop.extra ? " · ร้านใหม่" : ""}</span>
         <span className="ls-plan-bar__spacer" />
         {editable && hours > 0 && <Button size="sm" variant="ghost" onClick={onClear}>ล้างร้านนี้</Button>}
       </header>
       {!collapsed && <div className="ls-plan-scroll">
-        <table className="ls-plan-grid" data-export-grid>
+        <table className={`ls-plan-grid${brushMode ? " is-brush" : ""}`} data-export-grid>
           <thead>
-            <tr><th className="ls-plan-grid__corner" rowSpan={2}>{shop.name.toUpperCase()}</th>{dates.map((d) => <th key={d} className={wdOf(d) % 6 === 0 ? "is-weekend" : ""}>{WD_TH[wdOf(d)]}</th>)}</tr>
+            {lanes.map((lane, li) => {
+              const out: ReactNode[] = [];
+              let c = 0;
+              for (const it of [...lane].sort((a, b) => a.start - b.start)) {
+                for (; c < it.start; c++) { const d = dates[c]; out.push(<td key={`e${c}`} className={`ls-plan-note is-empty${canNote ? " is-add" : ""}`} onClick={() => onNote(null, d)} title={canNote ? "เพิ่มรายละเอียด / แคมเปญ" : undefined} />); }
+                out.push(<td key={it.item.key} colSpan={it.span} className={`ls-plan-note${it.item.holiday ? " is-holiday" : ""}`} style={{ ["--n" as string]: it.item.color }}>
+                  <button type="button" onClick={() => onNote(it.item, it.item.from)} title={`${it.item.text} · ${it.item.from.slice(8)}–${it.item.to.slice(8)}`}>{it.item.text}</button>
+                </td>);
+                c = it.start + it.span;
+              }
+              for (; c < dates.length; c++) { const d = dates[c]; out.push(<td key={`e${c}`} className={`ls-plan-note is-empty${canNote ? " is-add" : ""}`} onClick={() => onNote(null, d)} title={canNote ? "เพิ่มรายละเอียด / แคมเปญ" : undefined} />); }
+              return <tr key={`lane${li}`} className="ls-plan-notes"><th className="ls-plan-grid__note-label">{li === 0 ? "Campaign" : ""}</th>{out}</tr>;
+            })}
+            <tr><th className="ls-plan-grid__corner" rowSpan={2}><span className="ls-plan-grid__corner-in"><PlatformMark platform={platform} size={16} />{shop.name.toUpperCase()}</span></th>{dates.map((d) => <th key={d} className={wdOf(d) % 6 === 0 ? "is-weekend" : ""}>{WD_TH[wdOf(d)]}</th>)}</tr>
             <tr>{dates.map((d) => <th key={d} className={`ox-num${wdOf(d) % 6 === 0 ? " is-weekend" : ""}`}>{d.slice(8, 10)}</th>)}</tr>
           </thead>
           <tbody>
-            {HOURS.map((h) => (
-              <tr key={h}>
-                <th className="ls-plan-grid__time ox-num">{hourLabel(h)}</th>
-                {dates.map((d) => {
-                  const k = cellKey(shop.id, d, h);
-                  const id = cells[k];
-                  const host = id ? hosts.get(id) : undefined;
-                  const lock = lockedCells.get(k);
-                  const name = host?.name ?? id?.replace(/^host_/, "") ?? "";
-                  return (
-                    <td key={d} className={`ls-plan-cell${id ? " is-filled" : ""}${lock ? " is-locked" : ""}${clashCells.has(k) ? " is-clash" : ""}${editable && !lock ? " is-editable" : ""}`}
-                      style={id ? { ["--c" as string]: host?.color ?? "#999", ["--t" as string]: tint(host?.color ?? "#999") } : undefined}
-                      title={`${d} ${hourLabel(h)}${name ? ` · ${name}` : ""}${lock ? ` · ล็อก: ${LOCK_LABEL[lock]}` : ""}`}
-                      onPointerDown={(e) => { lastPointer = e.pointerType; if (e.button === 0 && editable && e.pointerType !== "touch") { e.preventDefault(); onDown(k, id); } }}
-                      onPointerEnter={() => onEnter(k)}
-                      onClick={() => { if (editable && lastPointer === "touch") onTap(k, id); }}>
-                      {name ? name.toUpperCase().slice(0, 8) : ""}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {HOURS.map((h) => {
+              const work = isWorkHour(h);
+              return (
+                <tr key={h} className={work ? "is-work" : undefined}>
+                  <th className={`ls-plan-grid__time ox-num${work ? " is-work" : ""}`}>{hourLabel(h)}</th>
+                  {dates.map((d, c) => {
+                    const k = cellKey(shop.id, d, h);
+                    const id = cells[k];
+                    const host = id ? hosts.get(id) : undefined;
+                    const col = id ? colors.get(id) : undefined;
+                    const lock = lockedCells.get(k);
+                    const name = host?.name ?? id?.replace(/^host_/, "") ?? "";
+                    const inSel = !!sel && c >= sel.c0 && c <= sel.c1 && h >= sel.r0 && h <= sel.r1;
+                    const edge = inSel ? `${c === sel!.c0 ? " sl" : ""}${c === sel!.c1 ? " sr" : ""}${h === sel!.r0 ? " st" : ""}${h === sel!.r1 ? " sb" : ""}` : "";
+                    return (
+                      <td key={d} className={`ls-plan-cell${id ? " is-filled" : ""}${work ? " is-work" : ""}${lock ? " is-locked" : ""}${clashCells.has(k) ? " is-clash" : ""}${editable && !lock ? " is-editable" : ""}${inSel ? ` is-sel${edge}` : ""}`}
+                        style={id ? { ["--c" as string]: col?.c ?? "#999", ["--bg" as string]: col?.bg ?? "#F1F3F6", ["--fg" as string]: col?.fg ?? "#1F2937" } : undefined}
+                        title={`${d} ${hourLabel(h)}${name ? ` · ${name}` : ""}${lock ? ` · ล็อก: ${LOCK_LABEL[lock]}` : ""}`}
+                        onPointerDown={(e) => { lastPointer = e.pointerType; if (e.button !== 0 || e.pointerType === "touch") return; e.preventDefault(); onDown(k, id, e.shiftKey); }}
+                        onPointerEnter={() => onEnter(k)}
+                        onClick={() => { if (lastPointer === "touch") onTap(k, id); }}
+                        onDoubleClick={() => onDouble(k, id)}>
+                        {name ? name.toUpperCase().slice(0, 8) : ""}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>}
     </section>
   );
 });
+
+/* ---------------- Pop-up: MC เวลาชนกัน ---------------- */
+function ClashModal({ pairs, platform, onClose }: { pairs: ClashPair[]; platform: PlatformCode; onClose: () => void }) {
+  const cross = pairs.filter((p) => p.b.platform !== platform).length;
+  const dm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}`;
+  return (
+    <Modal title={cross ? "MC ลงเวลาซ้ำกันทั้ง Shopee และ TikTok" : "MC ลงเวลาซ้ำกัน"} onClose={onClose} foot={<Button variant="primary" autoFocus onClick={onClose}>รับทราบ ไปแก้ไข</Button>}>
+      <div className="ox-stack">
+        <div className="ox-alert ox-alert--danger" role="alert">MC คนเดียวกันไลฟ์ 2 ที่พร้อมกันไม่ได้ — แก้ช่องที่ขึ้นกรอบแดงก่อนเผยแพร่</div>
+        <ul className="ls-plan-clashlist">
+          {pairs.slice(0, 12).map((p, i) => <li key={i}>
+            <strong>{p.a.hostName}</strong> · {dm(p.a.date)}
+            <span className="ls-plan-clashlist__pair">
+              <span><PlatformMark platform={p.a.platform} size={18} />{p.a.shopName} {p.a.startTime}–{p.a.endTime}</span>
+              <span className="ls-plan-clashlist__vs">ชนกับ</span>
+              <span><PlatformMark platform={p.b.platform} size={18} />{p.b.shopName} {p.b.startTime}–{p.b.endTime}{p.b.date !== p.a.date ? ` (${dm(p.b.date)})` : ""}</span>
+            </span>
+          </li>)}
+        </ul>
+        {pairs.length > 12 && <p className="ox-xs ox-muted">และอีก {pairs.length - 12} รายการ</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------------- แถวรายละเอียด: เพิ่ม / แก้ / ลบ ---------------- */
+function NoteModal({ platform, month, init, onClose, onSaved, confirmAsk }: {
+  platform: PlatformCode; month: string; init: { note?: ScheduleNote; date: string }; onClose: () => void;
+  onSaved: (n: ScheduleNote, removed?: boolean) => void; confirmAsk: (title: string, body: ReactNode, ok?: string, danger?: boolean) => Promise<boolean>;
+}) {
+  const toast = useToast();
+  const n = init.note;
+  const [text, setText] = useState(n?.text ?? "");
+  const [from, setFrom] = useState(n?.from ?? init.date);
+  const [to, setTo] = useState(n?.to ?? init.date);
+  const [color, setColor] = useState<string>(n?.color ?? NOTE_COLORS[0]);
+  const [scope, setScope] = useState<"one" | "both">(n && n.platform === null ? "both" : "one");
+  const [busy, setBusy] = useState(false);
+  const value = { platform: scope === "both" ? null : (n?.platform ?? platform), from, to: to < from ? from : to, text, color };
+  const ok = validNote(value);
+  async function submit() {
+    if (!(await confirmAsk(n ? "บันทึกการแก้ไข?" : "เพิ่มรายการ?", <p>“{text.trim()}” · {from.slice(8)}/{from.slice(5, 7)}{value.to !== from ? `–${value.to.slice(8)}/${value.to.slice(5, 7)}` : ""} · {value.platform ? platformByCode(value.platform).name : "Shopee และ TikTok"}</p>, "บันทึก"))) return;
+    setBusy(true);
+    const r = await backend.saveScheduleNote({ ...value, id: n?.id });
+    setBusy(false);
+    if (!r.ok) { toast("danger", errorText(r)); return; }
+    onSaved(r.note);
+  }
+  async function remove() {
+    if (!n || !(await confirmAsk("ลบรายการนี้?", <p>“{n.text}” จะหายจากตารางทุกคน</p>, "ลบ", true))) return;
+    setBusy(true);
+    const r = await backend.deleteScheduleNote(n.id);
+    setBusy(false);
+    if (!r.ok) { toast("danger", errorText(r)); return; }
+    onSaved(n, true);
+  }
+  return (
+    <Modal title={n ? "แก้รายละเอียด / แคมเปญ" : "เพิ่มรายละเอียด / แคมเปญ"} onClose={onClose}
+      foot={<>{n && <Button variant="danger" disabled={busy} onClick={() => void remove()}><Trash size={14} />ลบ</Button>}<span className="ls-plan-bar__spacer" /><Button onClick={onClose}>ยกเลิก</Button><Button variant="primary" disabled={!ok || busy} onClick={() => void submit()}>บันทึก</Button></>}>
+      <div className="ox-stack">
+        <Field label="ข้อความ" htmlFor="note-text" help="เช่น 12.12 ลดใหญ่วันเกิด · Mid-Month Sale · ไลฟ์พิเศษ (ไม่เกิน 80 ตัวอักษร)">
+          <input id="note-text" className="ox-control" autoFocus maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        <div className="ls-plan-note-dates">
+          <Field label="ตั้งแต่วันที่" htmlFor="note-from"><input id="note-from" type="date" className="ox-control" value={from} min={`${month}-01`} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="ถึงวันที่" htmlFor="note-to"><input id="note-to" type="date" className="ox-control" value={to < from ? from : to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+        </div>
+        <fieldset className="ls-plan-swatches"><legend className="ox-label">สี</legend>
+          {NOTE_COLORS.map((c) => <button key={c} type="button" className={color === c ? "is-active" : ""} style={{ background: c }} aria-label={`สี ${c}`} aria-pressed={color === c} onClick={() => setColor(c)}>{color === c && <Check size={14} />}</button>)}
+        </fieldset>
+        <fieldset className="ls-plan-scope"><legend className="ox-label">แสดงใน</legend>
+          <label className="ox-check"><input type="radio" checked={scope === "one"} onChange={() => setScope("one")} /><PlatformMark platform={n?.platform ?? platform} size={16} />{platformByCode(n?.platform ?? platform).name} เท่านั้น</label>
+          <label className="ox-check"><input type="radio" checked={scope === "both"} onChange={() => setScope("both")} />ทั้ง Shopee และ TikTok</label>
+        </fieldset>
+        <div className="ls-plan-note-preview"><span style={{ background: color }}>{text.trim() || "ตัวอย่าง"}</span></div>
+      </div>
+    </Modal>
+  );
+}
 
 /* ---------------- ยืนยันการเผยแพร่ ---------------- */
 function PublishModal({ month, platform, diff, scope, busy, onClose, onConfirm }: { month: string; platform: PlatformCode; diff: ReturnType<typeof planDiff>; scope: Schedule[]; busy: boolean; onClose: () => void; onConfirm: () => void }) {
@@ -425,7 +869,7 @@ function PublishModal({ month, platform, diff, scope, busy, onClose, onConfirm }
     <Modal title={`เผยแพร่ตาราง ${platformByCode(platform).name} ${fmtMonthName(month)}`} onClose={onClose}
       foot={<><Button onClick={onClose}>ยกเลิก</Button><Button variant="primary" disabled={busy} onClick={onConfirm}>{busy ? "กำลังเผยแพร่…" : "เผยแพร่ให้ MC"}</Button></>}>
       <div className="ox-stack">
-        <p>ตารางนี้จะแทนที่ตาราง {platformByCode(platform).name} ทั้งเดือน และ MC จะเห็นทันที</p>
+        <p className="ls-plan-h2"><PlatformMark platform={platform} size={20} />ตารางนี้จะแทนที่ตาราง {platformByCode(platform).name} ทั้งเดือน และ MC จะเห็นทันที</p>
         <div className="ls-plan-summary">
           <span><b className="is-add ox-num">+{diff.added.length}</b> รอบใหม่</span>
           <span><b className="is-del ox-num">−{diff.removed.length}</b> รอบที่ลบ/เปลี่ยน</span>
@@ -440,13 +884,13 @@ function PublishModal({ month, platform, diff, scope, busy, onClose, onConfirm }
 }
 
 /* ---------------- คัดลอกสัปดาห์ ---------------- */
-function WeekModal({ month, onClose, onCopy }: { month: string; onClose: () => void; onCopy: (from: string, to: string[]) => void }) {
+function WeekModal({ month, onClose, onCopy }: { month: string; onClose: () => void; onCopy: (from: string, to: string[]) => void | Promise<void> }) {
   const n = monthDates(month).length;
   const weeks = [1, 8, 15, 22, 29].filter((d) => d <= n).map((d) => ({ start: `${month}-${String(d).padStart(2, "0")}`, label: `${d}–${Math.min(d + 6, n)}` }));
   const [from, setFrom] = useState(weeks[0].start);
   const [to, setTo] = useState<Set<string>>(new Set(weeks.slice(1).map((w) => w.start)));
   return (
-    <Modal title="คัดลอกสัปดาห์" onClose={onClose} foot={<><Button onClick={onClose}>ยกเลิก</Button><Button variant="primary" disabled={!to.size} onClick={() => onCopy(from, [...to].filter((x) => x !== from))}>คัดลอก</Button></>}>
+    <Modal title="คัดลอกสัปดาห์" onClose={onClose} foot={<><Button onClick={onClose}>ยกเลิก</Button><Button variant="primary" disabled={!to.size} onClick={() => void onCopy(from, [...to].filter((x) => x !== from))}>คัดลอก</Button></>}>
       <div className="ox-stack">
         <p className="ox-xs ox-muted">คัดลอกทุกร้านของ 7 วันที่เลือก ไปวางในสัปดาห์ปลายทาง (วันในสัปดาห์ตรงกัน) · ช่องปลายทางถูกแทนที่ · ช่องที่ล็อกไม่เปลี่ยน</p>
         <Field label="คัดลอกจากวันที่" htmlFor="wk-from">
@@ -494,7 +938,7 @@ function FromModal({ current, thisMonth, onClose, onSave }: { current: string; t
 }
 
 /* ---------------- ดาวน์โหลด ---------------- */
-function PlannerDownload({ month, platform, rows, shops, hosts }: { month: string; platform: PlatformCode; rows: PlanRow[]; shops: ShopItem[]; hosts: ReadonlyMap<string, Host> }) {
+function PlannerDownload({ month, platform, rows, shops, hosts, notes }: { month: string; platform: PlatformCode; rows: PlanRow[]; shops: ShopItem[]; hosts: ReadonlyMap<string, Host>; notes: ScheduleNote[] }) {
   const { db } = useStore();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -526,10 +970,10 @@ function PlannerDownload({ month, platform, rows, shops, hosts }: { month: strin
       const nowAbs = nowAbsOf();
       if (kind === "xlsx") {
         const scopes = PLATFORMS.map((p) => { const r = scopeRows(p.code); return { platform: p.code, shops: usedShops(p.code, r), rows: r }; });
-        const bytes = buildMonthWorkbook(month, scopes, monthSchedules, new Map([...hosts].map(([id, h]) => [id, { name: h.name, color: h.color }])), nowAbs);
+        const bytes = buildMonthWorkbook(month, scopes, monthSchedules, new Map([...hosts].map(([id, h]) => [id, { name: h.name, color: h.color }])), nowAbs, notes);
         save(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${fileBase(month)}.xlsx`);
       } else if (kind === "matrix") {
-        save(new Blob([toCsv(matrixRows(month, usedShops(platform, rows), rows, names))], { type: "text/csv;charset=utf-8" }), `${fileBase(month, platform)}_แบบชีต.csv`);
+        save(new Blob([toCsv(matrixRows(month, usedShops(platform, rows), rows, names, notes, platform))], { type: "text/csv;charset=utf-8" }), `${fileBase(month, platform)}_แบบชีต.csv`);
       } else if (kind === "list") {
         save(new Blob([toCsv([LIST_HEADER, ...listRows(monthSchedules, nowAbs)])], { type: "text/csv;charset=utf-8" }), `${fileBase(month)}_รายการรอบ.csv`);
       } else {

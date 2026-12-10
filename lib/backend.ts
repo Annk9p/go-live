@@ -10,6 +10,7 @@ import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, 
 import { holidayDates, holidayFromRow, validHoliday, type Holiday, type HolidayRow } from "./holidays";
 import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Announcement, type AnnouncementInput, type DevAnnouncementStore } from "./announcements";
 import { checkPublish, DEFAULT_APP_FROM, type PlanRow } from "./app-schedule";
+import { noteFromRow, validNote, type NoteRow, type ScheduleNote } from "./schedule-notes";
 import { dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 
 /** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
@@ -118,6 +119,7 @@ const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
 const DEV_HOLIDAYS = "live-schedule:dev-holidays";
 const DEV_PLAN = "live-schedule:dev-plan-drafts";
+const DEV_NOTES = "live-schedule:dev-schedule-notes";
 /** ฉบับร่างตารางที่แอดมินทำในแอป (supabase/020) */
 export interface PlanDraft { rows: PlanRow[]; shops: { id: string; platform: string; name: string }[]; members: { id: string; name: string; color: string }[]; updatedBy: string; updatedAt: string }
 type DraftRow = { rows: PlanRow[]; shops: PlanDraft["shops"]; members: PlanDraft["members"]; updated_by: string; updated_at: string };
@@ -403,6 +405,47 @@ export const backend = {
     const r = await rpc<{ row: HolidayRow }>("gl_holiday_save", { p_token: token, p_id: h.id ? Number(h.id) : null, p_from: clean.from, p_to: clean.to, p_name: clean.name, p_host_ids: clean.hostIds });
     if (!r.ok) return r;
     return { ok: true, holiday: holidayFromRow((r as { row: HolidayRow }).row) };
+  },
+
+  /** แถวรายละเอียดเหนือตาราง (supabase/021) · ทุกคนอ่านได้ · NOT_READY = ยังไม่ได้รัน 021 */
+  async scheduleNotes(from: string | null, to: string | null): Promise<Result<{ list: ScheduleNote[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (!devMe()) return { ok: false, error: "AUTH" };
+      return { ok: true, list: (storage.get<ScheduleNote[]>(DEV_NOTES) ?? []).filter((n) => (!from || n.to >= from) && (!to || n.from <= to)) };
+    }
+    const r = await rpc<{ rows: NoteRow[] }>("gl_schedule_notes_list", { p_token: token, p_from: from, p_to: to });
+    if (!r.ok) return r;
+    return { ok: true, list: (r as { rows: NoteRow[] }).rows.map(noteFromRow) };
+  },
+
+  /** แอดมิน: เพิ่ม (id ว่าง) หรือแก้รายการในแถวรายละเอียด */
+  async saveScheduleNote(n: Omit<ScheduleNote, "id"> & { id?: string }): Promise<Result<{ note: ScheduleNote }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    const clean = { platform: n.platform, from: n.from, to: n.to, text: n.text.trim(), color: n.color.toUpperCase() };
+    if (!validNote(clean)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const all = storage.get<ScheduleNote[]>(DEV_NOTES) ?? [];
+      if (n.id && !all.some((x) => x.id === n.id)) return { ok: false, error: "NOT_FOUND" };
+      const saved: ScheduleNote = { ...clean, id: n.id ?? String(Date.now()) };
+      storage.set(DEV_NOTES, n.id ? all.map((x) => (x.id === n.id ? saved : x)) : [...all, saved]);
+      return { ok: true, note: saved };
+    }
+    const r = await rpc<{ row: NoteRow }>("gl_schedule_note_save", { p_token: token, p_id: n.id ? Number(n.id) : null, p_platform: clean.platform, p_from: clean.from, p_to: clean.to, p_text: clean.text, p_color: clean.color });
+    if (!r.ok) return r;
+    return { ok: true, note: noteFromRow((r as { row: NoteRow }).row) };
+  },
+
+  /** แอดมิน: ลบรายการในแถวรายละเอียด */
+  async deleteScheduleNote(id: string): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      storage.set(DEV_NOTES, (storage.get<ScheduleNote[]>(DEV_NOTES) ?? []).filter((x) => x.id !== id));
+      return { ok: true };
+    }
+    return rpc("gl_schedule_note_delete", { p_token: token, p_id: Number(id) });
   },
 
   /** แอดมิน: ลบวันหยุดพิเศษ */
