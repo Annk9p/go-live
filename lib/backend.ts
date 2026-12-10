@@ -257,6 +257,11 @@ export const backend = {
     if (backendMode !== "supabase") return { ok: false, error: "NOT_READY" };
     return rpc("gl_push_subscribe", { p_token: token, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_ua: navigator.userAgent.slice(0, 300) });
   },
+  /** ส่งแจ้งเตือนทดสอบผ่านระบบจริงถึงเครื่องของตัวเอง (supabase/027) · ถึงภายใน 1 นาที */
+  async pushTest(): Promise<Result<{ devices: number }>> {
+    if (backendMode !== "supabase") return { ok: false, error: "NOT_READY" };
+    return rpc("gl_push_test", { p_token: token });
+  },
   async pushUnsubscribe(endpoint: string): Promise<Result> {
     if (backendMode !== "supabase") return { ok: true };
     return rpc("gl_push_unsubscribe", { p_token: token, p_endpoint: endpoint });

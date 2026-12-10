@@ -2,7 +2,7 @@
 // การ์ด "แจ้งเตือนเข้ามือถือ" ในหน้าโปรไฟล์ (supabase/025 + Edge Function gl-notify · อนุมัติ 2026-12-10)
 import { useEffect, useState } from "react";
 import { useLang } from "@/lib/i18n";
-import { errorText } from "@/lib/backend";
+import { backend, errorText } from "@/lib/backend";
 import { disablePush, enablePush, pushState, testNotification, type PushState } from "@/lib/push";
 import { useStore } from "@/lib/store";
 import { useToast } from "./ui";
@@ -27,6 +27,19 @@ export function PushSettings() {
     }
     setBusy(false);
   }
+  // ทดสอบผ่านระบบจริง (supabase/027) · ยังไม่ได้รัน 027 → ทดสอบแค่การแสดงผลบนเครื่องนี้
+  async function sendTest() {
+    setBusy(true);
+    const r = await backend.pushTest();
+    if (r.ok) toast("success", t("ส่งแล้ว — แจ้งเตือนจะเด้งภายใน 1 นาที (ปิดแอปไว้ก็ได้)", "Sent — it should arrive within a minute (you can close the app)"));
+    else if (r.error === "NOT_READY") {
+      const ok = await testNotification();
+      toast(ok ? "warning" : "danger", ok ? t("ทดสอบได้แค่บนเครื่องนี้ (ระบบส่งทดสอบยังไม่เปิด)", "Local test only (server test not set up yet)") : t("แสดงแจ้งเตือนไม่ได้", "Couldn't show a notification"));
+    } else if (r.error === "NOT_FOUND") toast("danger", t("ยังไม่พบเครื่องที่เปิดรับ — ปิดแล้วเปิดสวิตช์ใหม่", "No device registered — turn the switch off and on again"));
+    else if (r.error === "TOO_MANY") toast("warning", t("เพิ่งส่งไป รอสักครู่แล้วลองใหม่", "Just sent — wait a moment and try again"));
+    else toast("danger", errorText(r));
+    setBusy(false);
+  }
   const what = isAdmin
     ? t("MC ยังไม่ยืนยันเมื่อเลยเวลาเริ่ม 10 นาที · MC ยกเลิกรอบ · MC ขอคนแทน", "MC not confirmed 10 min after start · cancellations · cover requests")
     : me.isHost ? t("อีก 30 นาทีถึงเวลาไลฟ์แต่ยังไม่ยืนยัน · มีคนขอให้ไลฟ์แทน · มี Slot ว่างให้จอง", "30 min before an unconfirmed live · cover requests · open slots")
@@ -40,7 +53,7 @@ export function PushSettings() {
           <span className={`ls-switch${on ? " is-on" : ""}`}><input type="checkbox" role="switch" checked={on} disabled={busy || state === "denied"} aria-label={t("รับแจ้งเตือนบนเครื่องนี้", "Notify this device")} onChange={() => void flip()} /><i aria-hidden /></span>
         </label>
         {state === "denied" && <p className="ox-xs ls-push-note">{t("เครื่องนี้บล็อกการแจ้งเตือนของ GO LIVE ไว้ — เปิดอนุญาตในการตั้งค่าของเครื่อง/เบราว์เซอร์ แล้วกลับมาเปิดสวิตช์", "Notifications are blocked — allow them in device/browser settings, then come back")}</p>}
-        {on && <button type="button" className="ls-push-test" disabled={busy} onClick={() => void testNotification().then((ok) => { if (!ok) toast("danger", t("แสดงแจ้งเตือนไม่ได้", "Couldn't show a notification")); })}>{t("ทดสอบแจ้งเตือนบนเครื่องนี้", "Send a test notification")}</button>}
+        {on && <button type="button" className="ls-push-test" disabled={busy} onClick={() => void sendTest()}>{t("ส่งแจ้งเตือนทดสอบ", "Send a test notification")}</button>}
       </>}
   </div>;
 }
