@@ -377,8 +377,22 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     return r;
   }, []);
 
+  // MC ที่ปิดแพลตฟอร์ม (ตั้งที่โปรไฟล์ / แอดมินตั้งให้): ไม่แสดงข้อมูลของแพลตฟอร์มนั้นเลยทุกหน้า — รวมรอบของตัวเอง
+  // กรองเฉพาะการแสดงผลฝั่ง MC · แอดมิน (โหมดแอดมิน) เห็นครบเสมอ · ไม่เปลี่ยนข้อมูลบนเซิร์ฟเวอร์ สิทธิ์ หรือค่าคอม
+  const hiddenPf = useMemo(() => {
+    if (!view) return null;
+    const found = view.members.find((m) => m.id === view.currentUserId) ?? view.members[0];
+    const canAdmin = user.role === "ADMIN";
+    if (canAdmin && effectiveNavMode(canAdmin, !!found?.isHost, savedMode) === "admin") return null;
+    const on = enabledPlatforms(ownPlatforms === undefined ? user.platforms : ownPlatforms);
+    return on.length < ALL_PLATFORMS.length ? on : null;
+  }, [view, user.role, user.platforms, ownPlatforms, savedMode]);
+  const shown = useMemo(() => (view && hiddenPf
+    ? { ...view, schedules: view.schedules.filter((s) => hiddenPf.includes(s.platform)), shops: view.shops.filter((s) => hiddenPf.includes(s.platform)) }
+    : view), [view, hiddenPf]);
+
   const derived = useMemo(() => {
-    const db = view;
+    const db = shown;
     if (!db) return null;
     const shopsById = new Map(db.shops.map((s) => [s.id, s]));
     const membersById = new Map(db.members.map((m) => [m.id, m]));
@@ -396,11 +410,11 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
       conflicts: detectConflicts(db.schedules),
       hasDemo: db.schedules.some((s) => s.isDemo) || db.shops.some((s) => s.isDemo),
     };
-  }, [view, user, savedMode]);
+  }, [shown, user, savedMode]);
   const myPlatforms = useMemo(() => (derived?.isAdmin ? [...ALL_PLATFORMS] : enabledPlatforms(ownPlatforms === undefined ? user.platforms : ownPlatforms)), [derived?.isAdmin, ownPlatforms, user.platforms]);
 
-  if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, setAppMode, myPlatforms, setMyPlatforms, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  if (!shown || !derived) return <BootSkeleton />;
+  return <Ctx.Provider value={{ db: shown, ...derived, setAppMode, myPlatforms, setMyPlatforms, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

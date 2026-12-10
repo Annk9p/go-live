@@ -1609,6 +1609,23 @@ body { background: var(--g-page) fixed; }
   .ls-me-legacy.is-with-home > :not(#board):not(.ls-me-pending) { display: none; }
   .ls-me-legacy.is-with-home #board { width: 100%; max-width: 1100px; margin: 0 auto; }
 }
+/* ---------- ตารางไลฟ์ของฉัน (MC) บนคอมพิวเตอร์: หน้าแรกแบบ 2 คอลัมน์ + ตารางเต็มกว้างเท่ากัน ---------- */
+.ls-mc-home__main, .ls-mc-home__aside { display: contents; }
+@container main (min-width: 980px) {
+  .ls-mc-home { max-width: 1280px; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); align-items: start; column-gap: 20px; row-gap: 16px; }
+  .ls-mc-home > .ox-skeleton, .ls-mc-home__hello { grid-column: 1 / -1; }
+  .ls-mc-home__main, .ls-mc-home__aside { display: grid; gap: 16px; min-width: 0; align-content: start; }
+  .ls-mc-home__aside { position: sticky; top: 84px; }
+  .ls-mc-home__hello { padding: 6px 0 4px; }
+  .ls-mc-home__hello .ls-avatar { width: 60px; height: 60px; font-size: 22px; }
+  .ls-mc-home__identity h1 { font-size: 26px; }
+  .ls-mc-home__identity p { font-size: 13px; }
+  .ls-mc-card { padding: 20px; }
+  .ls-mc-home__section-head h2, .ls-mc-home__next-head h2 { font-size: 18px; }
+  .ls-mc-home__section-head a { font-size: 13px; }
+  .ls-me-legacy.is-with-home #board { max-width: 1280px; }
+  .ls-me-wrap { gap: 28px; }
+}
 @media (max-width: 767px) {
   .ls-me-legacy { display: none; }
   .ls-me-legacy.is-mobile-full { display: flex; }
@@ -3223,3 +3240,20 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 /* แถววันที่ (ตัวเลข): เทาเข้ม ตัวอักษรขาว · เสาร์-อาทิตย์สีเหลือง */
 .ls-plan-grid thead tr.ls-plan-daterow th { background: #1F2329; color: #FFFFFF; border-right-color: #3A3F47; border-bottom-color: #3A3F47; font-size: 12.5px; }
 .ls-plan-grid thead tr.ls-plan-daterow th.is-weekend { color: #FACC15; }
+
+/* ตารางจัดตาราง: กว้างเต็มหน้าต่าง (คอลัมน์วันที่เท่ากัน) + ย่อ-ขยาย (--pz) */
+.ls-plan-grid { table-layout: fixed; font-size: calc(11px * var(--pz, 1)); }
+.ls-plan-grid thead th { min-width: 0; height: calc(22px * var(--pz, 1)); }
+.ls-plan-grid__corner, .ls-plan-grid__note-label { min-width: 0 !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ls-plan-grid__corner { font-size: calc(13px * var(--pz, 1)); }
+.ls-plan-grid__note-label { font-size: calc(12px * var(--pz, 1)); }
+.ls-plan-grid__time { padding: 0 4px; overflow: hidden; }
+.ls-plan-cell { min-width: 0; max-width: none; height: calc(24px * var(--pz, 1)); font-size: calc(10.5px * var(--pz, 1)); }
+.ls-plan-grid thead tr.ls-plan-daterow th { font-size: calc(12.5px * var(--pz, 1)); }
+.ls-plan-note button { height: calc(24px * var(--pz, 1)); font-size: calc(11.5px * var(--pz, 1)); }
+.ls-plan-zoom { display: inline-flex; align-items: center; margin-left: auto; border: 1px solid var(--omnix-border); border-radius: 999px; background: var(--omnix-surface); overflow: hidden; }
+.ls-plan-zoom button { min-width: 36px; height: 32px; padding: 0 8px; border: 0; background: none; font: inherit; font-size: 17px; font-weight: 600; color: var(--omnix-fg); cursor: pointer; }
+.ls-plan-zoom button:hover:not(:disabled) { background: var(--omnix-surface-2); }
+.ls-plan-zoom button:disabled { color: var(--omnix-fg-muted); opacity: .45; cursor: default; }
+.ls-plan-zoom .ls-plan-zoom__val { min-width: 58px; font-size: 13px; border-left: 1px solid var(--omnix-border); border-right: 1px solid var(--omnix-border); }
+.ls-plan-zoom .ls-plan-zoom__fit { font-size: 13px; padding: 0 14px; border-left: 1px solid var(--omnix-border); }

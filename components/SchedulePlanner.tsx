@@ -23,8 +23,21 @@ import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit
 import { readXlsx, type ReadSheet } from "@/lib/xlsx-read";
 import { importCells, pickSheet } from "@/lib/schedule-import";
 import { parseCSV } from "@/lib/import";
+import { storage } from "@/lib/storage";
 
 const ERASE = "__erase__";
+/** ย่อ-ขยายตาราง (เก็บเฉพาะเครื่องนี้ — เป็นค่าการแสดงผล ไม่ใช่ข้อมูลตาราง) */
+const ZOOMS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
+const ZOOM_KEY = "live-schedule:plan-zoom";
+const COL_W = 52, TIME_W = 104;
+/** ความกว้างขั้นต่ำของตารางที่ระดับย่อ-ขยาย z (เกินหน้าต่าง = เลื่อนซ้ายขวา) */
+const gridMinWidth = (z: number, days: number) => Math.round(TIME_W * z) + days * Math.round(COL_W * z);
+const ZOOM_MIN = 0.6, ZOOM_MAX = 1.5;
+/** ระดับที่ใหญ่ที่สุดที่ตารางทั้งเดือนพอดีความกว้าง w (ละเอียดทีละ 1%) */
+function fitZoom(w: number, days: number): number {
+  for (let p = ZOOM_MAX * 100; p > ZOOM_MIN * 100; p--) if (gridMinWidth(p / 100, days) <= w) return p / 100;
+  return ZOOM_MIN;
+}
 type Host = { id: string; name: string; color: string };
 type ShopItem = { id: string; name: string; extra?: boolean };
 type Sel = { shopId: string; a: [number, number]; b: [number, number] }; // [คอลัมน์วันที่, ชั่วโมง]
@@ -87,6 +100,10 @@ export function SchedulePlanner() {
   const [noteEdit, setNoteEdit] = useState<{ note?: ScheduleNote; date: string } | null>(null);
   const [dayOffEdit, setDayOffEdit] = useState<DayOffInit | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [zoom, setZoomState] = useState(1);
+  const blocksRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { const z = storage.get<number>(ZOOM_KEY); if (typeof z === "number" && z >= ZOOM_MIN && z <= ZOOM_MAX) setZoomState(z); }, []);
+  const setZoom = (z: number) => { setZoomState(z); storage.set(ZOOM_KEY, z); };
 
   /** ถามยืนยันในแอป (แทน confirm ของเบราว์เซอร์) */
   const confirmAsk = useCallback((title: string, body: ReactNode, ok = "ยืนยัน", danger = false) =>
@@ -703,11 +720,20 @@ export function SchedulePlanner() {
         {editable && (diff.added.length > 0 || diff.removed.length > 0) && <span className="ls-plan-diff">เทียบกับที่เผยแพร่: <b className="is-add">+{diff.added.length}</b> <b className="is-del">−{diff.removed.length}</b></span>}
         {locks.size > 0 && <span className="ox-muted">ล็อก {locks.size} รอบ</span>}
         <span className="ls-plan-legend"><i className="is-work" />เวลางาน {String(WORK_HOUR_FROM).padStart(2, "0")}:00–{WORK_HOUR_TO}:00</span>
+        <span className="ls-plan-zoom" role="group" aria-label="ย่อ-ขยายตาราง">
+          <button type="button" aria-label="ย่อตาราง" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom([...ZOOMS].reverse().find((z) => z < zoom - 0.001) ?? ZOOM_MIN)}>−</button>
+          <button type="button" className="ls-plan-zoom__val ox-num" title="กลับเป็น 100%" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
+          <button type="button" aria-label="ขยายตาราง" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(ZOOMS.find((z) => z > zoom + 0.001) ?? ZOOM_MAX)}>+</button>
+          <button type="button" className="ls-plan-zoom__fit" title="ย่อ-ขยายให้เห็นครบทั้งเดือนในหน้าต่างนี้" onClick={() => {
+            const w = blocksRef.current?.querySelector<HTMLElement>(".ls-plan-scroll")?.clientWidth ?? (blocksRef.current?.clientWidth ?? 0) - 2;
+            setZoom(fitZoom(w, dates.length));
+          }}>พอดีจอ</button>
+        </span>
       </div>
 
-      <div className="ls-plan-blocks">
+      <div className="ls-plan-blocks" ref={blocksRef}>
         {shopList.map((shop) => (
-          <ShopBlock key={shop.id} platform={platform} shop={shop} dates={dates} cells={cells} colors={colors} hosts={hostsById} lockedCells={lockedCells} clashCells={clashCells}
+          <ShopBlock key={shop.id} zoom={zoom} platform={platform} shop={shop} dates={dates} cells={cells} colors={colors} hosts={hostsById} lockedCells={lockedCells} clashCells={clashCells}
             editable={editable} brushMode={!!brush} sel={sel && sel.shopId === shop.id ? rectOf(sel) : null} bands={bands}
             collapsed={collapsed.has(shop.id)} onToggle={() => setCollapsed((c) => { const n = new Set(c); if (n.has(shop.id)) n.delete(shop.id); else n.add(shop.id); return n; })}
             onDown={onCellDown} onTap={onCellTap} onEnter={onCellEnter} onDouble={onCellDouble} onClear={() => void clearAll(shop.id)}
@@ -783,8 +809,8 @@ export function SchedulePlanner() {
 let lastPointer = "mouse";
 
 /* ---------------- บล็อกร้าน (แถวรายละเอียด + แถวชั่วโมง × คอลัมน์วันที่) ---------------- */
-const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors, hosts, lockedCells, clashCells, editable, brushMode, sel, bands, collapsed, onToggle, onDown, onTap, onEnter, onDouble, onClear, onBand }: {
-  platform: PlatformCode; shop: ShopItem; dates: string[]; cells: PlanCells; colors: ReadonlyMap<string, { bg: string; fg: string; c: string }>; hosts: ReadonlyMap<string, Host>;
+const ShopBlock = memo(function ShopBlock({ zoom, platform, shop, dates, cells, colors, hosts, lockedCells, clashCells, editable, brushMode, sel, bands, collapsed, onToggle, onDown, onTap, onEnter, onDouble, onClear, onBand }: {
+  zoom: number; platform: PlatformCode; shop: ShopItem; dates: string[]; cells: PlanCells; colors: ReadonlyMap<string, { bg: string; fg: string; c: string }>; hosts: ReadonlyMap<string, Host>;
   lockedCells: ReadonlyMap<string, LockReason>; clashCells: ReadonlySet<string>; editable: boolean; brushMode: boolean; sel: Rect | null; bands: Band[];
   collapsed: boolean; onToggle: () => void; onDown: (k: string, host: string | undefined, shift: boolean) => void; onTap: (k: string, host: string | undefined) => void;
   onEnter: (k: string) => void; onDouble: (k: string, host: string | undefined) => void; onClear: () => void; onBand: (kind: NoteKind, item: BandItem | null, date: string) => void;
@@ -802,7 +828,10 @@ const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors
         {editable && hours > 0 && <Button size="sm" variant="ghost" onClick={onClear}>ล้างร้านนี้</Button>}
       </header>
       {!collapsed && <div className="ls-plan-scroll">
-        <table className={`ls-plan-grid${brushMode ? " is-brush" : ""}`} data-export-grid>
+        {/* กว้างเต็มหน้าต่าง · แคบกว่าขั้นต่ำตามระดับย่อ-ขยาย = เลื่อนซ้ายขวา */}
+        <table className={`ls-plan-grid${brushMode ? " is-brush" : ""}`} data-export-grid
+          style={{ width: `max(100%, ${gridMinWidth(zoom, dates.length)}px)`, ["--pz" as string]: zoom }}>
+          <colgroup><col style={{ width: Math.round(TIME_W * zoom) }} />{dates.map((d) => <col key={d} />)}</colgroup>
           <thead>
             {bands.flatMap((band) => (band.lanes.length ? band.lanes : [[]]).map((lane, li) => {
               const dayoff = band.kind === "DAYOFF";

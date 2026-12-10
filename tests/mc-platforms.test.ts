@@ -12,7 +12,7 @@ test("แพลตฟอร์มที่ MC ไลฟ์: ค่าว่า�
   assert.equal(togglePlatform(["SHOPEE"], "SHOPEE"), null);
   assert.deepEqual(togglePlatform(["TIKTOK"], "SHOPEE"), ["SHOPEE", "TIKTOK"]);
   assert.equal(showsSlot(["SHOPEE"], "host_a", { hostId: "host_b", platform: "TIKTOK" }), false);
-  assert.equal(showsSlot(["SHOPEE"], "host_a", { hostId: "host_a", platform: "TIKTOK" }), true);
+  assert.equal(showsSlot(["SHOPEE"], "host_a", { hostId: "host_a", platform: "TIKTOK" }), false); // ปิดแล้ว = ไม่แสดงแม้เป็นรอบของตัวเอง
   assert.equal(showsSlot(["SHOPEE"], "host_a", { hostId: "host_b", platform: "SHOPEE" }), true);
 });
 

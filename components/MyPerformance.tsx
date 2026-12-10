@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { backend } from "@/lib/backend";
-import { DEFAULT_SCHEDULE, WORK_DAYS_SHORT, fmtClock, type WorkSchedule } from "@/lib/commission";
+import { DEFAULT_SCHEDULE, WORK_DAYS_SHORT, fmtClock, type McType, type WorkSchedule } from "@/lib/commission";
 import { fmtBaht } from "@/lib/live-report";
 import { monthRange, performance, performanceCsv, rangeDays, type DateRange, type PlatformFilter, type PrevRange, type Session, type WorkTimeFilter } from "@/lib/performance";
 import { addDays, addMonths, dayIndex, fmtD, fmtDY, fmtMonthName, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
@@ -56,7 +56,7 @@ function rangeLabel(r: RangeSel, today: string): string {
 }
 
 export function MyPerformance() {
-  const { db, me, shopsById, canSeeSales } = useStore();
+  const { db, me, shopsById, canSeeSales, myPlatforms } = useStore();
   const today = todayBangkok();
   const cur = today.slice(0, 7);
   const qMonth = useSearchParams().get("month");
@@ -65,7 +65,7 @@ export function MyPerformance() {
   const [workTime, setWorkTime] = useState<WorkTimeFilter>("ALL");
   const [showAll, setShowAll] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
-  const [sched, setSched] = useState<{ s: WorkSchedule; state: "loading" | "ready" | "fallback" }>({ s: DEFAULT_SCHEDULE, state: "loading" });
+  const [sched, setSched] = useState<{ s: WorkSchedule; type: McType; state: "loading" | "ready" | "fallback" }>({ s: DEFAULT_SCHEDULE, type: "INTERNAL", state: "loading" });
   const reportRef = useRef<HTMLDivElement>(null);
 
   // ตารางเวลาทำงานของ MC คนนี้ (ตั้งโดยแอดมิน · supabase/016) — ไม่ hardcode ในหน้านี้
@@ -74,15 +74,15 @@ export function MyPerformance() {
     void backend.commission().then((r) => {
       if (!alive) return;
       const p = r.ok ? r.profiles[me.id] : undefined;
-      setSched(p ? { s: p.schedule, state: "ready" } : { s: DEFAULT_SCHEDULE, state: "fallback" });
+      setSched(p ? { s: p.schedule, type: p.type, state: "ready" } : { s: DEFAULT_SCHEDULE, type: "INTERNAL", state: "fallback" });
     });
     return () => { alive = false; };
   }, [me.id]);
 
   const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
-  const p = useMemo(() => performance(db.schedules, { meId: me.id, range, sched: sched.s, nowAbs, platform, workTime }),
+  const p = useMemo(() => performance(db.schedules, { meId: me.id, range, sched: sched.s, type: sched.type, nowAbs, platform, workTime }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [db.schedules, me.id, range, sched.s, platform, workTime]);
+    [db.schedules, me.id, range, sched.s, sched.type, platform, workTime]);
   const shopName = (s: Schedule) => shopsById.get(s.shopId)?.name ?? s.shopName;
   const showSales = canSeeSales(me.id);
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => addMonths(cur, -i)), [cur]);
@@ -112,15 +112,15 @@ export function MyPerformance() {
 
       <div className="ls-perf__filters">
         {/* แพลตฟอร์ม: การ์ดแยก 3 ใบ (เด่นกว่า) */}
-        <div className="ls-perf-plat" role="radiogroup" aria-label="แพลตฟอร์ม">
-          {(["ALL", "SHOPEE", "TIKTOK"] as const).map((k) => (
+        {myPlatforms.length > 1 && <div className="ls-perf-plat" role="radiogroup" aria-label="แพลตฟอร์ม">
+          {(["ALL", ...myPlatforms] as const).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={platform === k} className={`ls-perf-plat__btn is-${k.toLowerCase()}${platform === k ? " is-on" : ""}`} onClick={() => { setPlatform(k); setShowAll(false); }}>
               {platform === k && <span className="ls-perf-plat__check" aria-hidden><Check size={14} /></span>}
               <span className="ls-perf-plat__ico" aria-hidden>{k === "ALL" ? <Layers size={28} /> : <PlatformMark platform={k} size={30} />}</span>
               <span className="ls-perf-plat__name">{PF_LABEL[k]}</span>
             </button>
           ))}
-        </div>
+        </div>}
         {/* ช่วงเวลางาน: แถบ segmented ยาวเต็มความกว้าง ไม่มีกรอบ ไม่มีไอคอน */}
         <div className="ls-perf-seg is-work" role="radiogroup" aria-label="ช่วงเวลางาน">
           {(["ALL", "IN", "OUT"] as const).map((k) => (
@@ -130,7 +130,7 @@ export function MyPerformance() {
           ))}
         </div>
         <p className="ls-perf__sched">
-          <InfoCircle size={15} />เวลางานของคุณ: {WORK_DAYS_SHORT[sched.s.days]} {fmtClock(sched.s.start)}–{fmtClock(sched.s.end)} น.
+          <InfoCircle size={15} />{sched.type === "FREELANCE" ? "MC นอก: ทุกรอบนับเป็นนอกเวลางาน" : <>เวลางานของคุณ: {WORK_DAYS_SHORT[sched.s.days]} {fmtClock(sched.s.start)}–{fmtClock(sched.s.end)} น. · วันหยุดนับนอกเวลาทั้งวัน</>}
           {sched.state === "fallback" && " (ค่าเริ่มต้น)"}{sched.state === "loading" && " · กำลังโหลด…"}
         </p>
       </div>
@@ -175,7 +175,7 @@ export function MyPerformance() {
       <section className="ls-perf-card">
         <h2><BarChart size={20} />สรุปตามแพลตฟอร์ม</h2>
         <ul className="ls-perf-pf">
-          {(["SHOPEE", "TIKTOK"] as const).filter((k) => platform === "ALL" || platform === k).map((k) => {
+          {myPlatforms.filter((k) => platform === "ALL" || platform === k).map((k) => {
             const x = p.byPlatform[k];
             return <li key={k}>
               <button type="button" onClick={() => setPlatform(platform === k ? "ALL" : k)} aria-label={platform === k ? "ดูทุกแพลตฟอร์ม" : `ดูเฉพาะ ${PF_LABEL[k]}`}>

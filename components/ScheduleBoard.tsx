@@ -59,7 +59,7 @@ function useIsMobile() {
 const HOURS = Array.from({ length: 25 }, (_, i) => i);
 
 export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, initialHost, hostScope = "all", initialDate, initialOpen, defaultView = "overview", initialView, mobileViews = ["overview", "calendar", "list"], hideConflicts = false, forceMobile = false, hideHostStat = false }: BoardProps) {
-  const { db, membersById, shopsById, conflicts, schedulesById, isAdmin, hiddenShops } = useStore();
+  const { db, membersById, shopsById, conflicts, schedulesById, isAdmin, hiddenShops, myPlatforms } = useStore();
   // ร้านที่แอดมินซ่อน: พนักงานไม่เห็นในหน้าตารางรวม/หน้าร้าน (ตารางไลฟ์ของฉันยังเห็นรอบของตัวเอง)
   const shopVisible = useCallback((id: string) => isAdmin || pageKey === "me" || !hiddenShops.has(id), [isAdmin, pageKey, hiddenShops]);
   const { schedules } = useVisibility();
@@ -218,11 +218,11 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       <div id={`filters-${pageKey}`} className={`ox-filter-bar ls-filter-bar ls-filter-card${filtersOpen ? " is-open" : ""}`} role="group" aria-label="ตัวกรองข้อมูล">
         <div className="ls-filter-card__head"><Filter size={18} /><strong>ตัวกรองข้อมูล</strong></div>
         <div className="ls-filter-card__row">
-          {show.platform && (
+          {show.platform && myPlatforms.length > 1 && (
             <label className="ls-filter-field"><span className="ox-label">Platform</span>
               <select className="ox-control" value={platform} onChange={(e) => { const v = e.target.value as PlatformCode | "ALL"; setPlatform(v); setShops((x) => x.filter((id) => v === "ALL" || shopsById.get(id)?.platform === v)); }}>
                 <option value="ALL">ทั้งหมด</option>
-                {PLATFORMS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+                {PLATFORMS.filter((p) => myPlatforms.includes(p.code)).map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
               </select>
             </label>
           )}

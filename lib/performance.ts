@@ -8,7 +8,7 @@
 import type { PlatformCode, Schedule } from "./types.ts";
 import { absInterval, addDays, addMonths, dayIndex, daysInMonth } from "./time.ts";
 import { countedMinutes, ownerOf, slotMinutes } from "./live-report.ts";
-import { isInWorkHours, type WorkSchedule } from "./commission.ts";
+import { inWorkHoursFor, type McType, type WorkSchedule } from "./commission.ts";
 
 export type PlatformFilter = "ALL" | PlatformCode;
 export type WorkTimeFilter = "ALL" | "IN" | "OUT";
@@ -74,7 +74,7 @@ const passPlatform = (s: Schedule, p: PlatformFilter) => p === "ALL" || s.platfo
 const passWorkTime = (inHours: boolean, w: WorkTimeFilter) => w === "ALL" || (w === "IN") === inHours;
 
 /** ในเวลางานหรือไม่: ค่าที่ฐานข้อมูลใช้คิดค่าคอม (ตามตารางของคนที่ไลฟ์) ถ้ามี · ไม่มีใช้ตารางเวลาทำงานของ MC */
-export const inHoursOf = (s: Schedule, sched: WorkSchedule) => s.report?.commissionInHours ?? isInWorkHours(s.date, s.startTime, sched);
+export const inHoursOf = (s: Schedule, sched: WorkSchedule, type: McType = "INTERNAL") => s.report?.commissionInHours ?? inWorkHoursFor(type, s.date, s.startTime, sched);
 
 /** ชีตยกเลิกรอบเอง (ไม่ใช่ MC ยกเลิกผ่านแอป / บันทึกผลว่ายกเลิก) — ไม่นับเป็นรอบจอง */
 const sheetCancelled = (s: Schedule) => s.status === "CANCELLED" && !s.action?.cancelKind && s.report?.status !== "CANCELLED";
@@ -97,7 +97,7 @@ const pctOf = (n: number, base: number): number | null => (base ? (n / base) * 1
 export const deltaPct = (cur: number, prev: number): number | null => (prev ? ((cur - prev) / prev) * 100 : null);
 
 /** รอบที่ฉันไลฟ์ (ของตัวเอง + จองเพิ่ม + รับแทน) ในช่วงวันที่นั้น ไม่รวมที่ยกเลิก · แยกจบแล้ว/ยังไม่ถึง */
-function liveSessions(all: Schedule[], meId: string, range: DateRange, sched: WorkSchedule, nowAbs: number) {
+function liveSessions(all: Schedule[], meId: string, range: DateRange, sched: WorkSchedule, nowAbs: number, type: McType) {
   const done: Session[] = [], upcoming: Schedule[] = [];
   for (const s of all) {
     if (!inRange(s, range) || s.hostId !== meId || s.status === "CANCELLED" || s.isDemo) continue;
@@ -105,7 +105,7 @@ function liveSessions(all: Schedule[], meId: string, range: DateRange, sched: Wo
     if (!ended && !s.report) { upcoming.push(s); continue; }
     const owner = ownerOf(s);
     done.push({
-      s, inHours: inHoursOf(s, sched),
+      s, inHours: inHoursOf(s, sched, type),
       minutes: (s.report && countedMinutes(s, s.report)) ?? slotMinutes(s),
       sales: s.report?.sales ?? null,
       commission: s.report?.commission ?? null,
@@ -116,12 +116,13 @@ function liveSessions(all: Schedule[], meId: string, range: DateRange, sched: Wo
 }
 
 /** range = ช่วงวันที่ที่เลือก (หรือส่ง month = ทั้งเดือน) */
-export function performance(all: Schedule[], o: { meId: string; range?: DateRange; month?: string; sched: WorkSchedule; nowAbs: number; platform: PlatformFilter; workTime: WorkTimeFilter }): Performance {
+export function performance(all: Schedule[], o: { meId: string; range?: DateRange; month?: string; sched: WorkSchedule; type?: McType; nowAbs: number; platform: PlatformFilter; workTime: WorkTimeFilter }): Performance {
   const { meId, sched, nowAbs, platform, workTime } = o;
+  const type = o.type ?? "INTERNAL";
   const range = o.range ?? monthRange(o.month!);
   const pass = (s: Schedule, inHours: boolean) => passPlatform(s, platform) && passWorkTime(inHours, workTime);
 
-  const { done, upcoming } = liveSessions(all, meId, range, sched, nowAbs);
+  const { done, upcoming } = liveSessions(all, meId, range, sched, nowAbs, type);
   const sessions = done.filter((x) => pass(x.s, x.inHours)).sort((a, b) => absInterval(b.s)[0] - absInterval(a.s)[0]);
   const totals = emptyTotals(), inHours = emptyTotals(), outHours = emptyTotals();
   const byPlatform = { SHOPEE: { ...emptyTotals(), share: null as number | null }, TIKTOK: { ...emptyTotals(), share: null as number | null } };
@@ -131,9 +132,9 @@ export function performance(all: Schedule[], o: { meId: string; range?: DateRang
   // ช่วงก่อนหน้า (ตัวกรองเดียวกัน) — เทียบยอดขายและค่าคอม
   const prevRange = prevRangeOf(range);
   const prev = emptyTotals();
-  for (const x of liveSessions(all, meId, prevRange, sched, nowAbs).done) if (pass(x.s, x.inHours)) add(prev, x);
+  for (const x of liveSessions(all, meId, prevRange, sched, nowAbs, type).done) if (pass(x.s, x.inHours)) add(prev, x);
 
-  const base = confirmedBase(all, meId, range).filter((s) => pass(s, inHoursOf(s, sched)));
+  const base = confirmedBase(all, meId, range).filter((s) => pass(s, inHoursOf(s, sched, type)));
   const cancelledList = base.filter((s) => isCancelEvent(s, meId));
   const noShow = cancelledList.filter((s) => s.action?.cancelKind === "NO_SHOW").length;
   const partial = sessions.filter((x) => x.s.report?.status === "PARTIAL").length;

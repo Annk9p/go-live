@@ -27,7 +27,7 @@ const REASON_EN: Record<ConflictReason, string> = { HOST: "Same MC, overlapping 
 const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
 
 export function HomeDashboard() {
-  const { db, conflicts, membersById, reportsState } = useStore();
+  const { db, conflicts, membersById, reportsState, myPlatforms } = useStore();
   const { today, nowAbs } = useNow();
   const router = useRouter();
   const sync = useSystemStatus();
@@ -44,7 +44,7 @@ export function HomeDashboard() {
   return (
     <>
       <PageHead icon={<Live />} title={t("ภาพรวมการไลฟ์", "Live overview")} desc={<>{t("ศูนย์ควบคุมการไลฟ์ · วันนี้", "Live control center · Today,")} {fmtLongIn(lang, today)}</>}>
-        <PlatformSegment value={pf} onChange={setPf} />
+        {myPlatforms.length > 1 && <PlatformSegment value={pf} onChange={setPf} />}
       </PageHead>
 
       <div className="ls-kpis has-conflict ls-home-kpis">
@@ -128,7 +128,7 @@ export function HomeDashboard() {
             <h2 id="home-pf-h">{t("สถานะ Platform วันนี้", "Platforms today")}</h2>
           </header>
           <ul className="ls-home-list">
-            {o.byPlatform.map((x) => {
+            {o.byPlatform.filter((x) => myPlatforms.includes(x.platform)).map((x) => {
               const p = platformByCode(x.platform);
               const pctDone = x.planned ? Math.round((x.done / x.planned) * 100) : 0;
               return (

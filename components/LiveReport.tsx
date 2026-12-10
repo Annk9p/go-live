@@ -96,7 +96,7 @@ function CommissionPreview({ s, liveHostId, sales, claim, onClaim }: { s: Schedu
         {res.bonus > 0 && <span className="ls-commission__tag is-bonus">พิเศษ +{fmtRate(res.bonus)}</span>}
         <span>
           {PLATFORMS.find((p) => p.code === s.platform)?.name ?? s.platform} · {MC_TYPE_LABEL[type]} · เริ่ม {DAY_SHORT[weekday(s.date)]} {s.startTime}
-          {type === "INTERNAL" && <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</>}
+          {type === "INTERNAL" ? <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</> : <> · MC นอกนับนอกเวลาทุกรอบ</>}
         </span>
       </div>
       {!res.inHours && rule.tierAt > 0 && (

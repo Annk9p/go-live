@@ -10,7 +10,7 @@ export function useVisibility() {
   return useMemo(() => {
     const restricted = !isAdmin && db.settings.employeeTeamView === "OWN_SHOPS";
     const ownShops = new Set(db.schedules.filter((s) => s.hostId === me.id).map((s) => s.shopId));
-    // MC ที่ปิดบางแพลตฟอร์ม (supabase/023): ไม่เห็นรอบ/ร้านของแพลตฟอร์มนั้น ยกเว้นรอบของตัวเอง
+    // MC ที่ปิดบางแพลตฟอร์ม (supabase/023): ไม่เห็นรอบ/ร้านของแพลตฟอร์มนั้นเลย (lib/store กรองไว้แล้ว · กรองซ้ำที่นี่กันพลาด)
     const schedules = db.schedules.filter((s) => (!restricted || ownShops.has(s.shopId)) && (isAdmin || showsSlot(myPlatforms, me.id, s)));
     const shops = db.shops
       .filter((s) => (isAdmin ? true : s.active && !hiddenShops.has(s.id) && (myPlatforms.includes(s.platform) || ownShops.has(s.id))) && (!restricted || ownShops.has(s.id)))

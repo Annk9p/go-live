@@ -192,7 +192,7 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
                     return (
                       <tr key={t}>
                         <th scope="row"><span className={`ls-mctype is-${t.toLowerCase()}`}>{MC_TYPE_LABEL[t]}</span></th>
-                        <td>{pct(ruleKey(p, t, "in"), `${label} ในเวลางาน %`)}</td>
+                        <td>{t === "INTERNAL" ? pct(ruleKey(p, t, "in"), `${label} ในเวลางาน %`) : <span className="ox-xs ox-muted">ไม่ใช้ · นับนอกเวลาทุกรอบ</span>}</td>
                         <td>{pct(ruleKey(p, t, "out"), `${label} นอกเวลางาน %`)}</td>
                         {showTier && <>
                           <td>{baht(tk, `${label} ยอดขายตั้งแต่ (บาท · 0 = ไม่มีขั้น)`)}</td>
@@ -205,7 +205,7 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
               </table>
             </div>
             <ul className="ls-set-rules">
-              <li>ในเวลา / นอกเวลา ดูจากวันและเวลาเริ่ม slot เทียบกับวัน-เวลางานของ MC คนที่ไลฟ์ · วันหยุดและวันหยุดพิเศษ = นอกเวลาทั้งวัน</li>
+              <li>ในเวลา / นอกเวลา นับเฉพาะ MC ใน: ดูจากวันและเวลาเริ่ม slot เทียบกับวัน-เวลางานของคนนั้น · วันที่ไม่ใช่วันทำงาน (เช่น ส.–อา. ของคนที่ทำ จ–ศ) และวันหยุดพิเศษ = นอกเวลาทั้งวัน · MC นอก = นอกเวลาทุกรอบ</li>
               {MC_TYPES.filter((t) => num(ruleKey(p, t, "tierAt")) > 0).map((t) => (
                 <li key={t}>{MC_TYPE_LABEL[t]}: นอกเวลาและยอดตั้งแต่ <b className="ox-num">฿{num(ruleKey(p, t, "tierAt")).toLocaleString("th-TH")}</b> ขึ้นไป (รวมยอดเท่ากับพอดี) ได้ <b className="ox-num">{fmtRate(num(ruleKey(p, t, "outHigh")))}</b> ของยอดทั้งรอบ</li>
               ))}

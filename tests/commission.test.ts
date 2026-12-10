@@ -138,3 +138,17 @@ test("แปลงไป-กลับกับ gl_settings · ค่าผิด
   assert.equal(x.bonusStart, 600);
   assert.equal(Object.keys(configToSettings(c)).length, 20);
 });
+
+test("ในเวลานับเฉพาะ MC ใน · MC นอกนอกเวลาทุกรอบ · วันที่ไม่ใช่วันทำงาน (ส.–อา. ของคน จ–ศ) นอกเวลาทั้งวัน", () => {
+  // ตั้งอัตรา MC นอก ในเวลา ≠ นอกเวลา เพื่อให้เห็นผล
+  const cfg = { ...c, rules: { ...c.rules, TIKTOK: { ...c.rules.TIKTOK, FREELANCE: { in: 2, out: 5, outHigh: 5, tierAt: 0 } } } };
+  const fr = commissionFor(tt("10:00", "12:00"), 1000, "FREELANCE", cfg, monFri)!;
+  assert.equal(fr.inHours, false);
+  assert.equal(fr.baseRate, 5);
+  const inn = commissionFor(tt("10:00", "12:00"), 1000, "INTERNAL", cfg, monFri)!;
+  assert.equal(inn.inHours, true);
+  // คนที่ทำ จ–ศ: เสาร์/อาทิตย์ทุกช่วงเวลา = นอกเวลา · คนที่ทำ จ–ส: เสาร์ในเวลางาน = ในเวลา
+  for (const d of [SAT, SUN]) for (const h of ["00:00", "08:00", "10:00", "15:59", "20:00"]) assert.equal(commissionFor(tt(h, "23:00", d), 1000, "INTERNAL", cfg, monFri)!.inHours, false, `${d} ${h}`);
+  assert.equal(commissionFor(tt("10:00", "12:00", SAT), 1000, "INTERNAL", cfg, monSat)!.inHours, true);
+  assert.equal(commissionFor(tt("10:00", "12:00", SUN), 1000, "INTERNAL", cfg, monSat)!.inHours, false);
+});

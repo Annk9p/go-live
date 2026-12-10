@@ -159,6 +159,9 @@ export function workHoursReason(date: string, startTime: string, s: WorkSchedule
 export const WORK_REASON_LABEL: Record<WorkHoursReason, string> = { IN: "ในเวลางาน", DAY_OFF: "วันหยุด", HOLIDAY: "วันหยุดพิเศษ", BEFORE: "ก่อนเวลางาน", AFTER: "หลังเวลางาน" };
 /** ในเวลาทำงานของ MC หรือไม่ */
 export const isInWorkHours = (date: string, startTime: string, s: WorkSchedule) => workHoursReason(date, startTime, s) === "IN";
+/** ในเวลา/นอกเวลาสำหรับค่าคอม: นับ "ในเวลา" เฉพาะ MC ใน ตามวัน-เวลางานของคนนั้น · MC นอก = นอกเวลาทุกรอบ (supabase/029) */
+export const inWorkHoursFor = (type: McType, date: string, startTime: string, s: WorkSchedule) =>
+  type === "INTERNAL" && isInWorkHours(date, startTime, s);
 
 /** slot อยู่ในช่วงค่าคอมพิเศษทั้ง slot หรือไม่ (เช่น 08:00–00:00) */
 export function inBonusWindow(startTime: string, endTime: string, c: Pick<CommissionConfig, "bonusStart" | "bonusEnd">) {
@@ -193,7 +196,7 @@ export function commissionFor(
 ): CommissionResult | null {
   if (sales == null || !Number.isFinite(sales)) return null;
   const r = c.rules[slot.platform]?.[type] ?? DEFAULT_CONFIG.rules[slot.platform][type];
-  const inHours = isInWorkHours(slot.date, slot.startTime, sched);
+  const inHours = inWorkHoursFor(type, slot.date, slot.startTime, sched);
   const tier = !inHours && r.tierAt > 0 && sales >= r.tierAt;
   const baseRate = inHours ? r.in : tier ? r.outHigh : r.out;
   const bonus = bonusApproved && bonusEligible(slot, c) ? c.bonus[slot.platform] : 0;

@@ -67,6 +67,8 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
     </header>
 
     {!view || !today || nowAbs === null ? <div className="ox-skeleton" style={{ height: 220 }} /> : <>
+      {/* คอมพิวเตอร์: 2 คอลัมน์ (งานไลฟ์ซ้าย · ประกาศ/ยอดขายขวา) · มือถือ: คอลัมน์ทิ้งโครง (display: contents) ลำดับเดิมตามสเปก */}
+      <div className="ls-mc-home__main">
       {/* 2. สรุปงานวันนี้ */}
       <section className="ls-mc-card ls-mc-home__summary" aria-labelledby="mc-summary-h">
         <div className="ls-mc-home__section-head">
@@ -137,6 +139,8 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
         </ul>}
       </section>
 
+      </div>
+      <div className="ls-mc-home__aside">
       {/* 5. ประกาศที่ยังไม่รับทราบ (supabase/012-announcements.sql) — เปิดอ่านไม่ถือว่ารับทราบ ต้องกดปุ่มรับทราบ */}
       <section className="ls-mc-card ls-mc-home__announcements" aria-labelledby="mc-ann-h">
         <div className="ls-mc-home__section-head">
@@ -162,10 +166,11 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
             {pending.length > ANN_LIMIT && <Link className="ls-mc-home__ann-more" href="/announcements">{t(`ยังไม่รับทราบอีก ${pending.length - ANN_LIMIT} ประกาศ`, `${pending.length - ANN_LIMIT} more to acknowledge`)}<ChevronRight size={16} /></Link>}
           </div>}
       </section>
-      {openAnn && <AnnouncementModal a={openAnn} onClose={() => setOpenAnn(null)} onChanged={() => void ann.reload()} />}
 
       {/* 6. ยอดขายของฉัน (เห็นเฉพาะตัวเอง): ยอดรวม + ค่าคอมรวมของเดือนที่เลือก · กดไปหน้าผลงาน */}
       <HomeSalesCard mine={mine} today={today} />
+      </div>
+      {openAnn && <AnnouncementModal a={openAnn} onClose={() => setOpenAnn(null)} onChanged={() => void ann.reload()} />}
 
       {statList && <TodayListModal kind={statList} slots={view.today} nowAbs={nowAbs} shopName={shopName} onClose={() => setStatList(null)} onOpen={(id) => { setStatList(null); onOpen(id); }} />}
     </>}

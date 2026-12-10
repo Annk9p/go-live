@@ -14,7 +14,7 @@ import { EventModal } from "./ScheduleBoard";
 type Sort = "minutes" | "count" | "partial";
 
 export function TeamSummary() {
-  const { db, mcStartOf } = useStore();
+  const { db, mcStartOf, myPlatforms } = useStore();
   const today = todayBangkok();
   const [preset, setPreset] = useState<RangePreset>("month");
   const [[from, to], setRange] = useState<[string, string]>(() => presetRange("month", today));
@@ -61,7 +61,7 @@ export function TeamSummary() {
         <label className="ls-filter-field"><span className="ox-label">Platform</span>
           <select className="ox-control" value={platform} onChange={(e) => setPlatform(e.target.value as PlatformCode | "ALL")}>
             <option value="ALL">ทั้งหมด</option>
-            {PLATFORMS.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
+            {PLATFORMS.filter((p) => myPlatforms.includes(p.code)).map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
           </select>
         </label>
         <span className="ox-filter-bar__spacer" />

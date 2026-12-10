@@ -1,4 +1,5 @@
 // แพลตฟอร์มที่ MC ไลฟ์ (supabase/023) — ใช้กรองการแสดงผลฝั่ง MC เท่านั้น ไม่เปลี่ยนสิทธิ์/กฎการจอง/ค่าคอม
+// ปิดแพลตฟอร์ม = ไม่แสดงข้อมูลของแพลตฟอร์มนั้นเลยทุกหน้า รวมรอบของตัวเอง (กรองที่ lib/store)
 import type { PlatformCode } from "./types";
 
 export const ALL_PLATFORMS: readonly PlatformCode[] = ["SHOPEE", "TIKTOK"];
@@ -15,6 +16,6 @@ export function togglePlatform(current: readonly PlatformCode[], p: PlatformCode
   return next.length ? next : null;
 }
 
-/** MC เห็นรอบนี้ไหม: รอบของตัวเองเห็นเสมอ · รอบคนอื่นเห็นเฉพาะแพลตฟอร์มที่เปิด */
-export const showsSlot = (platforms: readonly PlatformCode[], meId: string, s: { hostId: string; platform: PlatformCode }) =>
-  s.hostId === meId || platforms.includes(s.platform);
+/** MC เห็นรอบนี้ไหม: เฉพาะแพลตฟอร์มที่เปิด (รอบของตัวเองในแพลตฟอร์มที่ปิดก็ไม่แสดง) */
+export const showsSlot = (platforms: readonly PlatformCode[], _meId: string, s: { hostId: string; platform: PlatformCode }) =>
+  platforms.includes(s.platform);
