@@ -1,28 +1,29 @@
 "use client";
 // ตั้งค่าระบบ (แอดมิน) — แท็บ 5 หมวด แสดงทีละหมวด
-// การซิงก์ข้อมูล · สิทธิ์การมองเห็นของ MC · การแสดงผลตาราง · กติกาไลฟ์ · ค่าคอมมิชชัน MC
+// การซิงก์ข้อมูล · สิทธิ์การมองเห็นของ MC · การแสดงผลตาราง · กติกาไลฟ์ · วันหยุด · ค่าคอมมิชชัน MC
 // - ที่เก็บค่าเหมือนเดิมทุกหมวด: Auto Sync / ช่วงเวลาตาราง = ในเบราว์เซอร์ (db.settings) · กติกาไลฟ์ / ค่าคอม = ฐานข้อมูล (gl_settings)
 // - แต่ละแท็บมีแถบบันทึกของตัวเอง · มีค่าที่ยังไม่บันทึก → เตือนก่อนเปลี่ยนแท็บ / ออกจากหน้า
 import Link from "next/link";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Calendar, Check, Cog, Group, Sync, Time, X } from "@/components/icons";
+import { Calendar, CalendarWeek, Check, Cog, Group, Sync, Time, X } from "@/components/icons";
 import { useStore } from "@/lib/store";
 import { fmtTs } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, Field, PageHead, Toggle, useAction, useToast } from "@/components/ui";
 import { useReportRules } from "@/components/LiveReport";
-import { CommissionTab } from "@/components/CommissionSettings";
+import { CommissionTab, HolidaysTab } from "@/components/CommissionSettings";
 import { useSystemStatus } from "@/components/AppShell";
 import { SaveBar, SettingsBox, SettingsPanel, WalletIcon } from "@/components/SettingsKit";
 import { backend, errorText, RULE_KEYS } from "@/lib/backend";
 import { fmtMin, requiredMinutes, type ReportRules } from "@/lib/live-report";
 
-type TabId = "sync" | "visibility" | "display" | "rules" | "commission";
+type TabId = "sync" | "visibility" | "display" | "rules" | "holidays" | "commission";
 const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
   { id: "sync", label: "การซิงก์ข้อมูล", icon: <Sync size={20} /> },
   { id: "visibility", label: "สิทธิ์การมองเห็นของ MC", icon: <Group size={20} /> },
   { id: "display", label: "การแสดงผลตาราง", icon: <Calendar size={20} /> },
   { id: "rules", label: "กติกาไลฟ์", icon: <Time size={20} /> },
+  { id: "holidays", label: "วันหยุด", icon: <CalendarWeek size={20} /> },
   { id: "commission", label: "ค่าคอมมิชชัน MC", icon: <WalletIcon size={20} /> },
 ];
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
@@ -83,6 +84,7 @@ function Settings() {
       {tab === "visibility" && <VisibilityTab />}
       {tab === "display" && <DisplayTab onDirty={onDirty} />}
       {tab === "rules" && <RulesTab onDirty={onDirty} />}
+      {tab === "holidays" && <HolidaysTab />}
       {tab === "commission" && <CommissionTab onDirty={onDirty} />}
       <AuditLog />
     </>
@@ -264,16 +266,22 @@ function DisplayTab({ onDirty }: { onDirty(d: boolean): void }) {
 }
 
 /* ---------- 4. กติกาไลฟ์ (gl_settings · มีผลกับทุกคนทันที) ---------- */
+const RULE_FIELDS: { k: keyof ReportRules; title: string; label: string; digits: number }[] = [
+  { k: "minPer2h", title: "เวลาไลฟ์ขั้นต่ำ", label: "ต่อทุก 2 ชม. ของ slot", digits: 3 },
+  { k: "graceStart", title: "ขึ้นไลฟ์ก่อนเวลา", label: "ขึ้นก่อนเวลาเริ่มได้ไม่เกิน", digits: 2 },
+  { k: "graceEnd", title: "ลงไลฟ์ช้ากว่าเวลา", label: "ลงหลังเวลาจบได้ไม่เกิน", digits: 2 },
+];
 function RulesTab({ onDirty }: { onDirty(d: boolean): void }) {
-  const { rules, installed, loaded, reload } = useReportRules();
+  const { rules, installed, loaded, split, reload } = useReportRules();
   const toast = useToast();
-  const toDraft = useCallback(() => ({ minPer2h: String(rules.minPer2h), graceMin: String(rules.graceMin) }), [rules.minPer2h, rules.graceMin]);
-  const [draft, setDraft] = useState(toDraft);
+  const toDraft = useCallback(() => ({ minPer2h: String(rules.minPer2h), graceStart: String(rules.graceStart), graceEnd: String(rules.graceEnd) }), [rules.minPer2h, rules.graceStart, rules.graceEnd]);
+  const [draft, setDraft] = useState<Record<keyof ReportRules, string>>(toDraft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   useEffect(() => { setDraft(toDraft()); }, [toDraft]);
-  const keys = ["minPer2h", "graceMin"] as (keyof ReportRules)[];
+  const keys = RULE_FIELDS.map((f) => f.k);
+  const locked = (k: keyof ReportRules) => k !== "minPer2h" && !split;   // ยังไม่ได้รัน supabase/028
   const errOf = (k: keyof ReportRules) => {
     const raw = draft[k];
     const v = Number(raw);
@@ -288,7 +296,7 @@ function RulesTab({ onDirty }: { onDirty(d: boolean): void }) {
     setError(null);
     for (const k of keys) {
       const value = Number(draft[k]);
-      if (value === rules[k]) continue;
+      if (value === rules[k] || locked(k)) continue;
       const r = await backend.setReportRule(k, value);
       if (!r.ok) {
         setBusy(false);
@@ -303,28 +311,35 @@ function RulesTab({ onDirty }: { onDirty(d: boolean): void }) {
     setSavedAt(new Date().toISOString());
     toast("success", "บันทึกกติกาไลฟ์แล้ว");
   };
-  const min = Number(draft.minPer2h) || 0, grace = Number(draft.graceMin) || 0;
-  const r: ReportRules = { minPer2h: min, graceMin: grace };
+  const n = (k: keyof ReportRules) => Number(draft[k]) || 0;
+  const r: ReportRules = { minPer2h: n("minPer2h"), graceStart: n("graceStart"), graceEnd: n("graceEnd") };
+  const help: Record<keyof ReportRules, ReactNode> = {
+    minPer2h: <>= {fmtMin(r.minPer2h)} · ตัวอย่าง: slot 2 ชม. ต้องไลฟ์อย่างน้อย <b>{fmtMin(requiredMinutes(120, r))}</b> · slot 4 ชม. ต้องไลฟ์อย่างน้อย <b>{fmtMin(requiredMinutes(240, r))}</b> · น้อยกว่านี้ = ไลฟ์ไม่ครบเวลา</>,
+    graceStart: <>นับเวลาส่วนนี้รวมเป็นเวลาไลฟ์ · ตัวอย่าง slot 14:00–16:00: ขึ้นไลฟ์ได้เร็วสุด <b className="ox-num">{fmtClockMin(14 * 60 - r.graceStart)}</b></>,
+    graceEnd: <>นับเวลาส่วนนี้รวมเป็นเวลาไลฟ์ · ตัวอย่าง slot 14:00–16:00: ลงไลฟ์ได้ช้าสุด <b className="ox-num">{fmtClockMin(16 * 60 + r.graceEnd)}</b></>,
+  };
   return (
-    <SettingsPanel icon={<Time size={26} />} title="กติกาเวลาบันทึกหลังไลฟ์" desc="ระยะเวลาไลฟ์ขั้นต่ำ และเวลาที่ขึ้นก่อน/ลงเลทได้ · มีผลกับทุกคนทันที"
+    <SettingsPanel icon={<Time size={26} />} title="กติกาเวลาบันทึกหลังไลฟ์" desc="เวลาไลฟ์ขั้นต่ำ เวลาที่ขึ้นไลฟ์ก่อนได้ และเวลาที่ลงไลฟ์ช้าได้ · มีผลกับทุกคนทันที"
       foot={installed || !loaded ? <SaveBar dirty={dirty} busy={busy} disabled={!loaded || invalid} error={error} savedAt={savedAt} onSave={() => void save()} onReset={() => { setError(null); setDraft(toDraft()); }} /> : undefined}>
       {loaded && !installed ? (
         <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งส่วนนี้ — รัน supabase/013-live-report-relive.sql ใน Supabase ก่อน (ระหว่างนี้ใช้ค่าเริ่มต้น 1 ชม. 50 นาที ต่อ 2 ชม. · ก่อน/เลทได้ 10 นาที)</div>
       ) : (
-        <div className="ls-set-grid2">
-          <SettingsBox title="เวลาไลฟ์ขั้นต่ำ">
-            <Field label="ต่อทุก 2 ชม. ของ slot (นาที)" htmlFor="rr-min" error={errOf("minPer2h")}>
-              <span className="ls-unit"><input id="rr-min" className={`ox-control ox-num${errOf("minPer2h") ? " is-invalid" : ""}`} inputMode="numeric" value={draft.minPer2h} onChange={(e) => setDraft((d) => ({ ...d, minPer2h: e.target.value.replace(/\D/g, "").slice(0, 3) }))} /><span aria-hidden>นาที</span></span>
-            </Field>
-            {!errOf("minPer2h") && <p className="ox-help">= {fmtMin(min)} · ตัวอย่าง: slot 2 ชม. ต้องไลฟ์อย่างน้อย <b>{fmtMin(requiredMinutes(120, r))}</b> · slot 4 ชม. ต้องไลฟ์อย่างน้อย <b>{fmtMin(requiredMinutes(240, r))}</b> · น้อยกว่านี้ = ไลฟ์ไม่ครบเวลา</p>}
-          </SettingsBox>
-          <SettingsBox title="ขึ้นไลฟ์ก่อนเวลา / ลงเลท">
-            <Field label="ได้ไม่เกิน (นาที)" htmlFor="rr-grace" error={errOf("graceMin")}>
-              <span className="ls-unit"><input id="rr-grace" className={`ox-control ox-num${errOf("graceMin") ? " is-invalid" : ""}`} inputMode="numeric" value={draft.graceMin} onChange={(e) => setDraft((d) => ({ ...d, graceMin: e.target.value.replace(/\D/g, "").slice(0, 2) }))} /><span aria-hidden>นาที</span></span>
-            </Field>
-            {!errOf("graceMin") && <p className="ox-help">นับเวลาส่วนนี้รวมเป็นเวลาไลฟ์ด้วย · ตัวอย่าง slot 14:00–16:00: ขึ้นไลฟ์ได้เร็วสุด <b className="ox-num">{fmtClockMin(14 * 60 - grace)}</b> ลงได้ช้าสุด <b className="ox-num">{fmtClockMin(16 * 60 + grace)}</b></p>}
-          </SettingsBox>
-        </div>
+        <>
+          {loaded && !split && <div className="ox-alert ox-alert--warning">ยังแยกเวลาขึ้นไลฟ์กับลงไลฟ์ไม่ได้ — รัน supabase/028-grace-split.sql ใน Supabase ก่อน · ตอนนี้ทั้งสองใช้ค่าเดียวกัน {rules.graceStart} นาที</div>}
+          <div className="ls-set-grid3">
+            {RULE_FIELDS.map((f) => {
+              const err = errOf(f.k);
+              return (
+                <SettingsBox key={f.k} title={f.title}>
+                  <Field label={`${f.label} (นาที)`} htmlFor={`rr-${f.k}`} error={err}>
+                    <span className="ls-unit"><input id={`rr-${f.k}`} className={`ox-control ox-num${err ? " is-invalid" : ""}`} inputMode="numeric" disabled={locked(f.k)} value={draft[f.k]} onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, f.digits); setDraft((d) => ({ ...d, [f.k]: v })); }} /><span aria-hidden>นาที</span></span>
+                  </Field>
+                  {!err && <p className="ox-help">{help[f.k]}</p>}
+                </SettingsBox>
+              );
+            })}
+          </div>
+        </>
       )}
     </SettingsPanel>
   );

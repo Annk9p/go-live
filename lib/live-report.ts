@@ -74,10 +74,12 @@ export interface ReportInput {
 export interface ReportRules {
   /** เวลาขั้นต่ำ (นาที) ต่อทุก 2 ชม. ของ slot */
   minPer2h: number;
-  /** ขึ้นไลฟ์ก่อนเวลา / ลงช้ากว่าเวลาได้ไม่เกิน (นาที) */
-  graceMin: number;
+  /** ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน (นาที) */
+  graceStart: number;
+  /** ลงไลฟ์ช้ากว่าเวลาได้ไม่เกิน (นาที) */
+  graceEnd: number;
 }
-export const DEFAULT_RULES: ReportRules = { minPer2h: 110, graceMin: 10 };
+export const DEFAULT_RULES: ReportRules = { minPer2h: 110, graceStart: 10, graceEnd: 10 };
 
 export const isLived = (st: ReportStatus) => st === "DONE" || st === "PARTIAL" || st === "RELIVE";
 
@@ -127,9 +129,9 @@ export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime"
     if (!e.actualStart && !e.actualEnd && v.actualStart === v.actualEnd) e.actualEnd = "เวลาจบต้องไม่เท่ากับเวลาเริ่ม";
     if (!e.actualStart && !e.actualEnd) {
       const [a, b] = actualRange(s, v.actualStart, v.actualEnd);
-      if (a < start - rules.graceMin) e.actualStart = `ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน ${rules.graceMin} นาที (เร็วสุด ${hhmm(start - rules.graceMin)})`;
+      if (a < start - rules.graceStart) e.actualStart = `ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน ${rules.graceStart} นาที (เร็วสุด ${hhmm(start - rules.graceStart)})`;
       else if (a > end) e.actualStart = "เวลาเริ่มต้องอยู่ในช่วงเวลาของรอบ";
-      if (b > end + rules.graceMin) e.actualEnd = `ลงไลฟ์ช้ากว่าเวลาได้ไม่เกิน ${rules.graceMin} นาที (ช้าสุด ${hhmm(end + rules.graceMin)})`;
+      if (b > end + rules.graceEnd) e.actualEnd = `ลงไลฟ์ช้ากว่าเวลาได้ไม่เกิน ${rules.graceEnd} นาที (ช้าสุด ${hhmm(end + rules.graceEnd)})`;
       else if (b <= a) e.actualEnd = "เวลาจบต้องหลังเวลาเริ่ม";
       if (!e.actualStart && !e.actualEnd && b - a >= need) e.status = `ไลฟ์ ${fmtMin(b - a)} ถึงเวลาขั้นต่ำ ${fmtMin(need)} แล้ว — เลือก “ไลฟ์ครบเวลา”`;
     }
@@ -139,7 +141,7 @@ export function validateReport(s: Pick<Schedule, "hostId" | "date" | "startTime"
     const okMin = (x: string) => /^\d{1,4}$/.test(x.trim()) && Number(x) > 0;
     if (!okMin(v.reliveMin1)) e.reliveMin1 = "ระบุนาทีของรอบแรก";
     if (!okMin(v.reliveMin2)) e.reliveMin2 = "ระบุนาทีของรอบที่ 2";
-    if (!e.reliveMin1 && !e.reliveMin2 && n1 + n2 > slot + 2 * rules.graceMin) e.reliveMin2 = `รวม 2 รอบเกินเวลาของ slot (สูงสุด ${slot + 2 * rules.graceMin} นาที)`;
+    if (!e.reliveMin1 && !e.reliveMin2 && n1 + n2 > slot + rules.graceStart + rules.graceEnd) e.reliveMin2 = `รวม 2 รอบเกินเวลาของ slot (สูงสุด ${slot + rules.graceStart + rules.graceEnd} นาที)`;
     const m1 = money(v.sales1), m2 = money(v.sales2);
     if (m1) e.sales1 = m1;
     if (m2) e.sales2 = m2;

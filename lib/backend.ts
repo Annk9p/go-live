@@ -162,11 +162,21 @@ function devWithCommission(row: ReportRow, old: ReportRow | undefined, force = f
   return { ...row, commission: c?.amount ?? null, commission_rate: c?.rate ?? null, commission_in_hours: c?.inHours ?? null, commission_bonus: c?.bonus ?? null, commission_mc_type: c ? type : null };
 }
 /** คีย์ใน gl_settings ↔ ค่าใน ReportRules พร้อมช่วงที่ยอมรับ (ตรงกับ supabase/013) */
-export const RULE_KEYS = { minPer2h: { key: "report.min_per_2h", min: 30, max: 120 }, graceMin: { key: "report.grace_min", min: 0, max: 30 } } as const;
+export const RULE_KEYS = {
+  minPer2h: { key: "report.min_per_2h", min: 30, max: 120 },
+  graceStart: { key: "report.grace_start_min", min: 0, max: 30 },
+  graceEnd: { key: "report.grace_end_min", min: 0, max: 30 },
+} as const;
+/** คีย์เดิมก่อน supabase/028 (ขึ้นก่อน/ลงช้า ใช้ค่าเดียวกัน) */
+const LEGACY_GRACE = "report.grace_min";
 const toRules = (raw: Record<string, unknown>): ReportRules => {
-  const n = (k: keyof ReportRules) => { const v = Number(raw[RULE_KEYS[k].key]); return Number.isFinite(v) ? v : DEFAULT_RULES[k]; };
-  return { minPer2h: n("minPer2h"), graceMin: n("graceMin") };
+  const num = (k: string) => { const v = raw[k] == null ? NaN : Number(raw[k]); return Number.isFinite(v) ? v : null; };
+  const legacy = num(LEGACY_GRACE);
+  const n = (k: keyof ReportRules) => num(RULE_KEYS[k].key) ?? (k === "minPer2h" ? null : legacy) ?? DEFAULT_RULES[k];
+  return { minPer2h: n("minPer2h"), graceStart: n("graceStart"), graceEnd: n("graceEnd") };
 };
+/** ฐานข้อมูลแยกค่า ขึ้นก่อน / ลงช้า แล้วหรือยัง (supabase/028) */
+const hasSplitGrace = (raw: Record<string, unknown>) => raw[RULE_KEYS.graceStart.key] != null;
 const devAnn = () => storage.get<DevAnnouncementStore>(DEV_ANNOUNCEMENTS) ?? emptyDevStore();
 const devNames = () => Object.fromEntries(Object.values(devUsers()).map((u) => [u.username, u.display_name]));
 type DevFeedback = FeedbackItem & { image: string };
@@ -372,11 +382,13 @@ export const backend = {
   },
 
   /** กติกาเวลาบันทึกไลฟ์ที่แอดมินกำหนด (ทุกคนอ่านได้) */
-  async reportRules(): Promise<Result<{ rules: ReportRules }>> {
+  async reportRules(): Promise<Result<{ rules: ReportRules; split: boolean }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
-    if (backendMode === "local-dev") return { ok: true, rules: toRules(storage.get<Record<string, unknown>>(DEV_SETTINGS) ?? {}) };
+    if (backendMode === "local-dev") return { ok: true, rules: toRules(storage.get<Record<string, unknown>>(DEV_SETTINGS) ?? {}), split: true };
     const r = await rpc<{ settings: Record<string, unknown> }>("gl_settings_get", { p_token: token });
-    return r.ok ? { ok: true, rules: toRules((r as { settings: Record<string, unknown> }).settings) } : r;
+    if (!r.ok) return r;
+    const raw = (r as { settings: Record<string, unknown> }).settings;
+    return { ok: true, rules: toRules(raw), split: hasSplitGrace(raw) };
   },
 
   /** แอดมิน: แก้กติกาเวลาบันทึกไลฟ์ */

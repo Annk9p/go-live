@@ -8,6 +8,8 @@ import { Edit, Plus, Search, Shield } from "@/components/icons";
 import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
 import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
+import { useCommission } from "@/components/LiveReport";
+import { MC_TYPE_LABEL } from "@/lib/commission";
 
 // สีประจำตัว MC (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
@@ -44,6 +46,7 @@ function MembersInner() {
   }, [accounts, user.username]);
   const taken = useMemo(() => new Set((accounts ?? []).map((a) => a.username)), [accounts]);
   const missing = db.members.filter((m) => m.isHost && m.active && !m.isDemo && !accOf.has(m.id));
+  const comm = useCommission();   // ประเภท MC ใน / MC นอก (supabase/015) · ตั้งได้ที่ ตั้งค่าระบบ → ค่าคอมมิชชัน MC
   async function createAll() {
     if (!window.confirm(`สร้างบัญชีให้ MC ที่ยังไม่มีบัญชี ${missing.length} คน (ชื่อผู้ใช้จากชื่อเล่น · รหัสผ่านสุ่ม)?`)) return;
     setBatchBusy(true);
@@ -104,7 +107,7 @@ function MembersInner() {
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>MC</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
+          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>ประเภท MC</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
           <tbody>
             {list.length === 0 && <tr><td colSpan={8} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
             {list.map((m) => (
@@ -121,7 +124,9 @@ function MembersInner() {
                 <td className="ls-hide-sm">{m.email || "—"}</td>
                 <td>{accountCell(m)}</td>
                 <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">MC</span> : <span className="ox-muted">—</span>}</td>
-                <td>{m.isHost ? <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span> : <span className="ox-muted">—</span>}</td>
+                <td>{!m.isHost ? <span className="ox-muted">—</span>
+                  : comm.loaded && comm.installed ? <span className={`ls-mctype is-${comm.typeOf(m.id).toLowerCase()}`}>{MC_TYPE_LABEL[comm.typeOf(m.id)]}</span>
+                  : <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span>}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
                 <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>

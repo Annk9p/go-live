@@ -19,13 +19,13 @@ const nowAbsMin = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
 const hhmmOf = (abs: number) => { const m = ((abs % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
 /** กติกาเวลาบันทึกไลฟ์ (โหลดครั้งเดียวต่อการเปิดแอป) · installed = ฐานข้อมูลมี supabase/013 แล้ว (ใช้รีไลฟ์ได้) */
-type RulesState = { rules: ReportRules; installed: boolean; loaded: boolean };
+type RulesState = { rules: ReportRules; installed: boolean; loaded: boolean; split: boolean };
 let rulesCache: RulesState | null = null;
 export function useReportRules(): RulesState & { reload(): Promise<void> } {
-  const [v, setV] = useState<RulesState>(rulesCache ?? { rules: DEFAULT_RULES, installed: false, loaded: false });
+  const [v, setV] = useState<RulesState>(rulesCache ?? { rules: DEFAULT_RULES, installed: false, loaded: false, split: false });
   const reload = async () => {
     const r = await backend.reportRules();
-    rulesCache = r.ok ? { rules: r.rules, installed: true, loaded: true } : { rules: DEFAULT_RULES, installed: false, loaded: true };
+    rulesCache = r.ok ? { rules: r.rules, installed: true, loaded: true, split: r.split } : { rules: DEFAULT_RULES, installed: false, loaded: true, split: false };
     setV(rulesCache);
   };
   useEffect(() => { if (!rulesCache) void reload(); }, []);
@@ -283,7 +283,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
           })}
         </div>
         {errs.status && <span className="ox-error">{errs.status}</span>}
-        <p className="ls-rform__rule ox-xs">เวลาขั้นต่ำรอบนี้ <strong>{fmtMin(need)}</strong> · ขึ้นไลฟ์ก่อน/ลงหลังเวลาได้ไม่เกิน <strong>{rules.graceMin} นาที</strong> ({hhmmOf(slotStart - rules.graceMin)}–{hhmmOf(slotEnd + rules.graceMin)})</p>
+        <p className="ls-rform__rule ox-xs">เวลาขั้นต่ำรอบนี้ <strong>{fmtMin(need)}</strong> · ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน <strong>{rules.graceStart} นาที</strong> · ลงช้ากว่าเวลาได้ไม่เกิน <strong>{rules.graceEnd} นาที</strong> ({hhmmOf(slotStart - rules.graceStart)}–{hhmmOf(slotEnd + rules.graceEnd)})</p>
       </fieldset>
 
 

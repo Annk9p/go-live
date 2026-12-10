@@ -19,7 +19,10 @@ import { campaignItems, DAYOFF_COLORS, dayOffItems, HOLIDAY_ALL_COLOR, HOLIDAY_S
 import { HOLIDAY_NAME_MAX, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
 import { exportFontCss } from "./MyPerformance";
 import { Button, Field, Modal, PageHead, PlatformMark, useToast } from "./ui";
-import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit, File, Plus, Sheet, Table, Trash, Undo, X } from "./icons";
+import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit, File, Plus, Sheet, Table, Trash, Undo, Upload, X } from "./icons";
+import { readXlsx, type ReadSheet } from "@/lib/xlsx-read";
+import { importCells, pickSheet } from "@/lib/schedule-import";
+import { parseCSV } from "@/lib/import";
 
 const ERASE = "__erase__";
 type Host = { id: string; name: string; color: string };
@@ -83,6 +86,7 @@ export function SchedulePlanner() {
   const [holidaysState, setHolidaysState] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
   const [noteEdit, setNoteEdit] = useState<{ note?: ScheduleNote; date: string } | null>(null);
   const [dayOffEdit, setDayOffEdit] = useState<DayOffInit | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   /** ถามยืนยันในแอป (แทน confirm ของเบราว์เซอร์) */
   const confirmAsk = useCallback((title: string, body: ReactNode, ok = "ยืนยัน", danger = false) =>
@@ -557,6 +561,62 @@ export function SchedulePlanner() {
     if (ok) setCells(clearCells(cells, lockedSet, shopId));
   };
 
+  /** นำเข้าไฟล์ตาราง (.xlsx / .csv แบบชีตของทีม หรือไฟล์ที่ดาวน์โหลดจากหน้านี้) → ฉบับร่าง (ยังไม่เผยแพร่) */
+  async function importFile(file: globalThis.File) {
+    if (!editable || !month) return;
+    const ext = file.name.toLowerCase().split(".").pop();
+    if (ext !== "xlsx" && ext !== "csv") { toast("danger", "รองรับไฟล์ .xlsx หรือ .csv เท่านั้น (Excel รุ่นเก่า .xls ให้บันทึกเป็น .xlsx ก่อน)"); return; }
+    if (file.size > 10 * 1024 * 1024) { toast("danger", "ไฟล์ใหญ่เกิน 10 MB"); return; }
+    setBusy("import");
+    let sheets: ReadSheet[];
+    try {
+      sheets = ext === "csv"
+        ? [{ name: file.name.replace(/\.csv$/i, ""), rows: parseCSV((await file.text()).replace(/^\uFEFF/, "")) }]
+        : await readXlsx(new Uint8Array(await file.arrayBuffer()));
+    } catch { setBusy(null); toast("danger", "อ่านไฟล์ไม่ได้ — ไฟล์เสียหรือไม่ใช่ Excel/CSV"); return; }
+    setBusy(null);
+    const pick = pickSheet(sheets, platform, month);
+    if (!pick.ok) { toast("danger", pick.error); return; }
+    const res = pick.result;
+    // ร้าน: จับคู่ตามชื่อ (ไม่สนตัวพิมพ์) · ร้านใหม่ถามก่อนเพิ่ม
+    const shopByName = new Map(shopList.map((s) => [s.name.trim().toLowerCase(), s.id]));
+    const shopOf = (n: string) => shopByName.get(n.trim().toLowerCase()) ?? shopIdOf(platform, n);
+    const newShops = res.shops.filter((n) => !shopByName.has(n.trim().toLowerCase()) && !shopIds.has(shopIdOf(platform, n)));
+    // MC: จับคู่แบบเดียวกับการวาง · ชื่อใหม่ถามก่อนเพิ่ม
+    const byName = new Map<string, string>();
+    for (const h of hostList) { byName.set(h.name.trim().toLowerCase(), h.id); byName.set(h.id.replace(/^host_/, ""), h.id); }
+    const look = (v: string) => byName.get(v.trim().toLowerCase()) ?? byName.get(hostIdOf(v).replace(/^host_/, "")) ?? null;
+    const newHosts = [...new Set(res.slots.map((s) => s.host).filter((v) => !look(v)).map((n) => titleCase(n)))];
+    if (newHosts.some((n) => n.length > 40)) { toast("danger", "พบข้อความยาวในช่องตาราง — ไม่ใช่ชื่อ MC ตรวจไฟล์อีกครั้ง"); return; }
+    if (newShops.length || newHosts.length) {
+      const ok = await confirmAsk("พบชื่อที่ยังไม่มีในระบบ", <>
+        {newShops.length > 0 && <p>เพิ่มร้านใหม่ ({pfName}): <b>{newShops.join(", ")}</b></p>}
+        {newHosts.length > 0 && <p>เพิ่ม MC ใหม่: <b>{newHosts.slice(0, 20).join(", ")}{newHosts.length > 20 ? ` และอีก ${newHosts.length - 20} คน` : ""}</b></p>}
+        <p className="ox-xs ox-muted">ถ้าชื่อสะกดต่างจากเดิม ให้ยกเลิกแล้วแก้ชื่อในไฟล์ก่อน</p>
+      </>, "เพิ่มแล้วนำเข้า");
+      if (!ok) return;
+      if (newShops.length) setExtraShops((x) => [...x, ...newShops.map((n) => ({ id: shopIdOf(platform, n), name: n, extra: true })).filter((a) => !x.some((y) => y.id === a.id))]);
+      if (newHosts.length) {
+        const cs = assignHostColors([...hostList.map((h) => h.name), ...newHosts]);
+        const added = newHosts.map((n) => ({ id: hostIdOf(n), name: n, color: cs.get(n) ?? "#E1122D" }));
+        setExtraHosts((x) => [...x, ...added.filter((a) => !x.some((y) => y.id === a.id))]);
+        for (const a of added) byName.set(a.name.toLowerCase(), a.id);
+      }
+    }
+    const r = importCells(cells, res, month, shopOf, look, lockedSet);
+    const ch = describeChanges(cells, r.cells);
+    if (!ch.count) { toast("warning", `ไฟล์ "${pick.sheet}" ตรงกับตารางปัจจุบันแล้ว — ไม่มีอะไรเปลี่ยน`); return; }
+    const ok = await confirmAsk(`นำเข้าตาราง ${pfName} ${fmtMonthName(month)}?`, <>
+      <p>จากไฟล์ <b>{file.name}</b>{pick.sheet !== file.name.replace(/\.csv$/i, "") ? <> · แท็บ <b>{pick.sheet}</b></> : null} · {res.shops.length} ร้าน · {r.filled} ช่อง</p>
+      <p className="ox-xs ox-muted">ช่องของร้านที่อยู่ในไฟล์ถูกแทนที่ทั้งเดือน · ร้านอื่นไม่เปลี่ยน · ช่องที่ล็อกไม่เปลี่ยน{r.skippedLocked ? ` (ข้าม ${r.skippedLocked} ช่อง)` : ""} · ยังไม่กระทบ MC จนกว่าจะเผยแพร่</p>
+      {res.errors.length > 0 && <p className="ox-xs" style={{ color: "var(--omnix-danger-fg, #dc2626)" }}>ข้าม {res.errors.length} แถวที่อ่านไม่ได้ เช่น แถว {res.errors[0].row}: {res.errors[0].message}</p>}
+      {ch.body}
+    </>, "นำเข้าลงฉบับร่าง", true);
+    if (!ok) return;
+    setCells(r.cells); setStrokeTick((t) => t + 1);
+    toast("success", `นำเข้าแล้ว ${r.filled} ช่อง — ตรวจแล้วกดบันทึกร่าง / เผยแพร่`);
+  }
+
   const appMonthNote = ready === "not_ready"
     ? <div className="ox-alert ox-alert--warning" role="status">ฐานข้อมูลยังไม่ได้ติดตั้งการจัดตารางในแอป — รันไฟล์ <code>supabase/020-app-schedule.sql</code> ใน Supabase ก่อน · ระหว่างนี้ดูและดาวน์โหลดตารางได้</div>
     : ready === "error" ? <div className="ox-alert ox-alert--danger" role="alert">โหลดการตั้งค่าไม่สำเร็จ ลองรีเฟรชหน้า</div>
@@ -584,12 +644,12 @@ export function SchedulePlanner() {
       <div className="ls-plan-bar">
         <div className="ls-plan-month">
           <Button variant="ghost" icon aria-label="เดือนก่อนหน้า" onClick={() => void goMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
-          <strong>{fmtMonthName(month)}</strong>
+          <MonthPicker month={month} thisMonth={thisMonth} appFrom={editable || ready === "ok" ? appFrom : null} onPick={(m) => void goMonth(m)} />
           <Button variant="ghost" icon aria-label="เดือนถัดไป" onClick={() => void goMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
         </div>
         <div className="ls-plan-pf" role="tablist" aria-label="Platform">
           {PLATFORMS.map((p) => <button key={p.code} type="button" role="tab" aria-selected={platform === p.code} className={`ls-plan-pf__btn is-${p.code.toLowerCase()}${platform === p.code ? " is-active" : ""}`} onClick={() => void goPlatform(p.code)}>
-            <PlatformMark platform={p.code} size={24} /><span><strong>{p.name}</strong><small className="ox-num">{pfCount(p.code)} รอบ</small></span>
+            <PlatformMark platform={p.code} size={34} /><span><strong>{p.name}</strong><small className="ox-num">{pfCount(p.code)} รอบ</small></span>
           </button>)}
         </div>
         {status}
@@ -618,6 +678,9 @@ export function SchedulePlanner() {
           <Button size="sm" onClick={() => void copyPrev()}><Undo size={14} />คัดลอกจาก{fmtMonthName(prev)}</Button>
           <Button size="sm" onClick={() => setModal("week")}><Table size={14} />คัดลอกสัปดาห์</Button>
           <Button size="sm" onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>
+          <Button size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={14} />{busy === "import" ? "กำลังอ่านไฟล์…" : "นำเข้าไฟล์ตาราง"}</Button>
+          <input ref={fileRef} type="file" hidden accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
           <Button size="sm" variant="ghost" onClick={() => void clearAll()}><Trash size={14} />ล้างทั้งเดือน</Button>
           <span className="ls-plan-bar__spacer" />
           {(dirty || draft) && <Button size="sm" variant="ghost" onClick={() => void discard()}>{draft ? "ทิ้งฉบับร่าง" : "ยกเลิกการแก้ไข"}</Button>}
@@ -732,7 +795,7 @@ const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors
     <section className="ls-plan-block" data-shop={shop.id}>
       <header className="ls-plan-block__head">
         <button type="button" className="ls-plan-block__toggle" aria-expanded={!collapsed} onClick={onToggle}>
-          <ChevronDown size={16} className={collapsed ? "is-collapsed" : ""} /><PlatformMark platform={platform} size={22} /><strong>{shop.name.toUpperCase()}</strong>
+          <ChevronDown size={16} className={collapsed ? "is-collapsed" : ""} /><PlatformMark platform={platform} size={28} /><strong>{shop.name.toUpperCase()}</strong>
         </button>
         <span className="ox-xs ox-muted ox-num">{platformByCode(platform).name} · {hours} ชม.{shop.extra ? " · ร้านใหม่" : ""}</span>
         <span className="ls-plan-bar__spacer" />
@@ -758,8 +821,8 @@ const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors
               for (; c < dates.length; c++) out.push(empty(c));
               return <tr key={`${band.kind}${li}`} className={`ls-plan-notes${dayoff ? " is-dayoff" : ""}`}><th className={`ls-plan-grid__note-label${dayoff ? " is-dayoff" : ""}`}>{li === 0 ? (dayoff ? "Day Off" : "Campaign") : ""}</th>{out}</tr>;
             }))}
-            <tr><th className="ls-plan-grid__corner" rowSpan={2}><span className="ls-plan-grid__corner-in"><PlatformMark platform={platform} size={16} />{shop.name.toUpperCase()}</span></th>{dates.map((d) => <th key={d} className={wdOf(d) % 6 === 0 ? "is-weekend" : ""}>{WD_TH[wdOf(d)]}</th>)}</tr>
-            <tr>{dates.map((d) => <th key={d} className={`ox-num${wdOf(d) % 6 === 0 ? " is-weekend" : ""}`}>{d.slice(8, 10)}</th>)}</tr>
+            <tr><th className="ls-plan-grid__corner" rowSpan={2}><span className="ls-plan-grid__corner-in"><PlatformMark platform={platform} size={20} />{shop.name.toUpperCase()}</span></th>{dates.map((d) => <th key={d} className={wdOf(d) % 6 === 0 ? "is-weekend" : ""}>{WD_TH[wdOf(d)]}</th>)}</tr>
+            <tr className="ls-plan-daterow">{dates.map((d) => <th key={d} className={`ox-num${wdOf(d) % 6 === 0 ? " is-weekend" : ""}`}>{d.slice(8, 10)}</th>)}</tr>
           </thead>
           <tbody>
             {HOURS.map((h) => {
@@ -1039,6 +1102,50 @@ function NameModal({ title, label, onClose, onSave }: { title: string; label: st
         <input id="plan-name" className="ox-control" autoFocus maxLength={40} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && ok) onSave(name.trim()); }} />
       </Field>
     </Modal>
+  );
+}
+
+const TH_MONTH_SHORT = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("th-TH", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2027, i, 1))));
+
+/** ปุ่มชื่อเดือน → กดแล้วเลือกเดือน/ปีได้ทันที (แทนการกดลูกศรทีละเดือน) */
+function MonthPicker({ month, thisMonth, appFrom, onPick }: { month: string; thisMonth: string; appFrom: string | null; onPick: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [year, setYear] = useState(Number(month.slice(0, 4)));
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("pointerdown", down); document.removeEventListener("keydown", key); };
+  }, [open]);
+  return (
+    <div className="ls-mpick" ref={ref}>
+      <button type="button" className="ls-mpick__btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => { setYear(Number(month.slice(0, 4))); setOpen(!open); }}>
+        <strong>{fmtMonthName(month)}</strong><ChevronDown size={16} />
+      </button>
+      {open && <div className="ls-mpick__pop" role="dialog" aria-label="เลือกเดือน">
+        <div className="ls-mpick__year">
+          <Button variant="ghost" icon size="sm" aria-label="ปีก่อนหน้า" onClick={() => setYear(year - 1)}><ChevronLeft size={16} /></Button>
+          <strong className="ox-num">{year}</strong>
+          <Button variant="ghost" icon size="sm" aria-label="ปีถัดไป" onClick={() => setYear(year + 1)}><ChevronRight size={16} /></Button>
+        </div>
+        <div className="ls-mpick__grid">
+          {TH_MONTH_SHORT.map((label, i) => {
+            const m = `${year}-${String(i + 1).padStart(2, "0")}`;
+            const app = !!appFrom && m >= appFrom;
+            return <button key={m} type="button" className={`ls-mpick__m${m === month ? " is-active" : ""}${m === thisMonth ? " is-now" : ""}${app ? " is-app" : ""}`}
+              aria-current={m === month ? "true" : undefined} title={app ? "ทำตารางในแอป" : "ตารางจาก Google Sheets (ดูอย่างเดียว)"}
+              onClick={() => { setOpen(false); if (m !== month) onPick(m); }}>{label}</button>;
+          })}
+        </div>
+        <div className="ls-mpick__foot ox-xs ox-muted">
+          {appFrom && <span><i className="ls-mpick__dot" />ทำในแอป</span>}
+          {month !== thisMonth && <button type="button" className="ls-mpick__now" onClick={() => { setOpen(false); onPick(thisMonth); }}>ไปเดือนนี้</button>}
+        </div>
+      </div>}
+    </div>
   );
 }
 

@@ -56,3 +56,4 @@ export const Home = (p: P) => <svg {...base(p)}><path d="M3 13h1v7c0 1.103.897 2
 /** ((•)) สัญลักษณ์กำลังออกอากาศ */
 export const Layers = (p: P) => <svg {...base(p)}><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" d="m12 3 9 4.6-9 4.6-9-4.6L12 3z" /><path fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="m3 12 9 4.6 9-4.6M3 16.4 12 21l9-4.6" /></svg>;
 export const OnAir = (p: P) => <svg {...base(p)}><circle cx="12" cy="12" r="2.6" /><path fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" d="M8.2 8.2a5.4 5.4 0 0 0 0 7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.1 5.1a9.8 9.8 0 0 0 0 13.8M18.9 5.1a9.8 9.8 0 0 1 0 13.8" /></svg>;
+export const Upload = (p: P) => <svg {...base(p)}><path d="M11 15h2V9h3l-4-5-4 5h3z" /><path d="M20 18H4v-7H2v7c0 1.103.897 2 2 2h16c1.103 0 2-.897 2-2v-7h-2v7z" /></svg>;

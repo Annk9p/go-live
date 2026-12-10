@@ -68,7 +68,7 @@ test("minimum time: 1:50 per every 2 hours of slot, admin can change it", () => 
   assert.equal(requiredMinutes(120), 110);
   assert.equal(requiredMinutes(240), 220);
   assert.equal(requiredMinutes(180), 165);
-  assert.equal(requiredMinutes(120, { minPer2h: 100, graceMin: 10 }), 100);
+  assert.equal(requiredMinutes(120, { minPer2h: 100, graceStart: 10, graceEnd: 10 }), 100);
 });
 
 test("partial: may start up to 10 min early / end up to 10 min late; those minutes count", () => {
@@ -80,7 +80,11 @@ test("partial: may start up to 10 min early / end up to 10 min late; those minut
   assert.ok(partial("10:30", "12:11").actualEnd, "ลงช้าเกิน 10 นาที");
   assert.ok(partial("09:55", "11:45").status, "1:50 ถึงขั้นต่ำแล้ว ต้องเลือกครบเวลา");
   assert.deepEqual(partial("10:00", "11:49"), {});
-  assert.ok(validateReport(s, input({ status: "PARTIAL", note: "x", actualStart: "09:40", actualEnd: "11:00" }), after, { minPer2h: 110, graceMin: 20 }).actualStart === undefined, "แอดมินขยายเป็น 20 นาที");
+  assert.ok(validateReport(s, input({ status: "PARTIAL", note: "x", actualStart: "09:40", actualEnd: "11:00" }), after, { minPer2h: 110, graceStart: 20, graceEnd: 10 }).actualStart === undefined, "แอดมินขยายเป็น 20 นาที");
+  const split = { minPer2h: 110, graceStart: 5, graceEnd: 15 };
+  assert.ok(validateReport(s, input({ status: "PARTIAL", note: "x", actualStart: "09:54", actualEnd: "11:00" }), after, split).actualStart, "ขึ้นก่อนได้แค่ 5 นาที");
+  assert.ok(validateReport(s, input({ status: "PARTIAL", note: "x", actualStart: "10:30", actualEnd: "12:15" }), after, split).actualEnd === undefined, "ลงช้าได้ 15 นาที");
+  assert.ok(validateReport(s, input({ status: "PARTIAL", note: "x", actualStart: "10:30", actualEnd: "12:16" }), after, split).actualEnd, "ลงช้าเกิน 15 นาที");
   assert.equal(countedMinutes(s, { status: "PARTIAL", actualStart: "09:52", actualEnd: "11:30" }), 98);
   assert.equal(countedMinutes(s, { status: "DONE", actualStart: null, actualEnd: null }), 120);
 });

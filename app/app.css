@@ -3006,7 +3006,7 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-push-bare .ls-push-test { justify-self: start; }
 
 /* ---------- ตั้งค่าระบบ: แท็บ 5 หมวด ---------- */
-.ls-set-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ls-set-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .ls-set-tab { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--ls-card-border, var(--omnix-border)); border-radius: 16px; background: var(--omnix-surface); color: var(--omnix-fg); font: inherit; font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; box-shadow: var(--ls-card-shadow, none); transition: background-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .ls-set-tab svg { flex: none; }
 .ls-set-tab span:not(.ls-set-dot) { line-height: 1.25; }
@@ -3113,7 +3113,7 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-set-audit summary { cursor: pointer; font-size: 13.5px; color: var(--omnix-fg-muted); font-weight: 500; }
 .ls-set-audit[open] summary { margin-bottom: 10px; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1280px) {
   .ls-set-tabs { display: flex; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 8px; scroll-snap-type: x proximity; }
   .ls-set-tabs::-webkit-scrollbar { display: none; }
   .ls-set-tab { flex: none; white-space: nowrap; scroll-snap-align: start; }
@@ -3134,3 +3134,92 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-set-rate thead th:first-child, .ls-set-rate tbody th { position: sticky; left: 0; z-index: 1; background: var(--omnix-surface); box-shadow: 6px 0 8px -8px rgb(29 29 31 / .3); }
   .ls-unit { max-width: none; }
 }
+
+/* ตั้งค่าระบบ: ตัวอักษรใหญ่ขึ้นทั้งหน้า (อ่านง่ายบนจอคอม) */
+.ls-set-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .ls-set-grid3 { grid-template-columns: 1fr; } }
+.ls-set-panel { font-size: 15px; }
+.ls-set-panel__head h2 { font-size: 22px; }
+.ls-set-panel__head p { font-size: 14.5px; }
+.ls-set-box__h { font-size: 16.5px; }
+.ls-set-panel .ox-label { font-size: 14.5px; }
+.ls-set-panel .ox-help, .ls-set-panel .ox-error { font-size: 14px; line-height: 1.55; }
+.ls-set-panel .ox-control { font-size: 16px; height: 44px; }
+.ls-set-panel .ls-unit .ox-control, .ls-set-panel .ls-pct .ox-control, .ls-set-panel .ls-baht .ox-control { font-size: 17px; }
+.ls-set-panel .ls-unit > span, .ls-set-panel .ls-pct > span[aria-hidden], .ls-set-panel .ls-baht > span { font-size: 14px; }
+.ls-set-panel .ox-xs { font-size: 14px; line-height: 1.55; }
+.ls-set-panel .ox-alert { font-size: 14.5px; }
+.ls-set-panel .ox-toggle { font-size: 15px; }
+.ls-set-rules { font-size: 14px; gap: 6px; }
+.ls-set-rate th { font-size: 13.5px; }
+.ls-set-status__main p, .ls-set-status__errors { font-size: 14.5px; }
+.ls-set-status__main strong { font-size: 16px; }
+.ls-set-perm { font-size: 15px; }
+.ls-set-perm__h { font-size: 14px; }
+.ls-set-subnav__item { font-size: 15px; min-height: 42px; padding-inline: 16px; }
+.ls-set-panel .ls-comm-admin__h { font-size: 16.5px; }
+.ls-set-panel .ox-btn { font-size: 15px; }
+.ls-savebar__chip { font-size: 14px; padding: 5px 12px; }
+.ls-savebar__btn { font-size: 16px; }
+.ls-set-tab { font-size: 15.5px; }
+.ls-set-timeline__cap, .ls-set-timeline__ticks { font-size: 13.5px; }
+.ls-set-audit summary { font-size: 14.5px; }
+@media (max-width: 767px) { .ls-set-panel .ox-control { font-size: 16px; } .ls-set-tab { font-size: 15px; } .ls-savebar__chip { font-size: 13px; } }
+.ls-set-panel .ls-hol-list { font-size: 15px; }
+.ls-set-panel .ls-hol-list small, .ls-set-panel .ls-hol-list .ox-xs { font-size: 13.5px; }
+
+/* ===== จัดตาราง: เลือกเดือน · สวิตช์แพลตฟอร์มส้ม/ดำ · หัวตารางวันที่สีเข้ม ===== */
+.ls-mpick { position: relative; }
+.ls-mpick__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 150px; padding: 6px 10px; border: 0; border-radius: 999px; background: none; font: inherit; color: var(--omnix-fg); cursor: pointer; }
+.ls-mpick__btn:hover, .ls-mpick__btn[aria-expanded="true"] { background: var(--omnix-surface-2); }
+.ls-mpick__btn strong { min-width: 0 !important; font-size: 16px; }
+.ls-mpick__pop { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); z-index: 40; width: 288px; padding: 12px; border: 1px solid var(--omnix-border); border-radius: 14px; background: var(--omnix-surface); box-shadow: 0 14px 36px rgb(15 23 42 / .18); }
+.ls-mpick__year { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ls-mpick__year strong { font-size: 16px; }
+.ls-mpick__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ls-mpick__m { position: relative; height: 42px; border: 1px solid var(--omnix-border); border-radius: 10px; background: var(--omnix-surface); font: inherit; font-size: 15px; color: var(--omnix-fg); cursor: pointer; }
+.ls-mpick__m:hover { border-color: #E1122D; }
+.ls-mpick__m.is-app::after { content: ""; position: absolute; top: 6px; right: 7px; width: 6px; height: 6px; border-radius: 50%; background: #16a34a; }
+.ls-mpick__m.is-now { color: #E1122D; font-weight: 700; }
+.ls-mpick__m.is-active { border-color: #E1122D; background: #E1122D; color: #fff; font-weight: 700; }
+.ls-mpick__m.is-active::after { background: #fff; }
+.ls-mpick__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin-top: 10px; }
+.ls-mpick__dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: #16a34a; vertical-align: middle; }
+.ls-mpick__now { margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #E1122D; cursor: pointer; }
+@media (max-width: 640px) { .ls-mpick__pop { left: -44px; transform: none; } }
+
+.ls-plan-pf { gap: 8px; padding: 6px; border-radius: 18px; }
+.ls-plan-pf__btn { gap: 12px; min-height: 64px; min-width: 176px; padding: 8px 22px 8px 12px; border: 2px solid transparent; border-radius: 14px; transition: background .15s, border-color .15s; }
+.ls-plan-pf__btn strong { font-size: 19px; }
+.ls-plan-pf__btn small { font-size: 13px; }
+.ls-plan-pf__btn .ls-app-ico { border-radius: 9px; }
+.ls-plan-pf__btn.is-shopee, .ls-plan-pf__btn.is-tiktok { background: var(--omnix-surface); border-color: var(--omnix-border); }
+.ls-plan-pf__btn strong { color: var(--omnix-fg); }
+.ls-plan-pf__btn small { color: var(--omnix-fg-muted); }
+.ls-plan-pf__btn.is-shopee:hover { border-color: #F6A38C; background: #FFF8F5; }
+.ls-plan-pf__btn.is-tiktok:hover { border-color: #9CA3AF; background: #F9FAFB; }
+/* ตัวที่เลือก: พื้นสีอ่อน + ขอบ/ตัวอักษรสีแพลตฟอร์ม (Shopee ส้ม · TikTok ดำ) */
+.ls-plan-pf__btn.is-active { box-shadow: 0 4px 12px rgb(15 23 42 / .10); }
+.ls-plan-pf__btn.is-shopee.is-active { background: #FFEDE6; border-color: #EE4D2D; }
+.ls-plan-pf__btn.is-shopee.is-active strong, .ls-plan-pf__btn.is-shopee.is-active small { color: #C2410C; }
+.ls-plan-pf__btn.is-tiktok.is-active { background: #EEF0F3; border-color: #111; }
+.ls-plan-pf__btn.is-tiktok.is-active strong, .ls-plan-pf__btn.is-tiktok.is-active small { color: #111; }
+@media (max-width: 640px) {
+  .ls-plan-pf { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .ls-plan-pf__btn { min-width: 0; min-height: 56px; padding: 6px 12px 6px 8px; }
+  .ls-plan-pf__btn strong { font-size: 17px; }
+}
+
+/* มุมตาราง: สีตามแพลตฟอร์ม · ไอคอนมีขอบขาว (TikTok เดิมเป็นพื้นขาวทับโลโก้ขาว) */
+.ls-plan.is-shopee .ls-plan-grid__corner { background: #EE4D2D !important; }
+.ls-plan.is-tiktok .ls-plan-grid__corner { background: #111 !important; }
+.ls-plan-grid__corner { font-size: 13px; font-weight: 700; }
+.ls-plan-grid__corner-in { gap: 6px; }
+.ls-plan-grid__corner-in .ls-app-ico { background: transparent; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff; }
+.ls-plan-grid__corner-in .ls-app-ico--tiktok { background: #010101; }
+.ls-plan-grid__corner-in .ls-app-ico--shopee { background: transparent; }
+.ls-plan-block__toggle .ls-app-ico { border-radius: 8px; }
+
+/* แถววันที่ (ตัวเลข): เทาเข้ม ตัวอักษรขาว · เสาร์-อาทิตย์สีเหลือง */
+.ls-plan-grid thead tr.ls-plan-daterow th { background: #1F2329; color: #FFFFFF; border-right-color: #3A3F47; border-bottom-color: #3A3F47; font-size: 12.5px; }
+.ls-plan-grid thead tr.ls-plan-daterow th.is-weekend { color: #FACC15; }

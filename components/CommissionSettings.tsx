@@ -15,7 +15,7 @@ import { HOLIDAY_NAME_MAX, holidayDays, MAX_HOLIDAY_DAYS, validHoliday, type Hol
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
 import { Avatar, Button, Card, Field, PlatformMark, SectionTitle, useToast } from "./ui";
 import { BonusDecision, useCommission } from "./LiveReport";
-import { Time } from "./icons";
+import { CalendarWeek, Time } from "./icons";
 import { GiftIcon, SaveBar, SettingsBox, SettingsPanel, WalletIcon } from "./SettingsKit";
 
 const platformName = (p: PlatformCode) => PLATFORMS.find((x) => x.code === p)?.name ?? p;
@@ -27,13 +27,24 @@ const cleanNum = (s: string, dp: number) => {
 };
 const CLOCK_KEYS = new Set<string>(Object.values(GLOBAL_KEYS));
 
-type CommSub = "rates" | "mc" | "holiday" | "bonus";
+type CommSub = "rates" | "mc" | "bonus";
 const COMM_SUBS: { id: CommSub; label: string }[] = [
   { id: "rates", label: "อัตราค่าคอม" },
   { id: "mc", label: "ประเภท MC และเวลางาน" },
-  { id: "holiday", label: "วันหยุดพิเศษ" },
   { id: "bonus", label: "อนุมัติและคำนวณใหม่" },
 ];
+
+/** แท็บ "วันหยุด" ในหน้าตั้งค่า (supabase/019) */
+export function HolidaysTab() {
+  const c = useCommission();
+  return (
+    <SettingsPanel icon={<CalendarWeek size={26} />} title="วันหยุด" desc="วันหยุดพิเศษนอกเหนือจากวันทำงานปกติ · ใช้กับทั้งทีม หรือเลือก MC · รอบที่ไลฟ์ในวันหยุด = นอกเวลาทั้งวัน">
+      {c.loaded && !c.installed
+        ? <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งค่าคอมแบบแยกแพลตฟอร์ม — รัน supabase/015-commission-platform.sql ใน Supabase ก่อน</div>
+        : <div className="ls-set-sub"><HolidayEditor /></div>}
+    </SettingsPanel>
+  );
+}
 
 /** แท็บ "ค่าคอมมิชชัน MC" ในหน้าตั้งค่า · หมวดย่อยทุกหมวดยังโหลดค้างไว้ (สลับหมวดย่อยแล้วค่าที่แก้ไม่หาย) */
 export function CommissionTab({ onDirty }: { onDirty(d: boolean): void }) {
@@ -44,7 +55,7 @@ export function CommissionTab({ onDirty }: { onDirty(d: boolean): void }) {
   const pending = useMemo(() => [...schedulesById.values()].filter((s) => s.report?.bonusClaim && s.report.bonusStatus === "PENDING").length, [schedulesById]);
   const markDirty = useCallback((d: boolean) => { setRatesDirty(d); onDirty(d); }, [onDirty]);
   return (
-    <SettingsPanel icon={<WalletIcon size={26} />} title="ค่าคอมมิชชัน MC" desc="อัตราค่าคอมแยกแพลตฟอร์ม ช่วงเวลาค่าคอมพิเศษ ประเภท MC เวลางาน และวันหยุดพิเศษ">
+    <SettingsPanel icon={<WalletIcon size={26} />} title="ค่าคอมมิชชัน MC" desc="อัตราค่าคอมแยกแพลตฟอร์ม ช่วงเวลาค่าคอมพิเศษ ประเภท MC และเวลางาน">
       {c.loaded && !c.installed ? (
         <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งค่าคอมแบบแยกแพลตฟอร์ม — รัน supabase/015-commission-platform.sql ใน Supabase ก่อน · ระหว่างนี้ MC จะยังไม่เห็นค่าคอม</div>
       ) : (
@@ -60,7 +71,6 @@ export function CommissionTab({ onDirty }: { onDirty(d: boolean): void }) {
           </div>
           <div hidden={sub !== "rates"}><RatesEditor onDirty={markDirty} /></div>
           <div hidden={sub !== "mc"} className="ls-set-sub"><McTypeTable /></div>
-          <div hidden={sub !== "holiday"} className="ls-set-sub"><HolidayEditor /></div>
           <div hidden={sub !== "bonus"} className="ls-set-sub"><BonusQueue /><Recalc /></div>
         </>
       )}
@@ -368,7 +378,7 @@ function McTypeTable() {
           })}
         </div>
       )}
-      <p className="ox-xs ox-muted">MC ที่ยังไม่ได้ตั้ง = MC ใน · เวลางาน จันทร์–ศุกร์ 08:00–16:00 · ในเวลา = วันทำงานและเริ่มไลฟ์ตั้งแต่เวลาเริ่มงานจนก่อนเวลาเลิกงาน · วันหยุดพิเศษตั้งได้ในหัวข้อถัดไป</p>
+      <p className="ox-xs ox-muted">MC ที่ยังไม่ได้ตั้ง = MC ใน · เวลางาน จันทร์–ศุกร์ 08:00–16:00 · ในเวลา = วันทำงานและเริ่มไลฟ์ตั้งแต่เวลาเริ่มงานจนก่อนเวลาเลิกงาน · วันหยุดพิเศษตั้งได้ที่แท็บ "วันหยุด"</p>
     </div>
   );
 }
