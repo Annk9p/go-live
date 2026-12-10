@@ -54,7 +54,7 @@ export default function TeamMembersPage() {
         <label className="ls-search"><Search size={16} /><input className="ox-control" type="search" placeholder="ค้นหาชื่อหรือชื่อเล่น" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหาสมาชิก" /></label>
         <label className="ls-filter-field"><span className="ox-label">บทบาท</span>
           <select className="ox-control" value={role} onChange={(e) => setRole(e.target.value as RoleF)}>
-            <option value="ALL">ทั้งหมด</option><option value="HOST">MC</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">Employee</option>
+            <option value="ALL">ทั้งหมด</option><option value="HOST">MC</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">MC (ไม่รวมแอดมิน)</option>
           </select>
         </label>
         <label className="ls-filter-field"><span className="ox-label">Platform</span>
@@ -99,7 +99,7 @@ export default function TeamMembersPage() {
                         </div>
                       </div>
                     </td>
-                    <td><span className="ox-row" style={{ gap: 4, flexWrap: "nowrap" }}>{m.role === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : <span className="ox-badge">Employee</span>}{m.isHost && <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span>}</span></td>
+                    <td><span className="ox-row" style={{ gap: 4, flexWrap: "nowrap" }}>{m.role === "ADMIN" && <span className="ox-badge ox-badge--accent">Admin</span>}{(m.isHost || m.role !== "ADMIN") && <span className="ox-badge" style={m.isHost ? { ["--c" as string]: m.color } : undefined}>MC</span>}</span></td>
                     <td>{m.active ? <span className="ox-badge ox-badge--success">ใช้งาน</span> : <span className="ox-badge">ปิดใช้งาน</span>}</td>
                     <td className="is-num">{m.isHost ? (x?.count ?? 0) : "—"}</td>
                     <td className="is-num">{m.isHost ? fmtHours(x?.minutes ?? 0) : "—"}</td>

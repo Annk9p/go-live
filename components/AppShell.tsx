@@ -551,7 +551,7 @@ function ProfileMenu() {
               <div className="ls-truncate" style={{ fontWeight: 600 }}>{me.name}</div>
               <div className="ox-xs ox-muted ls-truncate">@{user.username}</div>
               <div className="ox-row" style={{ gap: 4, marginTop: 4 }}>
-                <span className={`ox-badge${isAdmin ? " ox-badge--accent" : ""}`}>{isAdmin ? "Admin" : "Employee"}</span>
+                <span className={`ox-badge${isAdmin ? " ox-badge--accent" : ""}`}>{isAdmin ? "Admin" : "MC"}</span>
                 {me.isHost && <span className="ox-badge" style={{ ["--c" as string]: me.color }}>MC</span>}
               </div>
             </div>

@@ -1,6 +1,6 @@
 "use client";
 // Store กลางฝั่งหน้าเว็บ (Phase 1) — ทุกหน้าอ่านจากที่เดียว ร้านที่เพิ่มใหม่จึงขึ้นใน Sidebar ทันที
-// การแก้ไขทุกชนิดผ่าน action ที่ตรวจสิทธิ์ Admin · Employee เป็น Read-only
+// การแก้ไขทุกชนิดผ่าน action ที่ตรวจสิทธิ์ Admin · MC (บทบาท EMPLOYEE) เป็น Read-only
 // Phase 2+: แทน action เหล่านี้ด้วย API (NestJS) ที่ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ซ้ำ
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Db, ImportBatch, ImportError, ImportScope, Member, Schedule, Settings, Shop, SyncSource } from "./types";

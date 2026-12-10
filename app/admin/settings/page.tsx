@@ -34,8 +34,8 @@ function Settings() {
           <p className="ox-xs ox-muted">Timezone ของระบบ: <strong>Asia/Bangkok</strong> (คงที่)</p>
         </Card>
         <Card>
-          <SectionTitle title="สิทธิ์การมองเห็นของ Employee" />
-          <Field label="ตารางไลฟ์ทีม" htmlFor="st-vis" help="Employee อ่านได้อย่างเดียวเสมอ แก้ไขหรือลบตารางไม่ได้">
+          <SectionTitle title="สิทธิ์การมองเห็นของ MC" />
+          <Field label="ตารางไลฟ์ทีม" htmlFor="st-vis" help="MC อ่านได้อย่างเดียวเสมอ แก้ไขหรือลบตารางไม่ได้">
             <select id="st-vis" className="ox-control" value={s.employeeTeamView} onChange={(e) => act(() => saveSettings({ employeeTeamView: e.target.value as "ALL" | "OWN_SHOPS" }), "บันทึกการตั้งค่าแล้ว")}>
               <option value="ALL">เห็นตารางของทั้งทีม</option>
               <option value="OWN_SHOPS">เห็นเฉพาะร้านที่ตัวเองมีตารางไลฟ์</option>

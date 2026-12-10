@@ -90,14 +90,14 @@ function MembersInner() {
 
   return (
     <>
-      <PageHead icon={<Shield />} title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / Employee และสีประจำตัว MC">
+      <PageHead icon={<Shield />} title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / MC และสีประจำตัว MC">
         {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
         <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
       </PageHead>
       <div className="ox-filter-bar" role="search">
         <label className="ls-search"><Search size={16} /><input className="ox-control" type="search" placeholder="ค้นหาชื่อ ชื่อเล่น หรืออีเมล" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหาพนักงาน" /></label>
         <label className="ls-filter-field"><span className="ox-label">สิทธิ์</span>
-          <select className="ox-control" value={role} onChange={(e) => setRole(e.target.value as "ALL" | Role)}><option value="ALL">ทั้งหมด</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">Employee</option></select>
+          <select className="ox-control" value={role} onChange={(e) => setRole(e.target.value as "ALL" | Role)}><option value="ALL">ทั้งหมด</option><option value="ADMIN">Admin</option><option value="EMPLOYEE">MC</option></select>
         </label>
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta ox-num">{list.length} จาก {db.members.length} คน · ชั่วโมงไลฟ์นับเฉพาะ {fmtMonthName(month)}</span>
@@ -120,7 +120,7 @@ function MembersInner() {
                 </td>
                 <td className="ls-hide-sm">{m.email || "—"}</td>
                 <td>{accountCell(m)}</td>
-                <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">Employee</span> : <span className="ox-muted">—</span>}</td>
+                <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">MC</span> : <span className="ox-muted">—</span>}</td>
                 <td>{m.isHost ? <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span> : <span className="ox-muted">—</span>}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
@@ -150,7 +150,7 @@ function MembersInner() {
   );
 }
 
-// account: บัญชีที่ผูกกับพนักงานคนนี้ (null = ยังไม่มีบัญชี · undefined = ไม่แสดงส่วนนี้) — สิทธิ์ Admin/Employee ตั้งที่หน้าต่างบัญชี ไม่ได้เก็บกับพนักงาน
+// account: บัญชีที่ผูกกับพนักงานคนนี้ (null = ยังไม่มีบัญชี · undefined = ไม่แสดงส่วนนี้) — สิทธิ์ Admin/MC ตั้งที่หน้าต่างบัญชี ไม่ได้เก็บกับพนักงาน
 function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Member>; onClose: () => void; onSave: (v: Omit<Member, "id"> & { id?: string }) => void; account?: Account | null; onAccount?: () => void }) {
   const [v, setV] = useState({ name: "", nickname: "", email: "", role: "EMPLOYEE" as Role, isHost: true, color: HOST_COLORS[0], active: true, ...m });
   const [touched, setTouched] = useState(false);
@@ -182,7 +182,7 @@ function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Me
           <div className="ls-member-acc__info">
             <strong>บัญชีเข้าสู่ระบบ · สิทธิ์</strong>
             {account
-              ? <span className="ox-row" style={{ gap: 6 }}><span className="ls-mono">@{account.username}</span>{account.role === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : <span className="ox-badge">Employee</span>}</span>
+              ? <span className="ox-row" style={{ gap: 6 }}><span className="ls-mono">@{account.username}</span>{account.role === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : <span className="ox-badge">MC</span>}</span>
               : <span className="ox-xs ox-muted">ยังไม่มีบัญชีเข้าสู่ระบบ</span>}
             <span className="ox-xs ox-muted">ตั้งเป็น Admin ได้ที่หน้าต่างบัญชี · MC ที่เป็น Admin สลับมุมมอง MC / Admin ได้ในหน้าโปรไฟล์</span>
           </div>

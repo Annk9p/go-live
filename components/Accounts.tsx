@@ -82,9 +82,9 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
         <input id="a-user" className="ox-control" value={username} disabled={!isNew} autoCapitalize="none" spellCheck={false} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))} />
       </Field>
       <Field label="ชื่อที่แสดง" htmlFor="a-name"><input id="a-name" className="ox-control" value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
-      <Field label="สิทธิ์" htmlFor="a-role" help={self ? "ลดสิทธิ์บัญชีของตัวเองไม่ได้" : "Admin = จัดการระบบ เห็นยอดขายทุกคน · Employee = ดูตาราง บันทึก/ดูยอดของตัวเอง"}>
+      <Field label="สิทธิ์" htmlFor="a-role" help={self ? "ลดสิทธิ์บัญชีของตัวเองไม่ได้" : "Admin = จัดการระบบ เห็นยอดขายทุกคน · MC = ดูตาราง บันทึก/ดูยอดของตัวเอง"}>
         <select id="a-role" className="ox-control" value={role} disabled={self} onChange={(e) => setRole(e.target.value as "ADMIN" | "EMPLOYEE")}>
-          <option value="EMPLOYEE">Employee</option><option value="ADMIN">Admin</option>
+          <option value="EMPLOYEE">MC</option><option value="ADMIN">Admin</option>
         </select>
       </Field>
       <Toggle checked={active} disabled={self} onChange={setActive} label="เปิดใช้งานบัญชี (ปิด = เข้าสู่ระบบไม่ได้)" />

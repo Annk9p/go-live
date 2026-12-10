@@ -1,5 +1,5 @@
 "use client";
-// สิทธิ์การมองเห็นข้อมูล: Admin เห็นทั้งหมด · Employee เห็นทั้งทีม หรือเฉพาะร้านที่ตัวเองไลฟ์ (ตั้งค่าได้)
+// สิทธิ์การมองเห็นข้อมูล: Admin เห็นทั้งหมด · MC (บทบาท EMPLOYEE) เห็นทั้งทีม หรือเฉพาะร้านที่ตัวเองไลฟ์ (ตั้งค่าได้)
 import { useMemo } from "react";
 import { useStore } from "./store";
 import type { PlatformCode } from "./types";

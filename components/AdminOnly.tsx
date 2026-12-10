@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { Button, EmptyState } from "./ui";
 
-/** หน้าจัดการระบบ — Employee เข้าไม่ได้ (Phase 2+ ต้องตรวจซ้ำฝั่ง API) · MC ที่มีสิทธิ์แอดมินแต่อยู่โหมด MC: ให้สลับโหมดก่อน */
+/** หน้าจัดการระบบ — MC (บทบาท EMPLOYEE) เข้าไม่ได้ (Phase 2+ ต้องตรวจซ้ำฝั่ง API) · MC ที่มีสิทธิ์แอดมินแต่อยู่โหมด MC: ให้สลับโหมดก่อน */
 export function AdminOnly({ children }: { children: ReactNode }) {
   const { isAdmin, canAdmin, setAppMode } = useStore();
   const router = useRouter();
