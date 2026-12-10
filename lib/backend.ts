@@ -3,7 +3,7 @@
 import { DEFAULT_RULES, fromRow, startAbs, type LiveReport, type ReportRow, type ReportRules } from "./live-report";
 import { actionFromRow, cancelLeadOf, type SlotAction, type SlotActionRow } from "./slot-actions";
 import { absInterval } from "./time";
-import type { Schedule } from "./types";
+import type { PlatformCode, Schedule } from "./types";
 import type { PublishedData } from "./published";
 import { storage } from "./storage";
 import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, validSchedule, validValue, type CommissionConfig, type McType, type WorkDays, type WorkSchedule } from "./commission";
@@ -51,7 +51,7 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   HOST_TAKEN: "MC คนนี้มีบัญชีอยู่แล้ว",
   NEED_PASSWORD: "บัญชีใหม่ต้องตั้งรหัสผ่าน",
   BAD_STATUS: "สถานะไม่ถูกต้อง",
-  TOO_LATE: "รอบนี้เริ่มไปแล้ว ทำรายการนี้ไม่ได้",
+  TOO_LATE: "เลยเวลาที่ทำรายการนี้ได้แล้ว (ยืนยันได้จนจบรอบ · ยกเลิก/แจ้งคนแทนต้องทำก่อนรอบเริ่ม)",
   TAKEN: "มีคนจองรอบนี้ไปแล้ว",
   CLASH: "เวลาชนกับรอบไลฟ์ของคุณ จองไม่ได้",
   BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
@@ -70,7 +70,9 @@ export const ERROR_TEXT: Record<ApiError, string> = {
 };
 export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? String(r.error);
 
-export interface AuthUser { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; must_change: boolean }
+export interface AuthUser { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; must_change: boolean;
+  /** แพลตฟอร์มที่ไลฟ์ (supabase/023) · null/ไม่มี = ทั้ง 2 แพลตฟอร์ม */
+  platforms?: PlatformCode[] | null }
 export interface Account extends AuthUser { locked: boolean; last_seen: string | null }
 
 /* ---------- token ของการล็อกอิน (เก็บในเครื่อง) ---------- */
@@ -221,6 +223,43 @@ export const backend = {
       return { ok: true, user: all[u.username] };
     }
     return rpc("gl_save_user", { p_token: token, p_username: u.username, p_display_name: u.display_name, p_host_id: u.host_id, p_role: u.role, p_active: u.active, p_password: u.password ?? null });
+  },
+
+  /** ตั้งแพลตฟอร์มที่ไลฟ์ (supabase/023) · username ว่าง = ของตัวเอง · แอดมินตั้งให้คนอื่นได้ · ทั้ง 2 = เก็บเป็น null */
+  async setUserPlatforms(username: string | null, platforms: PlatformCode[]): Promise<Result<{ user: AuthUser }>> {
+    const uniq = [...new Set(platforms)].filter((p) => p === "SHOPEE" || p === "TIKTOK").sort();
+    if (!uniq.length) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      const all = devUsers();
+      const name = username ?? devMe()?.username;
+      if (!name || !all[name]) return { ok: false, error: "NOT_FOUND" };
+      all[name] = { ...all[name], platforms: uniq.length === 2 ? null : uniq };
+      storage.set(DEV_USERS, all);
+      return { ok: true, user: all[name] };
+    }
+    return rpc("gl_user_platforms_set", { p_token: token, p_username: username, p_platforms: uniq });
+  },
+
+  /* ---------- แจ้งเตือนเข้ามือถือ (supabase/025 + Edge Function gl-notify) ---------- */
+  /** กุญแจสาธารณะ VAPID จากตัวส่ง · NOT_READY = ยังไม่ได้ Deploy ฟังก์ชัน/ตั้งกุญแจ */
+  async pushKey(): Promise<Result<{ key: string }>> {
+    if (backendMode !== "supabase") return { ok: false, error: "NOT_READY" };
+    try {
+      const r = await fetch(`${SUPABASE_URL}/functions/v1/gl-notify/key`, { headers: { apikey: SUPABASE_ANON_KEY }, cache: "no-store" });
+      if (!r.ok) return { ok: false, error: "NOT_READY" };
+      const j = (await r.json()) as { key?: string };
+      return j.key ? { ok: true, key: j.key } : { ok: false, error: "NOT_READY" };
+    } catch {
+      return { ok: false, error: "NETWORK" };
+    }
+  },
+  async pushSubscribe(sub: { endpoint: string; p256dh: string; auth: string }): Promise<Result> {
+    if (backendMode !== "supabase") return { ok: false, error: "NOT_READY" };
+    return rpc("gl_push_subscribe", { p_token: token, p_endpoint: sub.endpoint, p_p256dh: sub.p256dh, p_auth: sub.auth, p_ua: navigator.userAgent.slice(0, 300) });
+  },
+  async pushUnsubscribe(endpoint: string): Promise<Result> {
+    if (backendMode !== "supabase") return { ok: true };
+    return rpc("gl_push_unsubscribe", { p_token: token, p_endpoint: endpoint });
   },
 
   /** ตารางไลฟ์จากชีต (ต้องล็อกอิน) · พนักงานได้เฉพาะร้านที่ไม่ถูกซ่อน (+ รอบของตัวเอง) · ได้รายชื่อร้านที่ซ่อนด้วย */
@@ -422,7 +461,7 @@ export const backend = {
   /** แอดมิน: เพิ่ม (id ว่าง) หรือแก้รายการในแถวรายละเอียด */
   async saveScheduleNote(n: Omit<ScheduleNote, "id"> & { id?: string }): Promise<Result<{ note: ScheduleNote }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
-    const clean = { platform: n.platform, from: n.from, to: n.to, text: n.text.trim(), color: n.color.toUpperCase() };
+    const clean = { platform: n.platform, from: n.from, to: n.to, text: n.text.trim(), color: n.color.toUpperCase(), kind: n.kind ?? "CAMPAIGN" as const };
     if (!validNote(clean)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
       if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
@@ -432,7 +471,9 @@ export const backend = {
       storage.set(DEV_NOTES, n.id ? all.map((x) => (x.id === n.id ? saved : x)) : [...all, saved]);
       return { ok: true, note: saved };
     }
-    const r = await rpc<{ row: NoteRow }>("gl_schedule_note_save", { p_token: token, p_id: n.id ? Number(n.id) : null, p_platform: clean.platform, p_from: clean.from, p_to: clean.to, p_text: clean.text, p_color: clean.color });
+    const r = await rpc<{ row: NoteRow }>("gl_schedule_note_save", { p_token: token, p_id: n.id ? Number(n.id) : null, p_platform: clean.platform, p_from: clean.from, p_to: clean.to, p_text: clean.text, p_color: clean.color,
+      // ส่ง p_kind เฉพาะวันหยุดแจ้งเฉยๆ (ต้องรัน 022) · แคมเปญใช้ได้ตั้งแต่ 021
+      ...(clean.kind === "DAYOFF" ? { p_kind: "DAYOFF" } : {}) });
     if (!r.ok) return r;
     return { ok: true, note: noteFromRow((r as { row: NoteRow }).row) };
   },
@@ -552,8 +593,9 @@ export const backend = {
     const note = (opts.note ?? "").trim().slice(0, 300);
     const fail = (error: ApiError) => ({ ok: false as const, error });
     const cover = a.cancel_kind === "HANDOVER" && a.handover_status === "ACCEPTED" ? a.handover_to : a.cancel_kind === "CANCEL" ? a.booked_by : null;
+    const end = absInterval(slot)[1];
     if (action === "CONFIRM" && me.host_id && me.host_id === cover) {
-      if (nowAbs >= start) return fail("TOO_LATE");
+      if (nowAbs >= end) return fail("TOO_LATE");   // supabase/024: ยืนยันช้าได้จนจบรอบ
       a.confirmed_at ??= nowIso;   // คนแทน/คนจองยืนยันเอง
     } else if (action === "BOOK") {
       if (a.cancel_kind !== "CANCEL") return fail("BAD_STATUS");
@@ -564,7 +606,7 @@ export const backend = {
       Object.assign(a, { booked_by: me.host_id, booked_by_name: opts.myName ?? me.host_id, booked_at: nowIso, confirmed_at: null });
     } else if (["CONFIRM", "CANCEL", "HANDOVER", "WITHDRAW"].includes(action)) {
       if (me.host_id !== a.owner_host_id) return fail("FORBIDDEN");
-      if (nowAbs >= start) return fail("TOO_LATE");
+      if (nowAbs >= (action === "CONFIRM" ? end : start)) return fail("TOO_LATE");
       if (action === "WITHDRAW") {
         if (a.handover_status !== "PENDING") return fail("BAD_STATUS");
         a.handover_status = "WITHDRAWN"; a.handover_answered_at = nowIso;

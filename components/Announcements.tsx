@@ -3,7 +3,7 @@
 // ข้อมูลจริงจาก supabase/012-announcements.sql · ถ้ายังไม่ได้ติดตั้ง SQL จะได้สถานะ "not_ready" แล้วหน้าแสดง Coming Soon
 import { useCallback, useEffect, useState } from "react";
 import { backend, errorText } from "@/lib/backend";
-import { needsAck, summaryText, type Announcement, type AnnouncementPriority } from "@/lib/announcements";
+import { linkParts, needsAck, summaryParts, type Announcement, type AnnouncementPriority } from "@/lib/announcements";
 import { useLang } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import { fmtTs } from "@/lib/time";
@@ -33,6 +33,11 @@ export function PriorityBadge({ priority }: { priority: AnnouncementPriority }) 
   return <span className={`ls-ann-priority is-${priority.toLowerCase()}`}>{label}</span>;
 }
 
+/** ข้อความประกาศที่มีลิงก์ → กดได้ (เปิดแท็บใหม่) */
+function Linked({ parts }: { parts: { text: string; href?: string }[] }) {
+  return <>{parts.map((x, i) => x.href ? <a key={i} href={x.href} target="_blank" rel="noopener noreferrer">{x.text}</a> : <span key={i}>{x.text}</span>)}</>;
+}
+
 /** การ์ดประกาศ: ระดับ · หัวข้อ · สรุป · วันที่ · ผู้ประกาศ · ปุ่ม */
 export function AnnouncementCard({ a, onOpen }: { a: Announcement; onOpen(): void }) {
   const { t } = useLang();
@@ -43,7 +48,7 @@ export function AnnouncementCard({ a, onOpen }: { a: Announcement; onOpen(): voi
       {!pending && a.requires_ack && <span className="ls-ann-acked"><CheckCircle size={13} />{t("รับทราบแล้ว", "Acknowledged")}</span>}
     </div>
     <h3>{a.title}</h3>
-    {a.body.trim() && <p className="ls-ann-card__summary">{summaryText(a.body)}</p>}
+    {a.body.trim() && <p className="ls-ann-card__summary"><Linked parts={summaryParts(a.body)} /></p>}
     <div className="ls-ann-card__meta"><span>{fmtTs(a.publish_at)}</span><span><User size={13} />{a.author}</span>
       {a.ack_count != null && <span>{t(`รับทราบแล้ว ${a.ack_count} คน`, `${a.ack_count} acknowledged`)}</span>}</div>
     <button type="button" className={`ls-ann-card__btn${pending ? " is-primary" : ""}`} onClick={onOpen}>
@@ -86,7 +91,7 @@ export function AnnouncementModal({ a, onClose, onChanged }: { a: Announcement; 
     </>}>
     <div className="ls-ann-modal">
       <div className="ls-ann-card__meta"><span>{fmtTs(a.publish_at)}</span><span><User size={13} />{a.author}</span></div>
-      {a.body.trim() ? <p className="ls-ann-modal__body">{a.body}</p> : <p className="ox-muted">{t("ไม่มีรายละเอียดเพิ่มเติม", "No further details")}</p>}
+      {a.body.trim() ? <p className="ls-ann-modal__body"><Linked parts={linkParts(a.body)} /></p> : <p className="ox-muted">{t("ไม่มีรายละเอียดเพิ่มเติม", "No further details")}</p>}
       {a.acked_at && <p className="ls-ann-acked"><CheckCircle size={14} />{t(`รับทราบแล้วเมื่อ ${fmtTs(a.acked_at)}`, `Acknowledged ${fmtTs(a.acked_at)}`)}</p>}
       {isAdmin && a.ack_count != null && <p className="ox-muted ox-xs">{t(`รับทราบแล้ว ${a.ack_count} คน`, `${a.ack_count} people acknowledged`)}</p>}
     </div>

@@ -57,8 +57,11 @@ test("ป้ายสถานะใช้สถานะเดิมของ�
   assert.deepEqual(chipsOf(booked, now, "host_b", true).map((c) => c.label), ["รอยืนยัน", "ฉันจองรอบนี้"]);
   assert.deepEqual(chipsOf(booked, now, "host_a", true).map((c) => c.label), ["B จองแล้ว"]);
   assert.deepEqual(chipsOf(booked, now, "host_c", true).map((c) => c.label), ["รอยืนยัน", "จองแล้ว"]);
-  assert.deepEqual(chipsOf(s, absInterval(s)[0] + 5, "host_a", true).map((c) => c.label), ["กำลังไลฟ์"]);
-  assert.deepEqual(chipsOf(s, absInterval(s)[1], "host_a", true).map((c) => c.label), ["จบแล้ว"]);
+  assert.deepEqual(chipsOf(s, absInterval(s)[0] + 5, "host_a", true).map((c) => c.label), ["กำลังไลฟ์", "รอยืนยัน"]);
+  const s2 = slot("9", "host_a", "2026-12-12");
+  assert.deepEqual(chipsOf(s2, absInterval(s2)[1], "host_a", true).map((c) => c.label), ["ขาดไลฟ์"]); // จบแล้ว ไม่ยืนยัน ไม่บันทึกผล
+  assert.deepEqual(chipsOf(s, absInterval(s)[1], "host_a", true).map((c) => c.label), ["จบแล้ว"]); // ก่อนวันเริ่มใช้กติกา ไม่นับขาดไลฟ์
+  assert.deepEqual(chipsOf(s, absInterval(s)[1], "host_a", false).map((c) => c.label), ["จบแล้ว"]);
 });
 
 test("เวลาว่าง: กรองตามวัน / เดือน · เดือนที่มี Slot", () => {

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { backend, errorText, type Account } from "@/lib/backend";
 import type { Member } from "@/lib/types";
 import { Button, Field, Modal, Toggle, useToast } from "./ui";
+import type { PlatformCode } from "@/lib/types";
+import { ALL_PLATFORMS, enabledPlatforms, togglePlatform } from "@/lib/mc-platforms";
 
 /** รหัสผ่านเริ่มต้นแบบสุ่ม อ่านง่าย (ไม่มี 0/O/1/l) — ผู้ใช้ต้องเปลี่ยนเองตอนเข้าครั้งแรก */
 export function genPassword(len = 8) {
@@ -62,6 +64,10 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const self = account?.username === selfUsername;
+  // แพลตฟอร์มที่ไลฟ์ (supabase/023) · ค่าเริ่มต้นที่แอดมินตั้ง · MC เปลี่ยนเองได้ภายหลังที่หน้าโปรไฟล์
+  const isHostAcc = member.id !== "mem_admin" && member.isHost;
+  const startPf = enabledPlatforms(account?.platforms);
+  const [platforms, setPlatforms] = useState<PlatformCode[]>(startPf);
 
   async function save() {
     setBusy(true); setErr(null);
@@ -69,8 +75,12 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
       username: username.trim().toLowerCase(), display_name: displayName.trim(),
       host_id: member.id === "mem_admin" ? null : member.id, role, active, password: reset ? password : null,
     });
+    if (!r.ok) { setBusy(false); setErr(errorText(r)); return; }
+    if (isHostAcc && platforms.join() !== startPf.join()) {
+      const p = await backend.setUserPlatforms(r.user.username, platforms);
+      if (!p.ok) { setBusy(false); setErr(p.error === "NOT_READY" ? "บันทึกบัญชีแล้ว แต่ยังตั้งแพลตฟอร์มไม่ได้ — รันไฟล์ supabase/023-mc-platforms.sql ใน Supabase ก่อน" : `บันทึกบัญชีแล้ว แต่ตั้งแพลตฟอร์มไม่สำเร็จ: ${errorText(p)}`); return; }
+    }
     setBusy(false);
-    if (!r.ok) { setErr(errorText(r)); return; }
     toast("success", isNew ? `สร้างบัญชี ${username} แล้ว` : `บันทึกบัญชี ${username} แล้ว`);
     onSaved(reset ? { name: displayName, username: r.user.username, password } : null);
   }
@@ -87,6 +97,10 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
           <option value="EMPLOYEE">MC</option><option value="ADMIN">Admin</option>
         </select>
       </Field>
+      {isHostAcc && <fieldset className="ls-acc-pf"><legend className="ox-label">แพลตฟอร์มที่ไลฟ์ (ค่าเริ่มต้น · MC เปลี่ยนเองได้ที่โปรไฟล์)</legend>
+        {ALL_PLATFORMS.map((p) => <label key={p} className="ox-check"><input type="checkbox" checked={platforms.includes(p)}
+          onChange={() => { const n = togglePlatform(platforms, p); if (n) setPlatforms(n); }} />{p === "SHOPEE" ? "Shopee" : "TikTok"}</label>)}
+      </fieldset>}
       <Toggle checked={active} disabled={self} onChange={setActive} label="เปิดใช้งานบัญชี (ปิด = เข้าสู่ระบบไม่ได้)" />
       {!isNew && <Toggle checked={reset} onChange={setReset} label="รีเซ็ตรหัสผ่าน (ออกจากระบบทุกเครื่อง)" />}
       {reset && (

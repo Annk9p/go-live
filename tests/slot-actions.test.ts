@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySlotActions, cancelLeadOf, clashWith, handoverRequestsFor, noShowCandidates, openSlotHours, openSlotsFor, ownerCan, slotPhase, type SlotAction } from "../lib/slot-actions.ts";
+import { applySlotActions, cancelLeadOf, clashWith, handoverRequestsFor, noShowCandidates, openSlotHours, openSlotsFor, ownerCan, slotPhase, needsConfirm, lateMinutes, isMissed, confirmLateMin, type SlotAction } from "../lib/slot-actions.ts";
 import { absInterval } from "../lib/time.ts";
 import type { Schedule } from "../lib/types.ts";
 
@@ -46,11 +46,13 @@ test("ถ้ามีบันทึกผลแล้ว ไม่ย้าย�
   assert.equal(x.hostId, "host_a");
 });
 
-test("เจ้าของรอบทำอะไรได้: ก่อนเริ่มเท่านั้น · รอคนแทนตอบอยู่ = ยกเลิกคำขอได้อย่างเดียว", () => {
+test("เจ้าของรอบทำอะไรได้: ยกเลิก/คนแทนก่อนเริ่ม · ยืนยันได้จนจบรอบ · รอคนแทนตอบอยู่ = ยกเลิกคำขอได้อย่างเดียว", () => {
   const s = slot("s1", "host_a");
   const before = absInterval(s)[0] - 60, after = absInterval(s)[0] + 1;
   assert.deepEqual(ownerCan(s, undefined, before), { confirm: true, cancel: true, handover: true, withdraw: false });
-  assert.deepEqual(ownerCan(s, undefined, after), { confirm: false, cancel: false, handover: false, withdraw: false });
+  // supabase/024: เริ่มแล้วยังยืนยันได้จนจบรอบ · ปุ่มอื่นไม่ได้
+  assert.deepEqual(ownerCan(s, undefined, after), { confirm: true, cancel: false, handover: false, withdraw: false });
+  assert.deepEqual(ownerCan(s, undefined, absInterval(s)[1]), { confirm: false, cancel: false, handover: false, withdraw: false });
   assert.deepEqual(ownerCan(s, act({ scheduleId: "s1", confirmedAt: "x" }), before), { confirm: false, cancel: true, handover: true, withdraw: false });
   assert.deepEqual(ownerCan(s, act({ scheduleId: "s1", handoverStatus: "PENDING", handoverTo: "host_b" }), before), { confirm: false, cancel: false, handover: false, withdraw: true });
   const covered = act({ scheduleId: "s1", cancelKind: "HANDOVER", handoverStatus: "ACCEPTED", handoverTo: "host_b" });
@@ -110,4 +112,26 @@ test("Slot ว่าง: เวลาชนกับรอบของตัว�
   assert.equal(openSlotHours(1 * 60 + 59), true);
   assert.equal(openSlotHours(2 * 60), false);
   assert.equal(openSlotHours(5 * 60 + 59), false);
+});
+
+test("เตือนยืนยัน 30 นาที · แจ้งแอดมินเลย 10 นาที · ขาดไลฟ์เมื่อจบรอบ (supabase/024)", () => {
+  const s = slot("s1", "host_a", "2026-12-12");
+  const [a, b] = absInterval(s);
+  assert.equal(needsConfirm(s, a - 31), false);
+  assert.equal(needsConfirm(s, a - 30), true);
+  assert.equal(needsConfirm(s, a + 20), true);
+  assert.equal(needsConfirm(s, b), false);
+  assert.equal(needsConfirm({ ...s, action: act({ scheduleId: "s1", confirmedAt: "x" }) }, a - 10), false);
+  assert.equal(lateMinutes(s, a + 9), null);
+  assert.equal(lateMinutes(s, a + 12), 12);
+  assert.equal(lateMinutes({ ...s, action: act({ scheduleId: "s1", cancelKind: "CANCEL" }) }, a + 12), null);
+  assert.equal(isMissed(s, b - 1), false);
+  assert.equal(isMissed(s, b), true);
+  assert.equal(isMissed({ ...s, action: act({ scheduleId: "s1", confirmedAt: "x" }) }, b), false);
+  assert.equal(isMissed({ ...s, report: { status: "DONE" } as Schedule["report"] }, b), false, "บันทึกยอดแล้ว = ไม่ขาดไลฟ์");
+  assert.equal(isMissed({ ...s, beforeStart: true }, b), false);
+  const late = { ...s, action: act({ scheduleId: "s1", confirmedAt: new Date(Date.parse(`${s.date}T${s.startTime}:00+07:00`) + 7 * 60000).toISOString() }) };
+  assert.equal(confirmLateMin(late), 7);
+  const old = slot("s0", "host_a", "2026-12-10");
+  assert.equal(isMissed(old, absInterval(old)[1] + 1), false, "รอบก่อนวันเริ่มใช้กติกา ไม่นับขาดไลฟ์");
 });

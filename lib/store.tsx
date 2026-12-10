@@ -3,7 +3,8 @@
 // การแก้ไขทุกชนิดผ่าน action ที่ตรวจสิทธิ์ Admin · MC (บทบาท EMPLOYEE) เป็น Read-only
 // Phase 2+: แทน action เหล่านี้ด้วย API (NestJS) ที่ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ซ้ำ
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Db, ImportBatch, ImportError, ImportScope, Member, Schedule, Settings, Shop, SyncSource } from "./types";
+import type { Db, ImportBatch, ImportError, ImportScope, Member, PlatformCode, Schedule, Settings, Shop, SyncSource } from "./types";
+import { ALL_PLATFORMS, enabledPlatforms } from "./mc-platforms";
 import { buildMockDb, DB_VERSION } from "./mock-data";
 import { storage } from "./storage";
 import { detectConflicts, type ConflictResult } from "./conflicts";
@@ -12,7 +13,7 @@ import type { PublishedData } from "./published";
 import { absInterval, dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
 import { applyReports, markBeforeStart, reportWindowStart, startAbs, type LiveReport } from "./live-report";
 import { applySlotActions, type SlotAction } from "./slot-actions";
-import { backend, backendMode, errorText, type AuthUser } from "./backend";
+import { backend, backendMode, errorText, type AuthUser, type Result } from "./backend";
 import { effectiveNavMode, NAV_MODE_KEY, type NavMode } from "./mobile-nav";
 
 const AVATAR_KEY = "live-schedule:avatars";
@@ -43,6 +44,10 @@ export interface Store {
   appMode: NavMode;
   canSwitchMode: boolean;
   setAppMode(mode: NavMode): void;
+  /** แพลตฟอร์มที่ MC คนนี้ไลฟ์ (supabase/023) · โหมดแอดมิน = ทั้ง 2 เสมอ · ใช้กรองการแสดงผลเท่านั้น */
+  myPlatforms: PlatformCode[];
+  /** MC เปิด/ปิดแพลตฟอร์มของตัวเอง (หน้าโปรไฟล์) */
+  setMyPlatforms(p: PlatformCode[]): Promise<Result>;
   shopsById: Map<string, Shop>;
   membersById: Map<string, Member>;
   hosts: Member[];
@@ -364,6 +369,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   });
   const setAppMode = useCallback((m: NavMode) => { storage.set(NAV_MODE_KEY, m); setSavedMode(m); }, []);
 
+  // แพลตฟอร์มที่ไลฟ์ (supabase/023): ค่าจากบัญชี · เปลี่ยนเองแล้วใช้ค่าใหม่ทันทีโดยไม่โหลดข้อมูลใหม่ทั้งหมด
+  const [ownPlatforms, setOwnPlatforms] = useState<PlatformCode[] | null | undefined>(undefined);
+  const setMyPlatforms = useCallback(async (p: PlatformCode[]): Promise<Result> => {
+    const r = await backend.setUserPlatforms(null, p);
+    if (r.ok) setOwnPlatforms(r.user.platforms ?? null);
+    return r;
+  }, []);
+
   const derived = useMemo(() => {
     const db = view;
     if (!db) return null;
@@ -384,9 +397,10 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
       hasDemo: db.schedules.some((s) => s.isDemo) || db.shops.some((s) => s.isDemo),
     };
   }, [view, user, savedMode]);
+  const myPlatforms = useMemo(() => (derived?.isAdmin ? [...ALL_PLATFORMS] : enabledPlatforms(ownPlatforms === undefined ? user.platforms : ownPlatforms)), [derived?.isAdmin, ownPlatforms, user.platforms]);
 
   if (!view || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: view, ...derived, setAppMode, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: view, ...derived, setAppMode, myPlatforms, setMyPlatforms, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

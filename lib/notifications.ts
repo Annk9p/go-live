@@ -7,16 +7,53 @@ import { useVisibility } from "./visibility";
 import { absInterval, addDays, dayIndex, fmtD, nowBangkokMinutes, todayBangkok } from "./time";
 import { storage } from "./storage";
 import { conflictKey, REASON_LABEL } from "./conflicts";
-import { CANCEL_KIND_LABEL, CANCEL_LEAD_SHORT, handoverRequestsFor } from "./slot-actions";
+import { CANCEL_KIND_LABEL, CANCEL_LEAD_SHORT } from "./slot-actions";
+import { adminTasks, mcTasks, type LiveTask } from "./live-tasks";
+import type { Schedule } from "./types";
 
 export type NotiTone = "info" | "danger" | "warning" | "success";
 export interface Noti { id: string; tone: NotiTone; title: string; detail: string; at: string; href: string }
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
 
+/** ข้อความของรายการที่ต้องจัดการ (ใช้ทั้งกระดิ่งและ Pop-up) */
+export function taskText(t: LiveTask, today: string, shopName: (s: Schedule) => string, who: (s: Schedule) => string): { tone: NotiTone; title: string; detail: string } {
+  const s = t.s;
+  const when = `${s.date === today ? "วันนี้" : fmtD(s.date)} ${s.startTime}–${s.endTime} · ${pfName(s.platform)} · ${shopName(s)}`;
+  switch (t.kind) {
+    case "CONFIRM": return (t.minutes ?? 0) > 0
+      ? { tone: "warning", title: `อีก ${t.minutes} นาทีถึงเวลาไลฟ์ — ยังไม่กดยืนยัน`, detail: when }
+      : { tone: "danger", title: "ถึงเวลาไลฟ์แล้ว — ยังไม่กดยืนยัน", detail: `${when} · กดยืนยันได้จนจบรอบ ไม่ยืนยัน = ขาดไลฟ์` };
+    case "HANDOVER_IN": return { tone: "warning", title: `${s.action?.ownerName ?? "MC"} ขอให้คุณไลฟ์แทน`, detail: `${when} — กดรับ/ไม่รับที่หน้าแรก` };
+    case "MISSED": return { tone: "danger", title: "ขาดไลฟ์ — ไม่ได้กดยืนยัน", detail: `${when} · ถ้าไลฟ์จริง ให้บันทึกยอดขาย` };
+    case "REPORT": return { tone: "warning", title: "จบไลฟ์แล้ว — ยังไม่บันทึกยอดขาย", detail: when };
+    case "OPEN_SLOT": return { tone: "info", title: "มี Slot ว่างให้จอง", detail: `${when} · เดิมของ ${s.action?.ownerName ?? s.hostName}` };
+    case "ADMIN_LATE": return { tone: "danger", title: `${who(s)} ยังไม่ยืนยัน — เลยเวลาเริ่ม ${t.minutes} นาที`, detail: `${when} · ตรวจสอบว่า MC อยู่ไหม` };
+    case "ADMIN_HANDOVER": return { tone: "info", title: `${s.action?.ownerName ?? who(s)} ขอให้ ${s.action?.handoverToName ?? ""} ไลฟ์แทน (รอตอบ)`, detail: `${when}${s.action?.note ? ` · “${s.action.note}”` : ""}` };
+    case "ADMIN_MISSED": return { tone: "danger", title: `${who(s)} ขาดไลฟ์ (ไม่ยืนยัน · ไม่บันทึกผล)`, detail: when };
+  }
+}
+
+/** รายการที่ต้องจัดการตอนนี้ — MC (โหมด MC) หรือแอดมิน (โหมดแอดมิน) · คำนวณใหม่ทุก 30 วินาที */
+export function useLiveTasks() {
+  const { db, me, isAdmin, myPlatforms, dismissedSlots, slotActionsState, reportsState } = useStore();
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 30_000); return () => clearInterval(id); }, []);
+  return useMemo(() => {
+    void tick;
+    const today = todayBangkok();
+    const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
+    const actionsOn = slotActionsState === "ready";
+    const tasks = isAdmin ? adminTasks(db.schedules, nowAbs, actionsOn)
+      : me.isHost ? mcTasks(me.id, db.schedules, nowAbs, { platforms: myPlatforms, dismissed: dismissedSlots, actionsOn, reportsOn: reportsState === "ready" }) : [];
+    return { tasks, today, nowAbs };
+  }, [tick, db.schedules, me.id, me.isHost, isAdmin, myPlatforms, dismissedSlots, slotActionsState, reportsState]);
+}
+
 export function useNotifications() {
   const { db, me, isAdmin, conflicts, schedulesById, shopsById, membersById } = useStore();
   const { schedules } = useVisibility();
+  const live = useLiveTasks();
   const [tick, setTick] = useState(0);
   useEffect(() => { const id = setInterval(() => setTick((t) => t + 1), 60_000); return () => clearInterval(id); }, []);
 
@@ -43,15 +80,15 @@ export function useNotifications() {
       }
     }
 
-    // คำขอให้ไลฟ์แทน (supabase/017) — ใช้ตารางทั้งหมด ไม่กรองตามสิทธิ์การมองเห็น เพราะเป็นคำขอถึงฉัน
-    if (me.isHost) {
-      for (const s of handoverRequestsFor(me.id, db.schedules, nowAbs)) {
-        out.push({
-          id: `handover:${s.id}:${s.action?.handoverAt ?? ""}`, tone: "warning", title: `${s.action?.ownerName ?? "MC"} ขอให้คุณไลฟ์แทน`,
-          detail: `${s.date === today ? "วันนี้" : fmtD(s.date)} ${s.startTime}–${s.endTime} · ${pfName(s.platform)} · ${shopName(s.shopId, s.shopName)} — กดรับ/ไม่รับที่หน้าแรก`,
-          at: s.action?.handoverAt ?? "", href: "/",
-        });
-      }
+    // รายการที่ต้องจัดการ (supabase/017 · 018 · 024): ยืนยันพร้อมไลฟ์ · คำขอไลฟ์แทน · ขาดไลฟ์ · บันทึกยอด · Slot ว่าง · MC ไม่ยืนยัน (แอดมิน)
+    // ใช้ตารางทั้งหมด ไม่กรองตามสิทธิ์การมองเห็น เพราะเป็นรายการถึงฉัน/รอบของฉัน
+    const who = (s: Schedule) => membersById.get(s.hostId)?.nickname || s.hostName;
+    for (const t of live.tasks) {
+      const x = taskText(t, today, (s) => shopName(s.shopId, s.shopName), who);
+      const s = t.s;
+      const href = t.kind === "HANDOVER_IN" || t.kind === "OPEN_SLOT" || t.kind === "CONFIRM" ? "/schedule/me"
+        : isAdmin ? `/schedule/team?date=${s.date}&open=${s.id}` : `/schedule/me?date=${s.date}&open=${s.id}`;
+      out.push({ id: t.key, ...x, at: t.kind === "HANDOVER_IN" ? s.action?.handoverAt ?? "" : `${s.date}T${s.startTime}`, href });
     }
 
     const pairs = conflicts.pairs
@@ -108,7 +145,7 @@ export function useNotifications() {
       }
     }
     return out;
-  }, [tick, db.imports, db.sources, db.schedules, me, isAdmin, schedules, conflicts, schedulesById, shopsById, membersById]);
+  }, [tick, db.imports, db.sources, db.schedules, me, isAdmin, schedules, conflicts, schedulesById, shopsById, membersById, live]);
 
   const key = `live-schedule:noti-seen:${me.id}`;
   const [seen, setSeen] = useState<string[]>([]);

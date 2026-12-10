@@ -7,7 +7,7 @@ import { useStore } from "@/lib/store";
 import { useLang } from "@/lib/i18n";
 import { backend, errorText } from "@/lib/backend";
 import { ownerOf } from "@/lib/live-report";
-import { CANCEL_KIND_LABEL, CANCEL_LEAD_LABEL, CANCEL_LEAD_SHORT, cancelLeadOf, clashWith, coverOf, handoverRequestsFor, isCovering, openSlotHours, openSlotsFor, ownerCan, slotPhase, type SlotAction } from "@/lib/slot-actions";
+import { CANCEL_KIND_LABEL, CANCEL_LEAD_LABEL, CANCEL_LEAD_SHORT, cancelLeadOf, clashWith, confirmLateMin, coverOf, isMissed, handoverRequestsFor, isCovering, openSlotHours, openSlotsFor, ownerCan, slotPhase, type SlotAction } from "@/lib/slot-actions";
 import { absInterval, dayIndex, fmtD, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 import { Avatar, Button, Field, Modal, PlatformMark, useToast } from "./ui";
@@ -50,8 +50,12 @@ export function SlotStatusChip({ s }: { s: Schedule }) {
   const { t } = useLang();
   if (slotActionsState === "not_ready" || slotActionsState === "off") return <span className="ls-slot-chip is-off">{t("ยังไม่เปิดใช้", "Not available")}</span>;
   const p = slotPhase(s.action, me.id);
+  const nowAbs = dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
+  const late = confirmLateMin(s);
+  if (p.kind === "WAITING" && isMissed(s, nowAbs)) return <span className="ls-slot-chip is-cancel">{t("ขาดไลฟ์", "Missed")}</span>;
+  if (p.kind === "WAITING" && absInterval(s)[0] <= nowAbs) return <span className="ls-slot-chip is-cancel"><Time size={13} />{t("ถึงเวลาแล้ว · รอยืนยัน", "Started · not confirmed")}</span>;
   switch (p.kind) {
-    case "CONFIRMED": return <span className="ls-slot-chip is-ok"><CheckCircle size={13} />{t("ยืนยันแล้ว", "Confirmed")}</span>;
+    case "CONFIRMED": return <span className="ls-slot-chip is-ok"><CheckCircle size={13} />{late ? t(`ยืนยันแล้ว (ช้า ${late} นาที)`, `Confirmed (${late} min late)`) : t("ยืนยันแล้ว", "Confirmed")}</span>;
     case "HANDOVER_PENDING": return <span className="ls-slot-chip is-wait"><Time size={13} />{t(`รอ ${p.to} ตอบรับ`, `Waiting for ${p.to}`)}</span>;
     case "HANDED_OVER": return <span className="ls-slot-chip is-moved">{t(`${p.to} ไลฟ์แทน`, `${p.to} covering`)}</span>;
     case "BOOKED": return <span className="ls-slot-chip is-moved">{t(`${p.to} จองแล้ว`, `Booked by ${p.to}`)}</span>;
@@ -182,13 +186,14 @@ export function HandoverInbox({ nowAbs }: { nowAbs: number }) {
 
 /** ประกาศ Slot ว่าง (หน้าแรก MC) · แสดงเฉพาะ 06:00–02:00 · จอง = ได้รอบทันที · ไม่สนใจ = ซ่อนประกาศนั้น */
 export function OpenSlotBoard({ nowAbs }: { nowAbs: number }) {
-  const { db, me, shopsById, dismissedSlots, dismissSlot, slotActionsState } = useStore();
+  const { db, me, shopsById, dismissedSlots, dismissSlot, slotActionsState, myPlatforms } = useStore();
   const { t } = useLang();
   const toast = useToast();
   const { busy, run } = useSlotAction();
   const [hiding, setHiding] = useState<string | null>(null);
   const [ask, setAsk] = useState<Schedule | null>(null);
-  const items = useMemo(() => dismissedSlots ? openSlotsFor(me.id, db.schedules, nowAbs, dismissedSlots) : [], [me.id, db.schedules, nowAbs, dismissedSlots]);
+  // เฉพาะแพลตฟอร์มที่ MC เปิดไว้ (supabase/023)
+  const items = useMemo(() => dismissedSlots ? openSlotsFor(me.id, db.schedules, nowAbs, dismissedSlots).filter((s) => myPlatforms.includes(s.platform)) : [], [me.id, db.schedules, nowAbs, dismissedSlots, myPlatforms]);
   if (!me.isHost || slotActionsState !== "ready" || !dismissedSlots || !openSlotHours(((nowAbs % 1440) + 1440) % 1440) || !items.length) return null;
   async function dismiss(s: Schedule) {
     setHiding(s.id);
@@ -268,7 +273,8 @@ export function AdminSlotCancellations({ month }: { month: string }) {
     {missing.length === 0 ? <p className="ox-muted ox-xs">{t("ไม่มี", "None")}</p> : <ul className="ls-noshow-list">
       {missing.slice(0, 50).map((s) => <li key={s.id}>
         <PlatformMark platform={s.platform} size={18} />
-        <span><strong>{s.hostName}</strong><small className="ox-muted ox-num">{fmtD(s.date)} {s.startTime}–{s.endTime} · {shopsById.get(s.shopId)?.name ?? s.shopName}</small></span>
+        <span><strong>{s.hostName}</strong> {isMissed(s, nowAbs) ? <span className="ls-sch-chip is-cancel">{t("ขาดไลฟ์ (ไม่ยืนยัน)", "Missed (not confirmed)")}</span> : s.action?.confirmedAt ? <span className="ls-sch-chip is-ok">{t("ยืนยันแล้ว · ยังไม่บันทึกผล", "Confirmed · no result yet")}</span> : null}
+          <small className="ox-muted ox-num">{fmtD(s.date)} {s.startTime}–{s.endTime} · {shopsById.get(s.shopId)?.name ?? s.shopName}</small></span>
         <Button size="sm" variant="danger" disabled={busy || slotActionsState !== "ready"} onClick={() => { if (window.confirm(t(`ระบุว่า ${s.hostName} ไม่ขึ้นไลฟ์รอบ ${fmtD(s.date)} ${s.startTime}?`, `Mark ${s.hostName} as no-show?`))) void run(s, "NO_SHOW", {}, t("บันทึกไม่ขึ้นไลฟ์แล้ว", "Marked as no-show")); }}>{t("ไม่ขึ้นไลฟ์", "No-show")}</Button>
       </li>)}
     </ul>}

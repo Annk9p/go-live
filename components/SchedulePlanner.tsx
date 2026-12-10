@@ -15,8 +15,8 @@ import {
 } from "@/lib/app-schedule";
 import { assignHostColors, hostIdOf, shopIdOf, titleCase } from "@/lib/published";
 import { buildMonthWorkbook, fileBase, isWorkHour, listRows, LIST_HEADER, matrixRows, mcColors, toCsv, WORK_HOUR_FROM, WORK_HOUR_TO } from "@/lib/schedule-export";
-import { NOTE_COLORS, noteLanes, notesFor, validNote, type LaneItem, type ScheduleNote } from "@/lib/schedule-notes";
-import type { Holiday } from "@/lib/holidays";
+import { campaignItems, DAYOFF_COLORS, dayOffItems, HOLIDAY_ALL_COLOR, HOLIDAY_SOME_COLOR, NOTE_COLORS, noteLanes, textOn, validNote, type BandItem, type LaneItem, type NoteKind, type ScheduleNote } from "@/lib/schedule-notes";
+import { HOLIDAY_NAME_MAX, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
 import { exportFontCss } from "./MyPerformance";
 import { Button, Field, Modal, PageHead, PlatformMark, useToast } from "./ui";
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit, File, Plus, Sheet, Table, Trash, Undo, X } from "./icons";
@@ -27,7 +27,8 @@ type ShopItem = { id: string; name: string; extra?: boolean };
 type Sel = { shopId: string; a: [number, number]; b: [number, number] }; // [คอลัมน์วันที่, ชั่วโมง]
 type Rect = { c0: number; c1: number; r0: number; r1: number };
 type Clip = { grid: (string | null)[][]; text: string };
-type BarItem = { key: string; text: string; color: string; from: string; to: string; note?: ScheduleNote; holiday?: Holiday };
+type Band = { kind: NoteKind; lanes: LaneItem<BandItem>[][]; canAdd: boolean };
+type DayOffInit = { holiday?: Holiday; note?: ScheduleNote; date: string };
 type ClashPair = { a: PlanRow; b: { platform: PlatformCode; shopName: string; date: string; startTime: string; endTime: string; hostName: string } };
 type Ask = { title: string; body: ReactNode; ok: string; danger?: boolean; resolve: (v: boolean) => void };
 
@@ -79,7 +80,9 @@ export function SchedulePlanner() {
   const [notes, setNotes] = useState<ScheduleNote[]>([]);
   const [notesState, setNotesState] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [holidaysState, setHolidaysState] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
   const [noteEdit, setNoteEdit] = useState<{ note?: ScheduleNote; date: string } | null>(null);
+  const [dayOffEdit, setDayOffEdit] = useState<DayOffInit | null>(null);
 
   /** ถามยืนยันในแอป (แทน confirm ของเบราว์เซอร์) */
   const confirmAsk = useCallback((title: string, body: ReactNode, ok = "ยืนยัน", danger = false) =>
@@ -93,7 +96,10 @@ export function SchedulePlanner() {
       if (r.ok) { setAppFrom(r.appFrom); setReady("ok"); setMonth((m) => m ?? (r.appFrom > thisMonth ? r.appFrom : addMonths(thisMonth, 1))); }
       else { setReady(r.error === "NOT_READY" ? "not_ready" : "error"); setMonth((m) => m ?? addMonths(thisMonth, 1)); }
     });
-    void backend.holidays().then((r) => { if (alive && r.ok) setHolidays(r.list); });
+    void backend.holidays().then((r) => {
+      if (!alive) return;
+      if (r.ok) { setHolidays(r.list); setHolidaysState("ok"); } else setHolidaysState(r.error === "NOT_READY" ? "not_ready" : "error");
+    });
     return () => { alive = false; };
   }, [thisMonth]);
 
@@ -222,15 +228,13 @@ export function SchedulePlanner() {
   const colors = useMemo(() => new Map(hostList.map((h) => [h.id, { ...mcColors(h.color), c: h.color }])), [hostList]);
 
   // แถวรายละเอียด: แคมเปญ/หมายเหตุ + วันหยุดพิเศษ
-  const bars = useMemo<LaneItem<BarItem>[][]>(() => {
-    const ns: BarItem[] = notesFor(notes, platform, dates).map((n) => ({ key: `n${n.id}`, text: n.text, color: n.color, from: n.from, to: n.to, note: n }));
-    const hs: BarItem[] = holidays.filter((h) => dates.length && h.to >= dates[0] && h.from <= dates[dates.length - 1]).map((h) => ({
-      key: `h${h.id}`, from: h.from, to: h.to, color: "#9F1239", holiday: h,
-      text: `วันหยุด: ${h.name}${h.hostIds.length ? ` (${h.hostIds.map((id) => hostNames.get(id) ?? id.replace(/^host_/, "")).join(", ")})` : ""}`,
-    }));
-    return noteLanes([...ns, ...hs].sort((a, b) => a.from.localeCompare(b.from) || b.to.localeCompare(a.to)), dates);
-  }, [notes, holidays, platform, dates, hostNames]);
+  // แถว Campaign (แคมเปญ/หมายเหตุ) + แถว Day Off (วันหยุดพิเศษที่คิด % นอกเวลา + วันหยุดแจ้งเฉยๆ)
   const canNote = notesState === "ok";
+  const canDayOff = holidaysState === "ok" || notesState === "ok";
+  const bands = useMemo<Band[]>(() => [
+    { kind: "CAMPAIGN", lanes: noteLanes(campaignItems(notes, platform, dates), dates), canAdd: canNote },
+    { kind: "DAYOFF", lanes: noteLanes(dayOffItems(notes, holidays, platform, dates, (id) => hostNames.get(id) ?? id.replace(/^host_/, "")), dates), canAdd: canDayOff },
+  ], [notes, holidays, platform, dates, hostNames, canNote, canDayOff]);
 
   // ---------- ระบาย (แปรง) ----------
   const cellsRef = useRef(cells);
@@ -428,7 +432,7 @@ export function SchedulePlanner() {
   }
 
   // คีย์ลัดแบบชีต (เมื่อไม่ได้พิมพ์ในช่องกรอก และไม่มีหน้าต่างเปิดอยู่)
-  const blocked = !!(ask || modal || noteEdit || clashPopup);
+  const blocked = !!(ask || modal || noteEdit || dayOffEdit || clashPopup);
   useEffect(() => {
     if (blocked) return;
     let pastePending = false, copyPending: "copy" | "cut" | null = null;
@@ -574,7 +578,7 @@ export function SchedulePlanner() {
   return (
     <div className={`ls-plan is-${platform.toLowerCase()}`}>
       <PageHead icon={<Calendar />} title="จัดตารางไลฟ์" desc="ทำตารางไลฟ์รายเดือนแบบเดียวกับชีต · บันทึกร่างไว้ก่อน แล้วกดเผยแพร่ให้ MC เห็น">
-        <PlannerDownload month={month} platform={platform} rows={rows} shops={shopList} hosts={hostsById} notes={notes} />
+        <PlannerDownload month={month} platform={platform} rows={rows} shops={shopList} hosts={hostsById} notes={notes} holidays={holidays} />
       </PageHead>
 
       <div className="ls-plan-bar">
@@ -641,13 +645,12 @@ export function SchedulePlanner() {
       <div className="ls-plan-blocks">
         {shopList.map((shop) => (
           <ShopBlock key={shop.id} platform={platform} shop={shop} dates={dates} cells={cells} colors={colors} hosts={hostsById} lockedCells={lockedCells} clashCells={clashCells}
-            editable={editable} brushMode={!!brush} sel={sel && sel.shopId === shop.id ? rectOf(sel) : null} bars={bars} canNote={canNote}
+            editable={editable} brushMode={!!brush} sel={sel && sel.shopId === shop.id ? rectOf(sel) : null} bands={bands}
             collapsed={collapsed.has(shop.id)} onToggle={() => setCollapsed((c) => { const n = new Set(c); if (n.has(shop.id)) n.delete(shop.id); else n.add(shop.id); return n; })}
             onDown={onCellDown} onTap={onCellTap} onEnter={onCellEnter} onDouble={onCellDouble} onClear={() => void clearAll(shop.id)}
-            onNote={(item, date) => {
-              if (item?.holiday) { toast("warning", "วันหยุดพิเศษแก้ได้ที่หน้า ตั้งค่า → วันหยุดพิเศษ"); return; }
-              if (!canNote) return;
-              setNoteEdit({ note: item?.note, date });
+            onBand={(kind, item, date) => {
+              if (kind === "DAYOFF") { if (canDayOff) setDayOffEdit({ holiday: item?.holiday, note: item?.note, date }); return; }
+              if (canNote) setNoteEdit({ note: item?.note, date });
             }} />
         ))}
         {!shopList.length && <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีร้านของ {pfName}</div>{editable && <Button onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>}</div>}
@@ -694,6 +697,16 @@ export function SchedulePlanner() {
       }} />}
       {noteEdit && <NoteModal platform={platform} month={month} init={noteEdit} onClose={() => setNoteEdit(null)} confirmAsk={confirmAsk}
         onSaved={(n, removed) => { setNotes((list) => (removed ? list.filter((x) => x.id !== n.id) : [...list.filter((x) => x.id !== n.id), n])); setNoteEdit(null); toast("success", removed ? "ลบรายการแล้ว" : "บันทึกรายการแล้ว"); }} />}
+      {dayOffEdit && <DayOffModal month={month} platform={platform} init={dayOffEdit} hosts={storeHosts.map((h) => ({ id: h.id, name: h.name, color: h.color }))}
+        canCount={holidaysState === "ok"} canInfo={notesState === "ok"} confirmAsk={confirmAsk} onClose={() => setDayOffEdit(null)}
+        onSaved={(r) => {
+          if (r.removedHoliday) setHolidays((l) => l.filter((x) => x.id !== r.removedHoliday));
+          if (r.removedNote) setNotes((l) => l.filter((x) => x.id !== r.removedNote));
+          if (r.holiday) setHolidays((l) => [...l.filter((x) => x.id !== r.holiday!.id), r.holiday!]);
+          if (r.note) setNotes((l) => [...l.filter((x) => x.id !== r.note!.id), r.note!]);
+          setDayOffEdit(null);
+          toast("success", r.holiday || r.note ? "บันทึกวันหยุดแล้ว" : "ลบวันหยุดแล้ว");
+        }} />}
       {clashPopup && <ClashModal pairs={clashPopup} platform={platform} onClose={() => setClashPopup(null)} />}
       {ask && <Modal title={ask.title} onClose={() => { ask.resolve(false); setAsk(null); }}
         foot={<><Button onClick={() => { ask.resolve(false); setAsk(null); }}>ยกเลิก</Button><Button variant={ask.danger ? "danger" : "primary"} autoFocus onClick={() => { ask.resolve(true); setAsk(null); }}>{ask.ok}</Button></>}>
@@ -707,15 +720,14 @@ export function SchedulePlanner() {
 let lastPointer = "mouse";
 
 /* ---------------- บล็อกร้าน (แถวรายละเอียด + แถวชั่วโมง × คอลัมน์วันที่) ---------------- */
-const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors, hosts, lockedCells, clashCells, editable, brushMode, sel, bars, canNote, collapsed, onToggle, onDown, onTap, onEnter, onDouble, onClear, onNote }: {
+const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors, hosts, lockedCells, clashCells, editable, brushMode, sel, bands, collapsed, onToggle, onDown, onTap, onEnter, onDouble, onClear, onBand }: {
   platform: PlatformCode; shop: ShopItem; dates: string[]; cells: PlanCells; colors: ReadonlyMap<string, { bg: string; fg: string; c: string }>; hosts: ReadonlyMap<string, Host>;
-  lockedCells: ReadonlyMap<string, LockReason>; clashCells: ReadonlySet<string>; editable: boolean; brushMode: boolean; sel: Rect | null; bars: LaneItem<BarItem>[][]; canNote: boolean;
+  lockedCells: ReadonlyMap<string, LockReason>; clashCells: ReadonlySet<string>; editable: boolean; brushMode: boolean; sel: Rect | null; bands: Band[];
   collapsed: boolean; onToggle: () => void; onDown: (k: string, host: string | undefined, shift: boolean) => void; onTap: (k: string, host: string | undefined) => void;
-  onEnter: (k: string) => void; onDouble: (k: string, host: string | undefined) => void; onClear: () => void; onNote: (item: BarItem | null, date: string) => void;
+  onEnter: (k: string) => void; onDouble: (k: string, host: string | undefined) => void; onClear: () => void; onBand: (kind: NoteKind, item: BandItem | null, date: string) => void;
 }) {
   let hours = 0;
   for (const d of dates) for (const h of HOURS) if (cells[cellKey(shop.id, d, h)]) hours++;
-  const lanes = bars.length ? bars : [[]];
   return (
     <section className="ls-plan-block" data-shop={shop.id}>
       <header className="ls-plan-block__head">
@@ -729,19 +741,23 @@ const ShopBlock = memo(function ShopBlock({ platform, shop, dates, cells, colors
       {!collapsed && <div className="ls-plan-scroll">
         <table className={`ls-plan-grid${brushMode ? " is-brush" : ""}`} data-export-grid>
           <thead>
-            {lanes.map((lane, li) => {
+            {bands.flatMap((band) => (band.lanes.length ? band.lanes : [[]]).map((lane, li) => {
+              const dayoff = band.kind === "DAYOFF";
+              const addTitle = band.canAdd ? (dayoff ? "เพิ่มวันหยุด" : "เพิ่มรายละเอียด / แคมเปญ") : undefined;
+              const empty = (c: number) => { const d = dates[c]; return <td key={`e${c}`} className={`ls-plan-note is-empty${band.canAdd ? " is-add" : ""}`} onClick={() => onBand(band.kind, null, d)} title={addTitle} />; };
               const out: ReactNode[] = [];
               let c = 0;
               for (const it of [...lane].sort((a, b) => a.start - b.start)) {
-                for (; c < it.start; c++) { const d = dates[c]; out.push(<td key={`e${c}`} className={`ls-plan-note is-empty${canNote ? " is-add" : ""}`} onClick={() => onNote(null, d)} title={canNote ? "เพิ่มรายละเอียด / แคมเปญ" : undefined} />); }
-                out.push(<td key={it.item.key} colSpan={it.span} className={`ls-plan-note${it.item.holiday ? " is-holiday" : ""}`} style={{ ["--n" as string]: it.item.color }}>
-                  <button type="button" onClick={() => onNote(it.item, it.item.from)} title={`${it.item.text} · ${it.item.from.slice(8)}–${it.item.to.slice(8)}`}>{it.item.text}</button>
+                for (; c < it.start; c++) out.push(empty(c));
+                out.push(<td key={it.item.key} colSpan={it.span} className="ls-plan-note" style={{ ["--n" as string]: it.item.color, ["--nt" as string]: textOn(it.item.color) }}>
+                  <button type="button" onClick={() => onBand(band.kind, it.item, it.item.from)}
+                    title={`${it.item.text} · ${it.item.from.slice(8)}–${it.item.to.slice(8)}${dayoff ? (it.item.holiday ? " · คิด % นอกเวลา" : " · แจ้งเฉยๆ") : ""}`}>{it.item.text}</button>
                 </td>);
                 c = it.start + it.span;
               }
-              for (; c < dates.length; c++) { const d = dates[c]; out.push(<td key={`e${c}`} className={`ls-plan-note is-empty${canNote ? " is-add" : ""}`} onClick={() => onNote(null, d)} title={canNote ? "เพิ่มรายละเอียด / แคมเปญ" : undefined} />); }
-              return <tr key={`lane${li}`} className="ls-plan-notes"><th className="ls-plan-grid__note-label">{li === 0 ? "Campaign" : ""}</th>{out}</tr>;
-            })}
+              for (; c < dates.length; c++) out.push(empty(c));
+              return <tr key={`${band.kind}${li}`} className={`ls-plan-notes${dayoff ? " is-dayoff" : ""}`}><th className={`ls-plan-grid__note-label${dayoff ? " is-dayoff" : ""}`}>{li === 0 ? (dayoff ? "Day Off" : "Campaign") : ""}</th>{out}</tr>;
+            }))}
             <tr><th className="ls-plan-grid__corner" rowSpan={2}><span className="ls-plan-grid__corner-in"><PlatformMark platform={platform} size={16} />{shop.name.toUpperCase()}</span></th>{dates.map((d) => <th key={d} className={wdOf(d) % 6 === 0 ? "is-weekend" : ""}>{WD_TH[wdOf(d)]}</th>)}</tr>
             <tr>{dates.map((d) => <th key={d} className={`ox-num${wdOf(d) % 6 === 0 ? " is-weekend" : ""}`}>{d.slice(8, 10)}</th>)}</tr>
           </thead>
@@ -861,6 +877,114 @@ function NoteModal({ platform, month, init, onClose, onSaved, confirmAsk }: {
   );
 }
 
+/* ---------------- แถว Day Off: เพิ่ม / แก้ / ลบ ---------------- */
+// คิด % นอกเวลา = วันหยุดพิเศษเดิม (supabase/019 · ทั้งทีม หรือบาง MC · ตั้งที่ ตั้งค่า → วันหยุดพิเศษ ได้เหมือนเดิม)
+// แจ้งเฉยๆ = รายการ DAYOFF ใน gl_schedule_notes (supabase/022 · ไม่กระทบ %)
+type DayOffSaved = { holiday?: Holiday; note?: ScheduleNote; removedHoliday?: string; removedNote?: string };
+function DayOffModal({ month, platform, init, hosts, canCount, canInfo, confirmAsk, onClose, onSaved }: {
+  month: string; platform: PlatformCode; init: DayOffInit; hosts: Host[]; canCount: boolean; canInfo: boolean;
+  confirmAsk: (title: string, body: ReactNode, ok?: string, danger?: boolean) => Promise<boolean>; onClose: () => void; onSaved: (r: DayOffSaved) => void;
+}) {
+  const toast = useToast();
+  const { holiday, note } = init;
+  const [type, setType] = useState<"count" | "info">(holiday ? "count" : note ? "info" : canCount ? "count" : "info");
+  const [text, setText] = useState(holiday?.name ?? note?.text ?? "");
+  const [from, setFrom] = useState(holiday?.from ?? note?.from ?? init.date);
+  const [to, setTo] = useState(holiday?.to ?? note?.to ?? init.date);
+  const [scope, setScope] = useState<"all" | "some">(holiday && holiday.hostIds.length ? "some" : "all");
+  const [picked, setPicked] = useState<Set<string>>(new Set(holiday?.hostIds ?? []));
+  const [color, setColor] = useState<string>(note?.color ?? DAYOFF_COLORS[0]);
+  const [busy, setBusy] = useState(false);
+  const end = to < from ? from : to;
+  const hostIds = scope === "some" ? [...picked] : [];
+  const holidayValue = { from, to: end, name: text.trim(), hostIds };
+  const noteValue = { platform: note?.platform ?? null, from, to: end, text: text.trim(), color, kind: "DAYOFF" as const };
+  const valid = type === "count" ? validHoliday(holidayValue) && (scope === "all" || hostIds.length > 0) : validNote(noteValue);
+  const maxLen = type === "count" ? HOLIDAY_NAME_MAX : 80;
+  const shown = type === "count" ? (scope === "some" ? HOLIDAY_SOME_COLOR : HOLIDAY_ALL_COLOR) : color;
+  const hostName = (id: string) => hosts.find((h) => h.id === id)?.name ?? id.replace(/^host_/, "");
+  const range = `${Number(from.slice(8))}/${Number(from.slice(5, 7))}${end !== from ? `–${Number(end.slice(8))}/${Number(end.slice(5, 7))}` : ""}`;
+
+  async function submit() {
+    const who = type === "count" ? (scope === "all" ? "MC ทุกคน" : hostIds.map(hostName).join(", ")) : "";
+    const body = <>
+      <p>“{text.trim()}” · {range}</p>
+      {type === "count"
+        ? <p>วันหยุดของ <b>{who}</b> — รอบไลฟ์ที่เริ่มในวันนี้ของคนเหล่านี้คิด <b>% นอกเวลา</b> (รวมรอบที่บันทึกผลไปแล้ว)</p>
+        : <p>แจ้งเฉยๆ — ไม่กระทบ % ค่าคอม</p>}
+    </>;
+    if (!(await confirmAsk(holiday || note ? "บันทึกการแก้ไขวันหยุด?" : "เพิ่มวันหยุด?", body, "บันทึก"))) return;
+    setBusy(true);
+    const out: DayOffSaved = {};
+    if (type === "count") {
+      const r = await backend.saveHoliday({ ...holidayValue, id: holiday?.id });
+      if (!r.ok) { setBusy(false); toast("danger", errorText(r)); return; }
+      out.holiday = r.holiday;
+      if (note) { const d = await backend.deleteScheduleNote(note.id); if (d.ok) out.removedNote = note.id; }
+    } else {
+      const r = await backend.saveScheduleNote({ ...noteValue, id: note?.id });
+      if (!r.ok) { setBusy(false); toast("danger", r.error === "NOT_READY" ? "ยังเพิ่มแบบ “แจ้งเฉยๆ” ไม่ได้ — รันไฟล์ supabase/022-dayoff-row.sql ใน Supabase ก่อน" : errorText(r)); return; }
+      out.note = r.note;
+      if (holiday) { const d = await backend.deleteHoliday(holiday.id); if (d.ok) out.removedHoliday = holiday.id; }
+    }
+    setBusy(false);
+    onSaved(out);
+  }
+  async function remove() {
+    const name = holiday?.name ?? note?.text ?? "";
+    const body = <p>“{name}” จะหายจากตาราง{holiday ? " และหน้า ตั้งค่า → วันหยุดพิเศษ · รอบในวันนั้นกลับไปคิด % ตามเวลาทำงานปกติ" : ""}</p>;
+    if (!(await confirmAsk("ลบวันหยุดนี้?", body, "ลบ", true))) return;
+    setBusy(true);
+    const r = holiday ? await backend.deleteHoliday(holiday.id) : await backend.deleteScheduleNote(note!.id);
+    setBusy(false);
+    if (!r.ok) { toast("danger", errorText(r)); return; }
+    onSaved(holiday ? { removedHoliday: holiday.id } : { removedNote: note!.id });
+  }
+
+  return (
+    <Modal title={holiday || note ? "แก้วันหยุด (Day Off)" : "เพิ่มวันหยุด (Day Off)"} onClose={onClose}
+      foot={<>{(holiday || note) && <Button variant="danger" disabled={busy} onClick={() => void remove()}><Trash size={14} />ลบ</Button>}<span className="ls-plan-bar__spacer" /><Button onClick={onClose}>ยกเลิก</Button><Button variant="primary" disabled={!valid || busy} onClick={() => void submit()}>บันทึก</Button></>}>
+      <div className="ox-stack">
+        <fieldset className="ls-plan-scope ls-plan-dtype"><legend className="ox-label">ประเภท</legend>
+          <label className={`ls-plan-dtype__opt${type === "count" ? " is-active" : ""}${!canCount ? " is-disabled" : ""}`}>
+            <input type="radio" checked={type === "count"} disabled={!canCount} onChange={() => setType("count")} />
+            <span><strong>วันหยุด MC — คิด % นอกเวลา</strong><small>เช่น Day Off, พักร้อน · MC ที่หยุดวันนั้นไลฟ์แล้วได้ % นอกเวลา</small></span>
+          </label>
+          <label className={`ls-plan-dtype__opt${type === "info" ? " is-active" : ""}${!canInfo ? " is-disabled" : ""}`}>
+            <input type="radio" checked={type === "info"} disabled={!canInfo} onChange={() => setType("info")} />
+            <span><strong>แจ้งเฉยๆ — ไม่กระทบ %</strong><small>เช่น OFFICE หยุด, OP+CS หยุด, งานบริษัท</small></span>
+          </label>
+        </fieldset>
+        <Field label="ข้อความ" htmlFor="dayoff-text" help={`ไม่เกิน ${maxLen} ตัวอักษร`}>
+          <input id="dayoff-text" className="ox-control" autoFocus maxLength={maxLen} value={text} onChange={(e) => setText(e.target.value)} placeholder={type === "count" ? "Day Off" : "OFFICE หยุด"} />
+        </Field>
+        <div className="ls-plan-note-dates">
+          <Field label="ตั้งแต่วันที่" htmlFor="dayoff-from"><input id="dayoff-from" type="date" className="ox-control" value={from} min={`${month}-01`} onChange={(e) => setFrom(e.target.value)} /></Field>
+          <Field label="ถึงวันที่" htmlFor="dayoff-to" help={type === "count" ? `ไม่เกิน ${MAX_HOLIDAY_DAYS} วัน` : undefined}><input id="dayoff-to" type="date" className="ox-control" value={end} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+        </div>
+        {type === "count" ? <>
+          <fieldset className="ls-plan-scope"><legend className="ox-label">ใช้กับ</legend>
+            <label className="ox-check"><input type="radio" checked={scope === "all"} onChange={() => setScope("all")} />MC ทุกคน</label>
+            <label className="ox-check"><input type="radio" checked={scope === "some"} onChange={() => setScope("some")} />เฉพาะบางคน</label>
+          </fieldset>
+          {scope === "some" && <div className="ls-plan-dpick" role="group" aria-label="เลือก MC">
+            {hosts.map((h) => <button key={h.id} type="button" aria-pressed={picked.has(h.id)} className={`ls-plan-chip${picked.has(h.id) ? " is-active" : ""}`}
+              style={{ ["--c" as string]: h.color, ["--bg" as string]: mcColors(h.color).bg, ["--fg" as string]: mcColors(h.color).fg }}
+              onClick={() => setPicked((p) => { const n = new Set(p); if (n.has(h.id)) n.delete(h.id); else n.add(h.id); return n; })}><span className="ls-plan-chip__dot" />{h.name}</button>)}
+          </div>}
+          <p className="ox-xs ox-muted">สีตั้งให้เอง: ทุกคน = ดำ · บางคน = ฟ้า · แก้ได้ที่ ตั้งค่า → วันหยุดพิเศษ ด้วย</p>
+        </> : <>
+          <fieldset className="ls-plan-swatches"><legend className="ox-label">สี</legend>
+            {DAYOFF_COLORS.map((c) => <button key={c} type="button" className={color === c ? "is-active" : ""} style={{ background: c, color: textOn(c), borderColor: "var(--omnix-border)" }} aria-label={`สี ${c}`} aria-pressed={color === c} onClick={() => setColor(c)}>{color === c && <Check size={14} />}</button>)}
+          </fieldset>
+          <p className="ox-xs ox-muted">แสดงใน {note?.platform ? platformByCode(note.platform).name : "Shopee และ TikTok"}{note?.platform ? "" : ` (กำลังดู ${platformByCode(platform).name})`}</p>
+        </>}
+        <div className="ls-plan-note-preview"><span style={{ background: shown, color: textOn(shown), fontStyle: "normal" }}>{text.trim() || (type === "count" ? "Day Off" : "OFFICE หยุด")}</span></div>
+      </div>
+    </Modal>
+  );
+}
+
 /* ---------------- ยืนยันการเผยแพร่ ---------------- */
 function PublishModal({ month, platform, diff, scope, busy, onClose, onConfirm }: { month: string; platform: PlatformCode; diff: ReturnType<typeof planDiff>; scope: Schedule[]; busy: boolean; onClose: () => void; onConfirm: () => void }) {
   const confirmedRemoved = diff.removed.filter((r) => scope.find((s) => s.id === r.id)?.action?.confirmedAt);
@@ -938,7 +1062,7 @@ function FromModal({ current, thisMonth, onClose, onSave }: { current: string; t
 }
 
 /* ---------------- ดาวน์โหลด ---------------- */
-function PlannerDownload({ month, platform, rows, shops, hosts, notes }: { month: string; platform: PlatformCode; rows: PlanRow[]; shops: ShopItem[]; hosts: ReadonlyMap<string, Host>; notes: ScheduleNote[] }) {
+function PlannerDownload({ month, platform, rows, shops, hosts, notes, holidays }: { month: string; platform: PlatformCode; rows: PlanRow[]; shops: ShopItem[]; hosts: ReadonlyMap<string, Host>; notes: ScheduleNote[]; holidays: Holiday[] }) {
   const { db } = useStore();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -970,10 +1094,10 @@ function PlannerDownload({ month, platform, rows, shops, hosts, notes }: { month
       const nowAbs = nowAbsOf();
       if (kind === "xlsx") {
         const scopes = PLATFORMS.map((p) => { const r = scopeRows(p.code); return { platform: p.code, shops: usedShops(p.code, r), rows: r }; });
-        const bytes = buildMonthWorkbook(month, scopes, monthSchedules, new Map([...hosts].map(([id, h]) => [id, { name: h.name, color: h.color }])), nowAbs, notes);
+        const bytes = buildMonthWorkbook(month, scopes, monthSchedules, new Map([...hosts].map(([id, h]) => [id, { name: h.name, color: h.color }])), nowAbs, notes, holidays);
         save(new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${fileBase(month)}.xlsx`);
       } else if (kind === "matrix") {
-        save(new Blob([toCsv(matrixRows(month, usedShops(platform, rows), rows, names, notes, platform))], { type: "text/csv;charset=utf-8" }), `${fileBase(month, platform)}_แบบชีต.csv`);
+        save(new Blob([toCsv(matrixRows(month, usedShops(platform, rows), rows, names, notes, platform, holidays))], { type: "text/csv;charset=utf-8" }), `${fileBase(month, platform)}_แบบชีต.csv`);
       } else if (kind === "list") {
         save(new Blob([toCsv([LIST_HEADER, ...listRows(monthSchedules, nowAbs)])], { type: "text/csv;charset=utf-8" }), `${fileBase(month)}_รายการรอบ.csv`);
       } else {

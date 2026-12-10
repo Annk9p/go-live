@@ -6,11 +6,17 @@ import { useVisibility } from "@/lib/visibility";
 import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import { Avatar, Button, EmptyState, PageHead, PlatformBadge } from "@/components/ui";
 import { Search, Group } from "@/components/icons";
+import { AdminOnly } from "@/components/AdminOnly";
 import type { PlatformCode, Schedule } from "@/lib/types";
 
 type RoleF = "ALL" | "HOST" | "ADMIN" | "EMPLOYEE";
 
+/** สมาชิกในทีม — เฉพาะโหมดแอดมิน (MC ไม่ต้องดู/จัดการ) */
 export default function TeamMembersPage() {
+  return <AdminOnly><TeamMembers /></AdminOnly>;
+}
+
+function TeamMembers() {
   const { db, me, isAdmin, shopsById } = useStore();
   const { schedules } = useVisibility();
   const today = todayBangkok();

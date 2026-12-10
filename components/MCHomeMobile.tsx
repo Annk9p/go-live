@@ -16,6 +16,7 @@ import { mcHomeOverview, countdownText, RECENT_LIMIT } from "@/lib/mc-home";
 import { pendingAcks, type Announcement } from "@/lib/announcements";
 import { AnnouncementCard, AnnouncementModal, useAnnouncements } from "./Announcements";
 import { HandoverInbox, NextLiveActions, OpenSlotBoard, SlotStatusChip } from "./SlotActions";
+import { isMissed } from "@/lib/slot-actions";
 import { HomeSalesCard } from "./LiveReport";
 import { Modal } from "./ui";
 import { absInterval, dayIndex, fmtD, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
@@ -128,7 +129,8 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
               </span>
               <span className="ls-mc-recent__side">
                 <span className="ls-mc-recent__time ox-num"><Time size={14} />{slot.startTime}–{slot.endTime}</span>
-                <span className="ls-mc-recent__badge"><CheckCircle size={13} />{t("เสร็จแล้ว", "Done")}</span>
+                {isMissed(slot, nowAbs) ? <span className="ls-mc-recent__badge is-missed">{t("ขาดไลฟ์", "Missed")}</span>
+                  : <span className="ls-mc-recent__badge"><CheckCircle size={13} />{t("เสร็จแล้ว", "Done")}</span>}
               </span>
             </button>
           </li>)}
@@ -180,6 +182,7 @@ function TodayListModal({ kind, slots, nowAbs, shopName, onClose, onOpen }: {
   const title = kind === "done" ? t("เสร็จแล้ววันนี้", "Done today") : kind === "waiting" ? t("รอเริ่มวันนี้", "Upcoming today") : t("ไลฟ์วันนี้", "Today's lives");
   const stateOf = (s: Schedule) => {
     const [a, b] = absInterval(s);
+    if (isMissed(s, nowAbs)) return { cls: "is-missed", text: t("ขาดไลฟ์", "Missed") };
     return b <= nowAbs ? { cls: "is-done", text: t("เสร็จแล้ว", "Done") } : a <= nowAbs ? { cls: "is-live", text: t("กำลังไลฟ์", "Live now") } : { cls: "is-wait", text: t("รอเริ่ม", "Upcoming") };
   };
   return <Modal title={<>{title} <span className="ox-muted ox-num">({list.length})</span></>} onClose={onClose}>

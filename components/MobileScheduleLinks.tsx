@@ -12,7 +12,7 @@ export function MobileScheduleLinks() {
   const searchParams = useSearchParams();
   const shopId = searchParams.get("id") ?? "";
   const { mode } = useMobileNavMode();
-  const { shops } = useVisibility();
+  const { shops, platforms } = useVisibility();
   const { t } = useLang();
   const shown = showScheduleShortcuts(pathname, searchParams.get("view"));
   if (mode !== "mc" || !shown) return null;
@@ -26,9 +26,8 @@ export function MobileScheduleLinks() {
       <Link className={pathname === "/schedule/team" ? "is-active" : ""} href="/schedule/team" aria-current={pathname === "/schedule/team" ? "page" : undefined}>{t("ตารางรวมทีม", "Team schedule")}</Link>
     </div>
     <div className="ls-mobile-schedule-links__more">
-      <Link href="/platform/shopee" className={pathname === "/platform/shopee" ? "is-active" : ""}>Shopee</Link>
-      <Link href="/platform/tiktok" className={pathname === "/platform/tiktok" ? "is-active" : ""}>TikTok</Link>
-      <Link href="/team/members" className={pathname === "/team/members" ? "is-active" : ""}>{t("ข้อมูลทีม", "Team")}</Link>
+      {platforms.includes("SHOPEE") && <Link href="/platform/shopee" className={pathname === "/platform/shopee" ? "is-active" : ""}>Shopee</Link>}
+      {platforms.includes("TIKTOK") && <Link href="/platform/tiktok" className={pathname === "/platform/tiktok" ? "is-active" : ""}>TikTok</Link>}
       <select aria-label={t("เลือกร้านค้า", "Choose shop")} value={pathname === "/shop" ? shopId : ""} onChange={(event) => { if (event.target.value) router.push(`/shop?id=${encodeURIComponent(event.target.value)}`); }}>
         <option value="">{t("ร้านค้า", "Shops")}</option>
         {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}

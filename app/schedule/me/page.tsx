@@ -61,7 +61,7 @@ function MyPage() {
   return (
     <div className="ls-me-wrap">
       {me.isHost && !fullSchedule && <MCHomeMobile mine={mine} onOpen={(id) => setDetail(id)} />}
-      <div className={me.isHost ? `ls-me-legacy${fullSchedule ? " is-mobile-full" : ""}` : undefined}>
+      <div className={me.isHost ? `ls-me-legacy${fullSchedule ? " is-mobile-full" : " is-with-home"}` : undefined}>
       <PageHead icon={<Video />} title={<>{now ? greeting(now.min) : "สวัสดี"}, {name} <span aria-hidden>👋</span></>}
         desc={me.isHost ? "นี่คือตารางไลฟ์ของคุณวันนี้" : "บัญชีนี้ไม่ได้ตั้งเป็น MC จึงไม่มีตารางไลฟ์ส่วนตัว"}>
         <Link href="/schedule/team?mode=team" className="ox-btn ox-btn--secondary ls-hide-sm">ดูตารางไลฟ์ทีม<ChevronRight size={16} /></Link>

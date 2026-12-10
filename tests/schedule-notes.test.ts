@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { noteLanes, notesFor, validNote, type ScheduleNote } from "../lib/schedule-notes.ts";
+import { dayOffItems, holidayText, noteLanes, notesFor, textOn, validNote, HOLIDAY_ALL_COLOR, HOLIDAY_SOME_COLOR, type ScheduleNote } from "../lib/schedule-notes.ts";
 import { contrast, mcColors, matrixRows, isWorkHour } from "../lib/schedule-export.ts";
 import { monthDates } from "../lib/app-schedule.ts";
 import { assignHostColors } from "../lib/published.ts";
@@ -41,4 +41,27 @@ test("เวลางาน 08:00–16:00 · CSV แบบชีตมีแถ�
   assert.equal(rows.length, 1);
   assert.equal(rows[0][1], "Campaign");
   assert.equal(rows[0][3 + 10], "note a (11–15)");
+});
+
+test("แถว Day Off: วันหยุดพิเศษ (ทุกคน = ดำ · บางคน = ฟ้า + ชื่อ MC) + วันหยุดแจ้งเฉยๆ · แคมเปญไม่ปน", () => {
+  const dates = monthDates("2027-01");
+  const name = (id: string) => ({ host_fah: "Fah", host_bow: "Bow" })[id] ?? id;
+  const hol = [
+    { id: "1", from: "2027-01-01", to: "2027-01-01", name: "Day Off", hostIds: [] },
+    { id: "2", from: "2027-01-05", to: "2027-01-06", name: "พักร้อน", hostIds: ["host_fah"] },
+    { id: "3", from: "2027-01-08", to: "2027-01-08", name: "ฟ้าพักร้อน Fah", hostIds: ["host_fah"] },
+    { id: "4", from: "2027-02-01", to: "2027-02-02", name: "นอกเดือน", hostIds: [] },
+  ];
+  const notes: ScheduleNote[] = [{ ...n("o", "2027-01-07", "2027-01-07"), text: "OFFICE หยุด", color: "#FDE047", kind: "DAYOFF" }, n("c", "2027-01-11", "2027-01-15")];
+  const items = dayOffItems(notes, hol, "SHOPEE", dates, name);
+  assert.deepEqual(items.map((i) => [i.text, i.color]), [["Day Off", HOLIDAY_ALL_COLOR], ["พักร้อน · Fah", HOLIDAY_SOME_COLOR], ["OFFICE หยุด", "#FDE047"], ["ฟ้าพักร้อน Fah", HOLIDAY_SOME_COLOR]]);
+  assert.deepEqual(notesFor(notes, "SHOPEE", dates).map((x) => x.id), ["c"]);
+  assert.equal(holidayText({ id: "9", from: "", to: "", name: "หยุด", hostIds: ["host_fah", "host_bow"] }, name), "หยุด · Fah, Bow");
+  assert.equal(textOn("#FDE047"), "#111827");
+  assert.equal(textOn("#111827"), "#FFFFFF");
+  const rows = matrixRows("2027-01", [], [], new Map([["host_fah", "Fah"]]), notes, "SHOPEE", hol);
+  assert.deepEqual(rows.map((r) => r[1]), ["Campaign", "Day Off"]);
+  assert.equal(rows[1][3 + 4], "พักร้อน · Fah (05–06)");
+  assert.equal(validNote({ ...notes[0], kind: "DAYOFF" }), true);
+  assert.equal(validNote({ ...notes[0], kind: "X" as never }), false);
 });

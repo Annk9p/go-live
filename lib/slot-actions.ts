@@ -10,6 +10,10 @@
 //   กดจอง = ได้รอบทันที (คนแรกที่กด) · จองไม่ได้ถ้าเวลาชนกับรอบของตัวเอง · ยังนับเป็นการยกเลิกของเจ้าของเดิม
 //   คนจองยืนยันพร้อมไลฟ์เองได้ ยกเลิก/ส่งต่อไม่ได้ (แจ้งแอดมิน) · กด "ไม่สนใจ" = ประกาศนั้นหายไปสำหรับคนนั้น (เก็บในฐานข้อมูล)
 //   ประกาศแสดงบนหน้าแรกเฉพาะเวลา 06:00–02:00 (เวลาไทย)
+// อนุมัติ 2026-12-10 (supabase/024):
+// - ยืนยันพร้อมไลฟ์ได้จนจบรอบ · ระหว่างที่ยังไม่ยืนยัน สถานะค้าง "รอยืนยัน" จนครบเวลาไลฟ์
+// - จบรอบแล้วไม่ยืนยัน ไม่ยกเลิก/ส่งต่อ และไม่มีบันทึกผล = "ขาดไลฟ์" (แอปแสดงเอง) · บันทึกยอดภายหลัง = ไม่เป็นขาดไลฟ์
+// - เตือน MC ก่อนเริ่ม 30 นาทีถ้ายังไม่ยืนยัน · เตือนแอดมินเมื่อเริ่มไปแล้ว 10 นาทียังไม่ยืนยัน
 // ประเภทการยกเลิก (ตามเวลาก่อนรอบเริ่ม): มากกว่า 24 ชม. · มากกว่า 4 ชม. (ไม่เกิน 24 ชม.) · น้อยกว่า 4 ชม. · ไม่ขึ้นไลฟ์
 import type { Schedule } from "./types.ts";
 import { absInterval } from "./time.ts";
@@ -118,12 +122,15 @@ export const isCovering = (a: SlotAction | undefined, meId: string) => coverOf(a
 
 /** ทำอะไรได้บ้างตอนนี้ (รอบยังไม่เริ่ม) · เจ้าของรอบ: ทุกปุ่ม · คนแทนที่รับแล้ว: ยืนยันพร้อมไลฟ์อย่างเดียว */
 export function ownerCan(s: Schedule, a: SlotAction | undefined, nowAbs: number, meId?: string) {
-  const before = absInterval(s)[0] > nowAbs;
-  if (meId && isCovering(a, meId)) return { confirm: before && !a?.confirmedAt, cancel: false, handover: false, withdraw: false };
+  const [start, end] = absInterval(s);
+  const before = start > nowAbs;
+  // supabase/024: ยืนยันพร้อมไลฟ์ได้จนจบรอบ (ยืนยันช้า) · ปุ่มอื่นต้องก่อนรอบเริ่ม
+  const notEnded = end > nowAbs && !s.report;
+  if (meId && isCovering(a, meId)) return { confirm: notEnded && !a?.confirmedAt, cancel: false, handover: false, withdraw: false };
   const open = before && s.status !== "CANCELLED" && !a?.cancelKind;
   const pending = a?.handoverStatus === "PENDING";
   return {
-    confirm: open && !pending && !a?.confirmedAt,
+    confirm: notEnded && s.status !== "CANCELLED" && !a?.cancelKind && !pending && !a?.confirmedAt,
     cancel: open && !pending,
     handover: open && !pending,
     withdraw: before && pending,
@@ -171,3 +178,38 @@ export const actionFromRow = (r: SlotActionRow): SlotAction => ({
   bookedBy: r.booked_by ?? null, bookedByName: r.booked_by_name ?? null, bookedAt: r.booked_at ?? null,
   updatedBy: r.updated_by ?? "", updatedAt: r.updated_at,
 });
+
+/* ---------- เตือนยืนยัน / ขาดไลฟ์ (supabase/024 · อนุมัติ 2026-12-10) ---------- */
+export const REMIND_BEFORE_MIN = 30;
+export const ADMIN_LATE_MIN = 10;
+
+/** รอบที่ยังต้องการการยืนยัน: ไม่ยกเลิก/ส่งต่อ/ไม่ขึ้นไลฟ์ ไม่มีคำขอคนแทนค้าง ยังไม่ยืนยัน ไม่มีบันทึกผล */
+const awaitingConfirm = (s: Schedule) =>
+  !s.isDemo && !s.beforeStart && !s.report && s.status !== "CANCELLED" && !s.action?.cancelKind && !s.action?.confirmedAt && s.action?.handoverStatus !== "PENDING";
+
+/** MC ต้องกดยืนยัน: ตั้งแต่ 30 นาทีก่อนเริ่ม จนจบรอบ */
+export const needsConfirm = (s: Schedule, nowAbs: number) => {
+  const [a, b] = absInterval(s);
+  return awaitingConfirm(s) && nowAbs >= a - REMIND_BEFORE_MIN && nowAbs < b;
+};
+
+/** แจ้งแอดมิน: เริ่มไปแล้วอย่างน้อย 10 นาที ยังไม่ยืนยัน และยังไม่จบรอบ · คืนจำนวนนาทีที่เลยมา */
+export const lateMinutes = (s: Schedule, nowAbs: number): number | null => {
+  const [a, b] = absInterval(s);
+  return awaitingConfirm(s) && nowAbs >= a + ADMIN_LATE_MIN && nowAbs < b ? nowAbs - a : null;
+};
+
+/** กติกา "ขาดไลฟ์" ใช้กับรอบตั้งแต่วันนี้เป็นต้นไป (รอบก่อนหน้าไม่ได้บังคับกดยืนยัน จึงไม่นับย้อนหลัง) · ปรับเป็นวันที่ Deploy จริง */
+export const MISSED_FROM = "2026-12-11";
+
+/** ขาดไลฟ์: จบรอบแล้ว ไม่ยืนยัน ไม่ยกเลิก/ส่งต่อ ไม่มีบันทึกผล (คำขอคนแทนที่ค้างจนเลยเวลาถือว่าไม่มีคนรับ) */
+export const isMissed = (s: Schedule, nowAbs: number) =>
+  s.date >= MISSED_FROM && !s.isDemo && !s.beforeStart && !s.report && s.status !== "CANCELLED" && !s.action?.cancelKind && !s.action?.confirmedAt && absInterval(s)[1] <= nowAbs;
+
+/** ยืนยันช้ากี่นาที (หลังเวลาเริ่ม) · null = ยืนยันก่อนเริ่ม / ยังไม่ยืนยัน */
+export const confirmLateMin = (s: Schedule): number | null => {
+  const at = s.action?.confirmedAt;
+  if (!at) return null;
+  const d = Math.round((Date.parse(at) - Date.parse(`${s.date}T${s.startTime}:00+07:00`)) / 60000);
+  return d > 0 ? d : null;
+};

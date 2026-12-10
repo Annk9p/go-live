@@ -75,3 +75,27 @@ export function devArchive(store: DevAnnouncementStore, me: DevUser, id: number)
   if (me.role !== "ADMIN") return "FORBIDDEN";
   return { ...store, rows: store.rows.map((r) => (r.id === id ? { ...r, archived: true } : r)) };
 }
+
+/** แยกข้อความประกาศเป็นช่วงข้อความ/ลิงก์ (http, https, www.) เพื่อให้กดลิงก์ได้ · ตัดเครื่องหมายวรรคตอนท้ายลิงก์ออก */
+export function linkParts(text: string): { text: string; href?: string }[] {
+  const out: { text: string; href?: string }[] = [];
+  const re = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    let url = m[0];
+    const trail = url.match(/[).,;:!?\]}'"”’…]+$/);
+    if (trail && !(trail[0].startsWith(")") && url.includes("("))) url = url.slice(0, url.length - trail[0].length);
+    const at = m.index ?? 0;
+    if (at > last) out.push({ text: text.slice(last, at) });
+    out.push({ text: url, href: url.toLowerCase().startsWith("www.") ? `https://${url}` : url });
+    last = at + url.length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
+
+/** สรุปประกาศ (ตัดความยาว) แบบกดลิงก์ได้ · ลิงก์ที่ถูกตัดกลางคันยังพาไป URL เต็มจากเนื้อหาจริง */
+export function summaryParts(body: string, max = 120): { text: string; href?: string }[] {
+  const full = linkParts(body.replace(/\s+/g, " ").trim()).filter((x) => x.href);
+  return linkParts(summaryText(body, max)).map((x) => (x.href ? { ...x, href: full.find((f) => f.text.startsWith(x.text))?.href ?? x.href } : x));
+}

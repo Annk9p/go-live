@@ -8,7 +8,8 @@ import { HOURS, hostTotals, hourLabel, monthDates, rowsToCells, cellKey, type Pl
 import { coverOf, CANCEL_LEAD_SHORT } from "./slot-actions.ts";
 import { REPORT_LABEL } from "./live-report.ts";
 import { buildXlsx, colName, type XlsxCell, type XlsxSheet, type XlsxStyle } from "./xlsx.ts";
-import { noteLanes, notesFor, type ScheduleNote } from "./schedule-notes.ts";
+import { campaignItems, DAYOFF_LABEL_COLOR, dayOffItems, noteLanes, textOn, type BandItem, type ScheduleNote } from "./schedule-notes.ts";
+import type { Holiday } from "./holidays.ts";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WD_TH = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
@@ -19,16 +20,18 @@ export const tabName = (platform: PlatformCode, month: string, excel = false) =>
   `${platform === "SHOPEE" ? "Shopee" : "Tiktok"} ${month.slice(5, 7)}${excel ? "-" : "/"}${month.slice(0, 4)}`;
 
 /** แบบตารางชีต (ข้อความล้วน) */
-export function matrixRows(month: string, shops: readonly PlanShop[], rows: readonly PlanRow[], names: ReadonlyMap<string, string>, notes: readonly ScheduleNote[] = [], platform?: PlatformCode): string[][] {
+export function matrixRows(month: string, shops: readonly PlanShop[], rows: readonly PlanRow[], names: ReadonlyMap<string, string>, notes: readonly ScheduleNote[] = [], platform?: PlatformCode, holidays: readonly Holiday[] = []): string[][] {
   const cells = rowsToCells(rows);
   const dates = monthDates(month);
   const out: string[][] = [];
-  // แถวแคมเปญ: ข้อความอยู่ที่วันแรกของช่วง (CSV รวมช่องไม่ได้)
-  if (platform) noteLanes(notesFor(notes, platform, dates), dates).forEach((lane, li) => {
-    const r = ["", li === 0 ? "Campaign" : "", "", ...dates.map(() => "")];
-    for (const { item, start, span } of lane) r[3 + start] = span > 1 ? `${item.text} (${item.from.slice(8)}–${item.to.slice(8)})` : item.text;
-    out.push(r);
-  });
+  // แถว Campaign / Day Off: ข้อความอยู่ที่วันแรกของช่วง (CSV รวมช่องไม่ได้)
+  if (platform) for (const band of bandsFor(notes, holidays, platform, dates, (id) => names.get(id) ?? id.replace(/^host_/, ""))) {
+    noteLanes(band.items, dates).forEach((lane, li) => {
+      const r = ["", li === 0 ? band.label : "", "", ...dates.map(() => "")];
+      for (const { item, start, span } of lane) r[3 + start] = span > 1 ? `${item.text} (${item.from.slice(8)}–${item.to.slice(8)})` : item.text;
+      out.push(r);
+    });
+  }
   for (const shop of shops) {
     out.push(["", shop.name.toUpperCase(), "", ...dates.map((d) => WD[weekday(d)])]);
     out.push(["", "", "", ...dates.map((d) => d.slice(8, 10))]);
@@ -121,25 +124,34 @@ const EMPTY: XlsxStyle = { border: true };
 const WORK_TIME: XlsxStyle = { border: true, align: "center", fill: WORK_TIME_FILL, color: WORK_TIME_FG, bold: true };
 const WORK_EMPTY: XlsxStyle = { border: true, fill: WORK_CELL_FILL };
 const CAMPAIGN: XlsxStyle = { bold: true, fill: "#FCD34D", align: "center", border: true };
+const DAYOFF: XlsxStyle = { bold: true, fill: DAYOFF_LABEL_COLOR, color: "#FFFFFF", align: "center", border: true };
 
-function matrixSheet(month: string, sc: ExportScope, hosts: ReadonlyMap<string, { name: string; color: string }>, notes: readonly ScheduleNote[]): XlsxSheet {
+/** แถวเหนือตาราง: Campaign แล้วตามด้วย Day Off (วันหยุดพิเศษ + วันหยุดแจ้งเฉยๆ) */
+export function bandsFor(notes: readonly ScheduleNote[], holidays: readonly Holiday[], platform: PlatformCode, dates: readonly string[], hostName: (id: string) => string): { label: string; style: XlsxStyle; items: BandItem[] }[] {
+  return [
+    { label: "Campaign", style: CAMPAIGN, items: campaignItems(notes, platform, dates) },
+    { label: "Day Off", style: DAYOFF, items: dayOffItems(notes, holidays, platform, dates, hostName) },
+  ].filter((b) => b.items.length);
+}
+
+function matrixSheet(month: string, sc: ExportScope, hosts: ReadonlyMap<string, { name: string; color: string }>, notes: readonly ScheduleNote[], holidays: readonly Holiday[]): XlsxSheet {
   const cells = rowsToCells(sc.rows);
   const dates = monthDates(month);
   const rows: XlsxCell[][] = [];
   const merges: string[] = [];
-  // แถวแคมเปญ / หมายเหตุ (บนสุดของแท็บ แบบชีตของทีม)
-  const lanes = noteLanes(notesFor(notes, sc.platform, dates), dates);
-  lanes.forEach((lane, li) => {
-    const r: XlsxCell[] = ["", { v: li === 0 ? "Campaign" : "", s: CAMPAIGN }, { v: "", s: CAMPAIGN }, ...dates.map(() => ({ v: "", s: EMPTY }) as XlsxCell)];
+  // แถว Campaign / Day Off (บนสุดของแท็บ แบบชีตของทีม)
+  const bands = bandsFor(notes, holidays, sc.platform, dates, (id) => hosts.get(id)?.name ?? id.replace(/^host_/, ""));
+  for (const band of bands) noteLanes(band.items, dates).forEach((lane, li) => {
+    const r: XlsxCell[] = ["", { v: li === 0 ? band.label : "", s: band.style }, { v: "", s: band.style }, ...dates.map(() => ({ v: "", s: EMPTY }) as XlsxCell)];
     const rowNo = rows.length + 1;
     for (const { item, start, span } of lane) {
-      r[3 + start] = { v: item.text, s: { bold: true, align: "center", border: true, fill: item.color, color: "#FFFFFF" } };
+      r[3 + start] = { v: item.text, s: { bold: true, align: "center", border: true, fill: item.color, color: textOn(item.color) } };
       for (let i = 1; i < span; i++) r[3 + start + i] = { v: "", s: { border: true, fill: item.color } };
       if (span > 1) merges.push(`${colName(3 + start)}${rowNo}:${colName(3 + start + span - 1)}${rowNo}`);
     }
     rows.push(r);
   });
-  if (lanes.length) rows.push([]);
+  if (bands.length) rows.push([]);
   for (const shop of sc.shops) {
     rows.push(["", { v: shop.name.toUpperCase(), s: SHOP }, { v: "", s: SHOP }, ...dates.map((d) => ({ v: WD[weekday(d)], s: { ...H, color: weekday(d) % 6 === 0 ? "#E1122D" : undefined } }))]);
     rows.push(["", "", { v: "", s: H }, ...dates.map((d) => ({ v: d.slice(8, 10), s: H }))]);
@@ -159,8 +171,8 @@ function matrixSheet(month: string, sc: ExportScope, hosts: ReadonlyMap<string, 
 }
 
 /** ไฟล์ Excel ของเดือน: แท็บละ Platform (แบบชีต) + แท็บรายการรอบ + แท็บสรุป MC */
-export function buildMonthWorkbook(month: string, scopes: readonly ExportScope[], schedules: readonly Schedule[], hosts: ReadonlyMap<string, { name: string; color: string }>, nowAbs: number, notes: readonly ScheduleNote[] = []): Uint8Array {
-  const sheets: XlsxSheet[] = scopes.map((sc) => matrixSheet(month, sc, hosts, notes));
+export function buildMonthWorkbook(month: string, scopes: readonly ExportScope[], schedules: readonly Schedule[], hosts: ReadonlyMap<string, { name: string; color: string }>, nowAbs: number, notes: readonly ScheduleNote[] = [], holidays: readonly Holiday[] = []): Uint8Array {
+  const sheets: XlsxSheet[] = scopes.map((sc) => matrixSheet(month, sc, hosts, notes, holidays));
   const list = listRows(schedules.filter((s) => s.date.startsWith(month) && scopes.some((sc) => sc.platform === s.platform)), nowAbs);
   sheets.push({
     name: `รายการรอบ ${month.slice(5, 7)}-${month.slice(0, 4)}`,

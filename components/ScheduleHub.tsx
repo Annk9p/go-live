@@ -24,7 +24,7 @@ const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const monthShort = (m: string) => new Intl.DateTimeFormat("th-TH-u-ca-gregory", { month: "short", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
 
 export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
-  const { db, me, shopsById, membersById, slotActionsState, dismissedSlots, refreshReports } = useStore();
+  const { db, me, shopsById, membersById, slotActionsState, dismissedSlots, refreshReports, myPlatforms } = useStore();
   const vis = useVisibility();
   const commission = useCommission();
   const router = useRouter();
@@ -37,6 +37,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
   const [now, setNow] = useState<{ today: string; abs: number } | null>(null);
   useEffect(() => { const f = () => { const t = todayBangkok(); setNow({ today: t, abs: dayIndex(t) * 1440 + nowBangkokMinutes() }); }; f(); const id = setInterval(f, 60_000); return () => clearInterval(id); }, []);
   const [pf, setPf] = useState<HubPlatform>(() => { const p = q.get("pf"); return p === "SHOPEE" || p === "TIKTOK" ? p : "ALL"; });
+  useEffect(() => { if (pf !== "ALL" && !myPlatforms.includes(pf)) setPf("ALL"); }, [pf, myPlatforms]);
   const [view, setView] = useState<"calendar" | "list">(q.get("view") === "list" ? "list" : "calendar");
   const [month, setMonth] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -62,7 +63,8 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
   const holidays = useMemo(() => holidayDates(commission.holidays ?? [], mode === "mine" ? me.id : undefined), [commission.holidays, mode, me.id]);
   const actionsOn = slotActionsState === "ready";
   const slotsReady = actionsOn && dismissedSlots !== null;
-  const open = useMemo(() => (now && slotsReady ? byPlatform(openSlotsFor(me.id, db.schedules, now.abs, new Set()), pf) : []), [now, slotsReady, me.id, db.schedules, pf]);
+  // Slot ว่าง: เฉพาะแพลตฟอร์มที่ MC เปิดไว้ (supabase/023)
+  const open = useMemo(() => (now && slotsReady ? byPlatform(openSlotsFor(me.id, db.schedules, now.abs, new Set()).filter((s) => myPlatforms.includes(s.platform)), pf) : []), [now, slotsReady, me.id, db.schedules, pf, myPlatforms]);
 
   if (!me.isHost) return null;
   if (!now || !sel || !month) return <div className="ox-skeleton" style={{ height: 420 }} />;
@@ -70,7 +72,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
   const shopName = (s: Schedule) => shopsById.get(s.shopId)?.name ?? s.shopName;
 
   if (slotsOpen) return <>
-    <OpenSlots items={open} pf={pf} onPf={choosePf} nowAbs={now.abs} today={now.today} ready={slotsReady} notReady={actionsOn && dismissedSlots === null}
+    <OpenSlots items={open} pf={pf} onPf={choosePf} showPf={myPlatforms.length > 1} nowAbs={now.abs} today={now.today} ready={slotsReady} notReady={actionsOn && dismissedSlots === null}
       onBack={closeSlots} onRefresh={refreshReports} shopName={shopName} />
   </>;
 
@@ -98,7 +100,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
       </div>
 
       {/* 2. แพลตฟอร์ม (ใช้ร่วมกันทั้งสองโหมด) */}
-      <PlatformCards value={pf} onChange={choosePf} />
+      {myPlatforms.length > 1 && <PlatformCards value={pf} onChange={choosePf} />}
 
       {/* 3. ดูเวลาว่าง */}
       <button type="button" className="ls-sch-free" onClick={openSlots}>
@@ -249,8 +251,8 @@ function MonthList({ items, month, today, nowAbs, meId, mode, actionsOn, shopNam
 }
 
 /* ---------- เวลาว่าง (Slot ที่เปิดให้จอง) ---------- */
-function OpenSlots({ items, pf, onPf, nowAbs, today, ready, notReady, onBack, onRefresh, shopName }: {
-  items: Schedule[]; pf: HubPlatform; onPf(p: HubPlatform): void; nowAbs: number; today: string; ready: boolean; notReady: boolean;
+function OpenSlots({ items, pf, onPf, showPf, nowAbs, today, ready, notReady, onBack, onRefresh, shopName }: {
+  items: Schedule[]; pf: HubPlatform; onPf(p: HubPlatform): void; showPf: boolean; nowAbs: number; today: string; ready: boolean; notReady: boolean;
   onBack(): void; onRefresh(): Promise<void>; shopName(s: Schedule): string;
 }) {
   const { db, me } = useStore();
@@ -278,7 +280,7 @@ function OpenSlots({ items, pf, onPf, nowAbs, today, ready, notReady, onBack, on
         <p>Slot ที่เปิดให้จอง · คนแรกที่กดจองได้รอบ</p>
       </div>
     </header>
-    <PlatformCards value={pf} onChange={onPf} />
+    {showPf && <PlatformCards value={pf} onChange={onPf} />}
     {ready && <div className="ls-sch-dates" role="radiogroup" aria-label="เลือกวันที่">
       {chip("all", "ทั้งหมด", f.kind === "ALL", { kind: "ALL" })}
       {chip("today", "วันนี้", f.kind === "DAY" && f.date === today, { kind: "DAY", date: today })}

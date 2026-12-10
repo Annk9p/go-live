@@ -2,6 +2,7 @@
 // ล็อกอินจริงรายคน: ต้องเข้าสู่ระบบก่อนเห็นข้อมูลใด ๆ · บังคับเปลี่ยนรหัสหลังเข้าครั้งแรก / หลังแอดมินรีเซ็ต
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { backend, backendMode, errorText, session, type AuthUser } from "@/lib/backend";
+import { disablePush } from "@/lib/push";
 import { storage } from "@/lib/storage";
 import appIcon from "@/assets/go-live-icon.png";
 
@@ -34,6 +35,7 @@ export function AuthProvider({ children }: { children: (user: AuthUser) => React
   }, [refresh]);
 
   const logout = useCallback(async () => {
+    await disablePush().catch(() => undefined);   // เครื่องนี้เลิกรับแจ้งเตือนของบัญชีที่ออก
     await backend.logout();
     clearLocalData();
     setState({ status: "out" });

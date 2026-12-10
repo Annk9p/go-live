@@ -6,6 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { StoreProvider, useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { useNotifications, type NotiTone } from "@/lib/notifications";
+import { PendingPopup } from "./PendingPopup";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
 import { todayBangkok } from "@/lib/time";
@@ -104,6 +105,7 @@ function Shell({ children }: { children: ReactNode }) {
       <Suspense fallback={null}><BottomNav menuOpen={open} onMenu={() => setOpen((v) => !v)} /></Suspense>
       <AutoSync />
       <PullToRefresh />
+      <Suspense fallback={null}><PendingPopup /></Suspense>
     </div>
     </FeedbackProvider>
     </AvatarSourceCtx.Provider>
@@ -245,7 +247,7 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
 }
 
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { isAdmin } = useStore();
+  const { isAdmin, myPlatforms } = useStore();
   const { newCount: newFeedback } = useFeedback();
   const { t } = useLang();
   return (
@@ -262,11 +264,12 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
         <NavItem href="/schedule/team" icon={<Calendar size={16} />}>{t("ตารางไลฟ์ทีม", "Team schedule")}</NavItem>
 
         <div className="ls-nav-label">{t("แพลตฟอร์ม", "Platforms")}</div>
-        <PlatformGroup platform="SHOPEE" />
-        <PlatformGroup platform="TIKTOK" />
+        {myPlatforms.includes("SHOPEE") && <PlatformGroup platform="SHOPEE" />}
+        {myPlatforms.includes("TIKTOK") && <PlatformGroup platform="TIKTOK" />}
 
         <div className="ls-nav-label">{t("ข้อมูลทีม", "Team")}</div>
-        <NavItem href="/team/members" icon={<Group size={16} />}>{t("สมาชิกในทีม", "Team members")}</NavItem>
+        {/* MC ไม่ต้องดู/จัดการสมาชิกในทีม → เฉพาะโหมดแอดมิน */}
+        {isAdmin && <NavItem href="/team/members" icon={<Group size={16} />}>{t("สมาชิกในทีม", "Team members")}</NavItem>}
         <NavItem href="/team/summary" icon={<BarChart size={16} />}>{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</NavItem>
 
         {isAdmin && (
