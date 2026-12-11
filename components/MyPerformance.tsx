@@ -348,7 +348,7 @@ function DatePicker({ value, label, today, months, onChange }: { value: RangeSel
 }
 
 // expandAll: shows every history row before the PDF/PNG capture and returns a function that restores the view
-function ExportMenu({ fileBase, target, csv, expandAll }: { fileBase: string; target: React.RefObject<HTMLDivElement | null>; csv(): string; expandAll(): () => void }) {
+export function ExportMenu({ fileBase, target, csv, expandAll }: { fileBase: string; target: React.RefObject<HTMLDivElement | null>; csv(): string; expandAll(): () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
