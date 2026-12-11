@@ -1,7 +1,7 @@
 "use client";
 // ภาพรวมทั้งเดือน — อ่านแบบเดียวกับชีตของทีม: 1 ตาราง = 1 ร้าน · วันที่เรียงแนวนอนด้านบน · เวลาเรียงแนวตั้งด้านซ้าย
-// ช่องที่มีไลฟ์ = กรอบขาว + ชื่อ MC (ชื่อเดียวกันต่อกันรวมเป็นกรอบเดียว) · รอบของฉัน = สีแดง · ช่องว่าง = เขียวอ่อน
-// เวลางาน 08:00-18:00 เน้นในคอลัมน์เวลา · เสาร์–อาทิตย์แรเงา · วันที่/เวลา Sticky เลื่อนดูได้ทั้งเดือน
+// หน้าตาเดียวกับตารางในหน้าจัดตาราง: ช่องละ 1 ชม. · สีประจำ MC · หัวร้าน (ไอคอน + ชื่อ) · แถววันที่สีเข้ม
+// เวลางาน 08:00–16:00 ไฮไลต์ฟ้า (ค่าเดียวกับหน้าจัดตาราง) · วันที่/เวลา Sticky เลื่อนดูได้ทั้งเดือน
 // Conflict (ระบบเดิม): ชื่อที่ซ้อนเวลาแสดงเป็นสีแดง · แตะชื่อเพื่อเปิดรายละเอียด
 import { useEffect, useMemo, useRef, useState } from "react";
 import { storage } from "@/lib/storage";
@@ -13,8 +13,13 @@ import { absInterval, dayIndex, daysInMonth, fromDayIndex } from "@/lib/time";
 import { PlatformMark } from "./ui";
 import { ChevronDown } from "./icons";
 import { useStore } from "@/lib/store";
+import { isWorkHour, mcColors, WORK_HOUR_FROM, WORK_HOUR_TO } from "@/lib/schedule-export";
+import { hourLabel } from "@/lib/app-schedule";
 
-const WD = ["จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส.", "อา."];
+const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
+/** 0 = จันทร์ … 6 = อาทิตย์ */
+const wdOf = (d: string) => (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;
+const COL_W = 52, TIME_W = 104; // เท่าหน้าจัดตาราง
 const pad = (n: number) => String(n).padStart(2, "0");
 
 type Lane = { id: string; name: string; platform?: Shop["platform"]; byHost: boolean; hostId?: string };
@@ -91,11 +96,9 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
         <details className="ls-mo2__legend-wrap" open={!narrow} key={narrow ? "m" : "d"}>
           <summary>คำอธิบายสี</summary>
           <div className="ls-mo2__legend">
-            <span><i className="is-live" />มีไลฟ์ (ชื่อ MC)</span>
-            {me.isHost && <span><i className="is-mine" />รอบของฉัน</span>}
-            <span><i className="is-free" />ว่าง</span>
-            <span><i className="is-work" />เวลางาน 08:00-18:00</span>
-            <span><i className="is-weekend" />เสาร์–อาทิตย์</span>
+            <span><i className="is-live" />มีไลฟ์ (สีประจำ MC)</span>
+            {me.isHost && <span><i className="is-mine" />รอบของฉัน (กรอบแดง)</span>}
+            <span><i className="is-work" />เวลางาน {String(WORK_HOUR_FROM).padStart(2, "0")}:00–{WORK_HOUR_TO}:00</span>
             <span><i className="is-conflict" />เวลาซ้อน (Conflict)</span>
             <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
           </div>
@@ -115,7 +118,7 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
         <div className="ox-alert ox-alert--info ls-mo2__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ls-mo2__idle-shop"><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
       )}
       {lanes.map((l) => (
-        <LaneTable key={l.id} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id}
+        <LaneTable key={l.id} pz={zoom === 1 ? 0.8 : zoom === 2 ? 1 : 1.25} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id}
           collapsed={collapsed.has(l.id)} onToggleCollapse={() => toggleCollapse(l.id)}
           admin={isAdmin && !l.byHost ? { hidden: hiddenShops.has(l.id), onToggle: (hide) => void toggleHidden(l.id, l.name, hide) } : undefined} />
       ))}
@@ -123,14 +126,11 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   );
 }
 
-/** ช่วงชั่วโมงที่ชื่อเดียวกันต่อกัน (รวมเป็นกรอบเดียว) */
-interface Seg { start: number; len: number; names: { key: string; label: string; first: Schedule; conflict: boolean; mine: boolean }[] }
 
-const WORK_FROM = 8, WORK_TO = 18; // เวลางาน 08:00–18:00
 const slotLabel = (h: number) => `${pad(h)}:00-${pad((h + 1) % 24)}:00`;
 
-function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId, collapsed, onToggleCollapse, admin }: {
-  collapsed: boolean; onToggleCollapse: () => void;
+function LaneTable({ pz, lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId, collapsed, onToggleCollapse, admin }: {
+  pz: number; collapsed: boolean; onToggleCollapse: () => void;
   /** แอดมิน: ซ่อน/แสดงตารางร้านนี้ให้พนักงาน */
   admin?: { hidden: boolean; onToggle: (hide: boolean) => void };
   lane: Lane; dates: string[]; hours: number[]; cover: Map<string, Map<number, Schedule[]>>; hosts: Map<string, Member>;
@@ -143,43 +143,20 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
     const box = scroller.current;
     if (!box) return;
     const el = box.querySelector<HTMLElement>("th.is-today");
-    const corner = box.querySelector<HTMLElement>("th.ls-mo2__corner")?.offsetWidth ?? 64;
+    const corner = box.querySelector<HTMLElement>("th.ls-mo2__pcorner")?.offsetWidth ?? 64;
     box.scrollLeft = el ? Math.max(0, el.offsetLeft - corner - 2 * el.offsetWidth) : 0;
     box.scrollTop = 0;
   }, [dates, collapsed]);
 
-  // ต่อวัน: รวมชั่วโมงที่ติดกันและมีชื่อชุดเดียวกันเป็น 1 กรอบ (rowSpan)
-  const segs = useMemo(() => {
-    const out = new Map<string, Map<number, Seg>>(); // date → index เริ่ม → Seg
-    const covered = new Set<string>(); // date|index ที่ถูกรวมเข้ากรอบด้านบนแล้ว
-    for (const d of dates) {
-      const m = new Map<number, Seg>();
-      let cur: (Seg & { sig: string }) | null = null;
-      hours.forEach((h, i) => {
-        const items = cover.get(`${lane.id}|${d}`)?.get(h) ?? [];
-        const byKey = new Map<string, Seg["names"][number]>();
-        for (const s of items) {
-          const key = lane.byHost ? s.shopId : s.hostId;
-          const conflict = !!conflictIds?.has(s.id);
-          const x = byKey.get(key);
-          if (x) { x.conflict ||= conflict; continue; }
-          const label = lane.byHost ? s.shopName : hosts.get(s.hostId)?.nickname || hosts.get(s.hostId)?.name || s.hostName;
-          byKey.set(key, { key, label, first: s, conflict, mine: lane.byHost ? lane.id === "host" && meId === lane.hostId : s.hostId === meId });
-        }
-        const sig = [...byKey.keys()].sort().join("|");
-        if (sig && cur && cur.sig === sig && cur.start + cur.len === i) {
-          cur.len++;
-          covered.add(`${d}|${i}`);
-          for (const n of byKey.values()) { const c = cur.names.find((x) => x.key === n.key); if (c) c.conflict ||= n.conflict; }
-        } else if (sig) {
-          cur = { start: i, len: 1, names: [...byKey.values()], sig };
-          m.set(i, cur);
-        } else cur = null;
-      });
-      out.set(d, m);
-    }
-    return { out, covered };
-  }, [dates, hours, cover, lane, hosts, conflictIds, meId]);
+  // สีประจำ MC แบบเดียวกับหน้าจัดตาราง (พื้นอ่อน + ตัวอักษรเข้ม + แถบสีซ้าย)
+  const colorOf = useMemo(() => {
+    const cache = new Map<string, { c: string; bg: string; fg: string }>();
+    return (hostId: string) => {
+      let v = cache.get(hostId);
+      if (!v) { const c = hosts.get(hostId)?.color ?? ""; v = { c: c || "#999", ...mcColors(c) }; cache.set(hostId, v); }
+      return v;
+    };
+  }, [hosts]);
 
   return (
     <section className={`ls-mo2__block${lane.platform ? ` pf-${lane.platform}` : ""}${collapsed ? " is-collapsed" : ""}${admin?.hidden ? " is-hidden-shop" : ""}`} aria-label={`ตาราง ${lane.name}`}>
@@ -201,46 +178,44 @@ function LaneTable({ lane, dates, hours, cover, hosts, today, onOpen, conflictId
         )}
       </div>
       {!collapsed && <div className="ls-mo2__scroll" ref={scroller}>
-        <table className="ls-mo2__table">
+        {/* หน้าตาเดียวกับตารางในหน้าจัดตาราง (ls-plan-grid) · อ่านอย่างเดียว · แตะชื่อเพื่อดูรายละเอียด */}
+        <table className="ls-plan-grid ls-mo2__grid" style={{ width: `max(100%, ${Math.round(TIME_W * pz) + dates.length * Math.round(COL_W * pz)}px)`, ["--pz" as string]: pz }}>
+          <colgroup><col style={{ width: Math.round(TIME_W * pz) }} />{dates.map((d) => <col key={d} />)}</colgroup>
           <thead>
             <tr>
-              <th className="ls-mo2__corner" scope="col">เวลา</th>
-              {dates.map((d) => {
-                const wd = (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;
-                return (
-                  <th key={d} scope="col" className={`ls-mo2__date${d === today ? " is-today" : ""}${wd >= 5 ? " is-weekend" : ""}`}>
-                    <small>{WD[wd]}</small><b className="ox-num">{Number(d.slice(8))}</b>
-                  </th>
-                );
-              })}
+              <th className="ls-plan-grid__corner ls-mo2__pcorner" rowSpan={2} scope="col">
+                <span className="ls-plan-grid__corner-in">{lane.platform && <PlatformMark platform={lane.platform} size={20} />}{lane.name.toUpperCase()}</span>
+              </th>
+              {dates.map((d) => <th key={d} scope="col" className={`${wdOf(d) >= 5 ? "is-weekend" : ""}${d === today ? " is-today" : ""}`}>{WD[wdOf(d)]}</th>)}
+            </tr>
+            <tr className="ls-plan-daterow">
+              {dates.map((d) => <th key={d} scope="col" className={`ox-num${wdOf(d) >= 5 ? " is-weekend" : ""}${d === today ? " is-today" : ""}`}>{d.slice(8, 10)}</th>)}
             </tr>
           </thead>
           <tbody>
-            {hours.map((h, i) => {
-              const work = h >= WORK_FROM && h < WORK_TO;
+            {hours.map((h) => {
+              const work = isWorkHour(h);
               return (
-                <tr key={h} className={work ? "is-work" : "is-off"}>
-                  <th scope="row" className={`ls-mo2__time ox-num${work ? " is-work" : ""}`} aria-label={slotLabel(h)}>
-                    <span className="t-a">{pad(h)}:00</span><span className="t-sep">-</span><span className="t-b">{pad((h + 1) % 24)}:00</span>
-                  </th>
+                <tr key={h} className={work ? "is-work" : undefined}>
+                  <th scope="row" className={`ls-plan-grid__time ox-num${work ? " is-work" : ""}`}>{hourLabel(h)}</th>
                   {dates.map((d) => {
-                    if (segs.covered.has(`${d}|${i}`)) return null;
-                    const wd = (new Date(dayIndex(d) * 86_400_000).getUTCDay() + 6) % 7;
-                    const base = `ls-mo2__cell${d === today ? " is-today" : ""}${wd >= 5 ? " is-weekend" : ""}${work ? " is-work" : " is-off"}`;
-                    const seg = segs.out.get(d)?.get(i);
-                    if (!seg) return <td key={d} className={`${base} is-free`} aria-label={`${Number(d.slice(8))} ${slotLabel(h)} ว่าง`} />;
-                    const span = `${pad(h)}:00-${pad((h + seg.len) % 24)}:00`;
-                    const mine = seg.names.some((n) => n.mine);
+                    const items = cover.get(`${lane.id}|${d}`)?.get(h) ?? [];
+                    const today_ = d === today ? " is-today" : "";
+                    if (!items.length) return <td key={d} className={`ls-plan-cell${work ? " is-work" : ""}${today_}`} aria-label={`${Number(d.slice(8))} ${slotLabel(h)} ว่าง`} />;
+                    // ชื่อที่ไลฟ์ชั่วโมงนี้ (ไม่ซ้ำ) · เลือกร้าน = ชื่อ MC · เลือก MC = ชื่อร้าน
+                    const uniq = [...new Map(items.map((s) => [lane.byHost ? s.shopId : s.hostId, s])).values()];
+                    const first = uniq[0];
+                    const label = (s: Schedule) => lane.byHost ? s.shopName : hosts.get(s.hostId)?.nickname || hosts.get(s.hostId)?.name || s.hostName;
+                    const conflict = uniq.length > 1 || items.some((s) => conflictIds?.has(s.id));
+                    const mine = items.some((s) => s.hostId === meId) || (lane.byHost && meId === lane.hostId);
+                    const col = colorOf(first.hostId);
                     return (
-                      <td key={d} rowSpan={seg.len} className={`${base} is-live`}>
-                        <div className={`ls-mo2__box${mine ? " is-mine" : ""}${seg.names.some((n) => n.conflict) ? " is-conflict" : ""}`}>
-                          {seg.names.map((n) => (
-                            <button key={n.key} type="button" className={`ls-mo2__name${n.mine ? " is-mine" : ""}${n.conflict ? " is-conflict" : ""}`} onClick={() => onOpen(n.first.id)}
-                              title={`${span} · ${n.first.shopName} · ${hosts.get(n.first.hostId)?.name ?? n.first.hostName}${n.conflict ? " · เวลาซ้อน" : ""}`}>
-                              {n.label}
-                            </button>
-                          ))}
-                        </div>
+                      <td key={d} className={`ls-plan-cell is-filled ls-mo2__hit${work ? " is-work" : ""}${conflict ? " is-clash" : ""}${mine ? " is-mine" : ""}${today_}`}
+                        style={{ ["--c" as string]: col.c, ["--bg" as string]: col.bg, ["--fg" as string]: col.fg }}>
+                        <button type="button" onClick={() => onOpen(first.id)}
+                          title={`${Number(d.slice(8))} ${slotLabel(h)} · ${uniq.map((s) => `${label(s)} (${s.startTime}–${s.endTime}${lane.byHost ? "" : ` · ${s.shopName}`})`).join(" / ")}${conflict ? " · เวลาซ้อน" : ""}`}>
+                          {uniq.map((s) => label(s).toUpperCase().slice(0, 8)).join("/")}
+                        </button>
                       </td>
                     );
                   })}

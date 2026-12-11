@@ -66,6 +66,10 @@ export interface Store {
   avatarOf(memberId: string): string | undefined;
   /** ตั้ง/ลบรูปโปรไฟล์ของตัวเอง (ว่าง = ลบ) */
   setMyAvatar(dataUrl: string): Promise<string | null>;
+  /** สีประจำ MC ที่แอดมินกำหนดเอง (supabase/030) · ใช้แทนสีอัตโนมัติใน db.members แล้ว · state = "off" ถ้ายังไม่ได้รัน 030 */
+  customColors: Record<string, string>;
+  customColorsState: "loading" | "ready" | "off";
+  setMcColor(hostId: string, color: string | null): Promise<string | null>;
   /** เวลาที่ MC เริ่มใช้แอป (ISO) · null = ยังไม่เคยเข้าใช้ · undefined = ยังโหลดไม่เสร็จ */
   mcStartOf(hostId: string): string | null | undefined;
   putReport(r: LiveReport): void;
@@ -112,6 +116,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   const [db, setDbState] = useState<Db | null>(null);
   const ref = useRef<Db | null>(null);
   const [hiddenShops, setHiddenShops] = useState<Set<string>>(() => new Set());
+  const [customColors, setCustomColors] = useState<Record<string, string>>({});
+  const [customColorsState, setCustomColorsState] = useState<"loading" | "ready" | "off">("loading");
+  const refreshColors = useCallback(async () => {
+    const r = await backend.mcColors();
+    if (r.ok) { setCustomColors(r.colors); setCustomColorsState(r.installed ? "ready" : "off"); }
+    else setCustomColorsState((s) => (s === "loading" ? "off" : s));
+  }, []);
+  useEffect(() => { void refreshColors(); }, [refreshColors, user.username]);
   // รูปโปรไฟล์: เก็บในเครื่องไว้ แล้วโหลดเฉพาะรูปที่เปลี่ยนใหม่จากเซิร์ฟเวอร์
   const [avatars, setAvatars] = useState<Map<string, string>>(() => new Map(Object.entries(storage.get<AvatarCache>(AVATAR_KEY)?.map ?? {})));
   const refreshAvatars = useCallback(async () => {
@@ -192,9 +204,16 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     const d = ref.current;
     setHiddenShops(new Set(hs));
     if (pub && d) commit(bindUser(applyPublished(d, pub), user));
-    await Promise.all([refreshReports(), refreshAvatars(), refreshStarts()]);
+    await Promise.all([refreshReports(), refreshAvatars(), refreshStarts(), refreshColors()]);
     return !!pub;
-  }, [commit, refreshReports, refreshAvatars, refreshStarts, user]);
+  }, [commit, refreshReports, refreshAvatars, refreshStarts, refreshColors, user]);
+
+  const setMcColor = useCallback(async (hostId: string, color: string | null) => {
+    const r = await backend.setMcColor(hostId, color);
+    if (!r.ok) return errorText(r);
+    setCustomColors(r.colors);
+    return null;
+  }, []);
 
   const setMyAvatar = useCallback(async (dataUrl: string) => {
     const r = await backend.setAvatar(dataUrl);
@@ -387,9 +406,14 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     const on = enabledPlatforms(ownPlatforms === undefined ? user.platforms : ownPlatforms);
     return on.length < ALL_PLATFORMS.length ? on : null;
   }, [view, user.role, user.platforms, ownPlatforms, savedMode]);
-  const shown = useMemo(() => (view && hiddenPf
-    ? { ...view, schedules: view.schedules.filter((s) => hiddenPf.includes(s.platform)), shops: view.shops.filter((s) => hiddenPf.includes(s.platform)) }
-    : view), [view, hiddenPf]);
+  const shown = useMemo(() => {
+    if (!view) return view;
+    // สีที่แอดมินกำหนดเอง แทนสีอัตโนมัติจากการซิงก์ชีต
+    const members = Object.keys(customColors).length ? view.members.map((m) => (customColors[m.id] ? { ...m, color: customColors[m.id] } : m)) : view.members;
+    return hiddenPf
+      ? { ...view, members, schedules: view.schedules.filter((s) => hiddenPf.includes(s.platform)), shops: view.shops.filter((s) => hiddenPf.includes(s.platform)) }
+      : { ...view, members };
+  }, [view, hiddenPf, customColors]);
 
   const derived = useMemo(() => {
     const db = shown;
@@ -414,7 +438,7 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
   const myPlatforms = useMemo(() => (derived?.isAdmin ? [...ALL_PLATFORMS] : enabledPlatforms(ownPlatforms === undefined ? user.platforms : ownPlatforms)), [derived?.isAdmin, ownPlatforms, user.platforms]);
 
   if (!shown || !derived) return <BootSkeleton />;
-  return <Ctx.Provider value={{ db: shown, ...derived, setAppMode, myPlatforms, setMyPlatforms, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ db: shown, ...derived, setAppMode, myPlatforms, setMyPlatforms, ...actions, reportsState, refreshReports, refreshAll, putReport, dropReport, slotActionsState, putSlotAction, dismissedSlots, dismissSlot, hiddenShops, setShopHidden, avatarOf, setMyAvatar, mcStartOf, customColors, customColorsState, setMcColor }}>{children}</Ctx.Provider>;
 }
 
 /** รวมข้อมูลกลางเข้ากับข้อมูลในเครื่อง: ตาราง/MC/ร้านมาจากชีต · คงการตั้งค่าที่ Admin แก้ในเครื่อง (สิทธิ์ สี เปิด/ปิด) */

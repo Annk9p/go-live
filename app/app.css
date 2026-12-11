@@ -3288,3 +3288,37 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-perf-main__card { container-type: inline-size; }
 .ls-perf-main__card strong.ls-perf-fit { white-space: nowrap; overflow-wrap: normal; font-size: min(clamp(22px, 7.4vw, 40px), calc(100cqi / (var(--len) * .62))); }
 @media (min-width: 900px) { .ls-perf-main__card strong.ls-perf-fit { font-size: min(44px, calc(100cqi / (var(--len) * .62))); } }
+
+/* ภาพรวมเดือน (ตาราง Shopee / TikTok รวม): ใช้ตารางแบบหน้าจัดตาราง (ls-plan-grid) · อ่านอย่างเดียว */
+.ls-mo2__grid thead th { position: sticky; top: 0; z-index: 2; }
+.ls-mo2__grid thead tr.ls-plan-daterow th { top: var(--mo-h1, calc(22px * var(--pz, 1))); }
+.ls-mo2__grid .ls-plan-grid__corner { position: sticky; top: 0; left: 0; z-index: 4; }
+.ls-mo2__grid .ls-plan-grid__time { z-index: 1; }
+.ls-mo2__block.pf-SHOPEE .ls-plan-grid__corner { background: #EE4D2D !important; }
+.ls-mo2__block.pf-TIKTOK .ls-plan-grid__corner { background: #111 !important; }
+.ls-mo2__grid .ls-plan-grid__corner-in { gap: 6px; }
+.ls-mo2__grid .ls-plan-grid__corner-in .ls-app-ico { background: transparent; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff; }
+.ls-mo2__grid .ls-plan-grid__corner-in .ls-app-ico--tiktok { background: #010101; }
+.ls-mo2__grid thead tr.ls-plan-daterow th.is-today { background: #E1122D; color: #fff; }
+.ls-mo2__grid thead tr:first-child th.is-today { color: #E1122D; font-weight: 800; }
+.ls-mo2__grid .ls-plan-cell.is-today:not(.is-filled) { background: #FFF1F2; }
+.ls-mo2__grid .ls-plan-cell.is-today.is-work:not(.is-filled) { background: #E8EEFC; }
+.ls-mo2__hit { padding: 0; }
+.ls-mo2__hit > button { display: block; width: 100%; height: 100%; padding: 0 2px; border: 0; background: transparent; font: inherit; color: inherit; letter-spacing: inherit; text-align: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.ls-mo2__hit:hover { filter: brightness(.95); }
+.ls-mo2__hit > button:focus-visible { outline: 2px solid var(--omnix-fg); outline-offset: -2px; }
+.ls-mo2__grid .ls-plan-cell.is-mine { --bar: inset 0 0 0 2px #E1122D; }
+.ls-mo2__grid .ls-plan-cell.is-clash { outline: 2px dashed #dc2626; outline-offset: -2px; }
+.ls-mo2__legend i.is-live { background: #FCE7F3; box-shadow: inset 3px 0 0 #DB2777; border-color: transparent; }
+.ls-mo2__legend i.is-work { background: #DBEAFE; box-shadow: inset 3px 0 0 #1E40AF; }
+.ls-mo2__legend i.is-conflict { background: var(--omnix-surface); border: 2px dashed #dc2626; }
+.ls-mo2__legend i.is-mine { background: var(--omnix-surface); border: 2px solid #E1122D; }
+
+/* จัดการพนักงาน · สีประจำ MC (supabase/030) */
+.ls-mccolor-btn { display: inline-flex; align-items: center; gap: 8px; padding: 2px; border: 0; background: transparent; font: inherit; cursor: pointer; border-radius: 6px; }
+.ls-mccolor-btn:disabled { cursor: not-allowed; opacity: .6; }
+.ls-mccolor-btn:not(:disabled):hover .ls-mccolor-chip { outline: 2px solid var(--omnix-fg); outline-offset: 1px; }
+.ls-mccolor-chip { display: inline-grid; place-items: center; min-width: 64px; height: 24px; padding: 0 6px; background: var(--bg); color: var(--fg); box-shadow: inset 3px 0 0 var(--c); font-size: 11px; font-weight: 700; letter-spacing: .01em; border-radius: 3px; }
+.ls-mccolor-chip.is-lg { min-width: 96px; height: 32px; font-size: 13px; }
+.ls-mccolor-preview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ls-mccolor-input { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--omnix-border); border-radius: 8px; background: var(--omnix-surface); cursor: pointer; }

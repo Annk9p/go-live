@@ -10,16 +10,21 @@ import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
 import { useCommission } from "@/components/LiveReport";
 import { MC_TYPE_LABEL } from "@/lib/commission";
+import { mcColors } from "@/lib/schedule-export";
 
 // สีประจำตัว MC (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
+/** ชุดสีให้เลือกในหน้าต่าง "สีประจำ MC" (ตั้งเองได้ด้วยตัวเลือกสี) */
+const PICK_COLORS = ["#E11D48", "#DB2777", "#C026D3", "#9333EA", "#7C3AED", "#4F46E5", "#2563EB", "#0284C7", "#0891B2", "#0D9488", "#059669", "#16A34A",
+  "#65A30D", "#CA8A04", "#D97706", "#EA580C", "#DC2626", "#B45309", "#78716C", "#475569", "#F472B6", "#A78BFA", "#60A5FA", "#34D399"];
 
 export default function MembersPage() {
   return <AdminOnly><MembersInner /></AdminOnly>;
 }
 
 function MembersInner() {
-  const { db, saveMember, me } = useStore();
+  const { db, saveMember, me, customColors, customColorsState } = useStore();
+  const [colorFor, setColorFor] = useState<Member | null>(null);
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Member> | null>(null);
   // ---------- บัญชีเข้าสู่ระบบ (เก็บที่ Supabase) ----------
@@ -107,9 +112,9 @@ function MembersInner() {
       </div>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
-          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>ประเภท MC</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
+          <thead><tr><th>พนักงาน</th><th className="ls-hide-sm">อีเมล</th><th>บัญชีเข้าสู่ระบบ</th><th>สิทธิ์</th><th>ประเภท MC</th><th>สี</th><th className="is-num">ตารางไลฟ์</th><th className="is-num">ชั่วโมงเดือนนี้</th><th style={{ width: 1 }} /></tr></thead>
           <tbody>
-            {list.length === 0 && <tr><td colSpan={8} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
+            {list.length === 0 && <tr><td colSpan={9} className="ox-muted">ไม่พบพนักงานที่ตรงกับคำค้นหา</td></tr>}
             {list.map((m) => (
               <tr key={m.id}>
                 <td>
@@ -127,6 +132,13 @@ function MembersInner() {
                 <td>{!m.isHost ? <span className="ox-muted">—</span>
                   : comm.loaded && comm.installed ? <span className={`ls-mctype is-${comm.typeOf(m.id).toLowerCase()}`}>{MC_TYPE_LABEL[comm.typeOf(m.id)]}</span>
                   : <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span>}</td>
+                <td>{!m.isHost ? <span className="ox-muted">—</span> : (
+                  <button type="button" className="ls-mccolor-btn" onClick={() => setColorFor(m)} disabled={customColorsState !== "ready"}
+                    title={customColorsState === "off" ? "ยังบันทึกสีไม่ได้ — รัน supabase/030-mc-colors.sql ก่อน" : `เปลี่ยนสีของ ${m.name}`} aria-label={`สีประจำ ${m.name} · กดเพื่อเปลี่ยน`}>
+                    <span className="ls-mccolor-chip" style={{ ["--c" as string]: m.color, ["--bg" as string]: mcColors(m.color).bg, ["--fg" as string]: mcColors(m.color).fg }}>{(m.nickname || m.name).toUpperCase().slice(0, 8)}</span>
+                    <span className="ox-xs ox-muted">{customColors[m.id] ? "กำหนดเอง" : "อัตโนมัติ"}</span>
+                  </button>
+                )}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
                 <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>
@@ -148,6 +160,7 @@ function MembersInner() {
           onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }} />
       )}
       {creds && <CredentialsModal items={creds} onClose={() => setCreds(null)} />}
+      {colorFor && <ColorModal m={colorFor} custom={!!customColors[colorFor.id]} others={db.members.filter((x) => x.isHost && x.id !== colorFor.id)} onClose={() => setColorFor(null)} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }}
         account={edit.id && (edit.isHost || edit.id === "mem_admin") ? (accounts ? accOf.get(edit.id) ?? null : undefined) : undefined}
         onAccount={() => { const m = db.members.find((x) => x.id === edit.id); if (m) { setEdit(null); setAccFor(m); } }} />}
@@ -174,7 +187,8 @@ function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Me
         <Field label="อีเมล (ใช้ Login ใน Phase ถัดไป)" htmlFor="m-email"><input id="m-email" type="email" className="ox-control" value={v.email} onChange={(e) => set("email", e.target.value)} /></Field>
       </div>
       <Toggle checked={v.isHost} onChange={(x) => set("isHost", x)} label="เป็น MC (แสดงเป็นคอลัมน์ในตาราง)" />
-      {v.isHost && (
+      {v.isHost && m.id && <p className="ox-xs ox-muted">สีประจำ MC ตั้งได้ที่คอลัมน์ “สี” ในตารางพนักงาน</p>}
+      {v.isHost && !m.id && (
         <Field label="สีประจำตัว MC">
           <div className="ls-swatches" role="radiogroup" aria-label="สีประจำตัว">
             {HOST_COLORS.map((c) => <button key={c} type="button" role="radio" aria-checked={v.color === c} aria-label={c} className="ls-swatch" style={{ ["--c" as string]: c }} onClick={() => set("color", c)} />)}
@@ -194,6 +208,52 @@ function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Me
           <Button size="sm" variant="secondary" onClick={openAccount}>{account ? <><Shield size={14} />เปลี่ยนสิทธิ์ / จัดการบัญชี</> : <><Plus size={14} />สร้างบัญชี</>}</Button>
         </div>
       )}
+    </Modal>
+  );
+}
+
+/** สีประจำ MC (supabase/030): บันทึกที่เซิร์ฟเวอร์ ใช้แทนสีอัตโนมัติจากการซิงก์ชีต ทุกหน้าและไฟล์ที่ส่งออก */
+function ColorModal({ m, custom, others, onClose }: { m: Member; custom: boolean; others: Member[]; onClose: () => void }) {
+  const { setMcColor } = useStore();
+  const toast = useToast();
+  const [c, setC] = useState(m.color.toUpperCase());
+  const [busy, setBusy] = useState(false);
+  const valid = /^#[0-9A-F]{6}$/.test(c);
+  const same = valid ? others.filter((o) => o.color.toUpperCase() === c) : [];
+  const save = async (color: string | null) => {
+    setBusy(true);
+    const err = await setMcColor(m.id, color);
+    setBusy(false);
+    if (err) { toast("danger", err); return; }
+    toast("success", color ? `เปลี่ยนสีของ ${m.name} แล้ว` : `${m.name} กลับไปใช้สีอัตโนมัติแล้ว`);
+    onClose();
+  };
+  const tone = valid ? mcColors(c) : { bg: "#F1F3F6", fg: "#1F2937" };
+  return (
+    <Modal title={`สีประจำ MC · ${m.name}`} onClose={onClose}
+      foot={<>
+        {custom && <Button variant="ghost" disabled={busy} onClick={() => void save(null)}>ใช้สีอัตโนมัติ</Button>}
+        <span className="ls-plan-bar__spacer" />
+        <Button variant="secondary" onClick={onClose}>ยกเลิก</Button>
+        <Button variant="primary" disabled={busy || !valid || c === m.color.toUpperCase()} onClick={() => void save(c)}>{busy ? "กำลังบันทึก…" : "บันทึกสี"}</Button>
+      </>}>
+      <div className="ls-mccolor-preview">
+        <span className="ls-mccolor-chip is-lg" style={{ ["--c" as string]: c, ["--bg" as string]: tone.bg, ["--fg" as string]: tone.fg }}>{(m.nickname || m.name).toUpperCase().slice(0, 8)}</span>
+        <span className="ox-xs ox-muted">ตัวอย่างช่องในตารางไลฟ์ · ใช้กับทุกตาราง จุดสีหน้าชื่อ และไฟล์ Excel ที่ส่งออก</span>
+      </div>
+      <Field label="เลือกสี">
+        <div className="ls-swatches" role="radiogroup" aria-label="ชุดสี">
+          {PICK_COLORS.map((x) => <button key={x} type="button" role="radio" aria-checked={c === x} aria-label={x} className="ls-swatch" style={{ ["--c" as string]: x }} onClick={() => setC(x)} />)}
+        </div>
+      </Field>
+      <Field label="หรือกำหนดเอง" htmlFor="mc-color">
+        <div className="ox-row" style={{ gap: 8, flexWrap: "nowrap" }}>
+          <input id="mc-color" type="color" className="ls-mccolor-input" value={valid ? c.toLowerCase() : "#000000"} onChange={(e) => setC(e.target.value.toUpperCase())} aria-label="ตัวเลือกสี" />
+          <input className="ox-control ls-mono" value={c} maxLength={7} onChange={(e) => setC(e.target.value.trim().toUpperCase())} aria-label="รหัสสี" aria-invalid={!valid} style={{ maxWidth: 120 }} />
+        </div>
+      </Field>
+      {!valid && <p className="ox-error">ใส่รหัสสีแบบ #RRGGBB เช่น #2563EB</p>}
+      {same.length > 0 && <div className="ox-alert ox-alert--warning">สีนี้ซ้ำกับ {same.map((o) => o.name).join(", ")} — ในตารางจะแยกกันยาก</div>}
     </Modal>
   );
 }

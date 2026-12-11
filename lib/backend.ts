@@ -391,6 +391,36 @@ export const backend = {
     return { ok: true, rules: toRules(raw), split: hasSplitGrace(raw) };
   },
 
+  /** สีประจำ MC ที่แอดมินกำหนดเอง { hostId: "#RRGGBB" } (supabase/030) · installed = false ถ้ายังไม่ได้รัน 030 */
+  async mcColors(): Promise<Result<{ colors: Record<string, string>; installed: boolean }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    const raw = backendMode === "local-dev" ? devSettings() : await (async () => {
+      const r = await rpc<{ settings: Record<string, unknown> }>("gl_settings_get", { p_token: token });
+      return r.ok ? (r as { settings: Record<string, unknown> }).settings : null;
+    })();
+    if (!raw) return { ok: false, error: "NETWORK" };
+    const v = raw["mc.colors"];
+    const colors: Record<string, string> = {};
+    if (v && typeof v === "object") for (const [k, c] of Object.entries(v as Record<string, unknown>)) if (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c)) colors[k] = c.toUpperCase();
+    return { ok: true, colors, installed: backendMode === "local-dev" || v !== undefined };
+  },
+
+  /** แอดมิน: ตั้งสีของ MC 1 คน · color = null → กลับไปใช้สีอัตโนมัติ */
+  async setMcColor(hostId: string, color: string | null): Promise<Result<{ colors: Record<string, string> }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (color && !/^#[0-9a-f]{6}$/i.test(color)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      const cur = { ...((devSettings()["mc.colors"] as Record<string, string>) ?? {}) };
+      if (color) cur[hostId] = color.toUpperCase(); else delete cur[hostId];
+      storage.set(DEV_SETTINGS, { ...devSettings(), "mc.colors": cur });
+      return { ok: true, colors: cur };
+    }
+    const r = await rpc<{ colors: Record<string, string> }>("gl_mc_color_set", { p_token: token, p_host_id: hostId, p_color: color ?? "" });
+    if (!r.ok) return r;
+    return { ok: true, colors: (r as { colors: Record<string, string> }).colors ?? {} };
+  },
+
   /** แอดมิน: แก้กติกาเวลาบันทึกไลฟ์ */
   async setReportRule(name: keyof ReportRules, value: number): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };

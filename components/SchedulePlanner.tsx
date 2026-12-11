@@ -70,7 +70,7 @@ function parseClip(text: string): string[][] {
 }
 
 export function SchedulePlanner() {
-  const { db, hosts: storeHosts, refreshAll } = useStore();
+  const { db, hosts: storeHosts, refreshAll, customColors } = useStore();
   const toast = useToast();
   const thisMonth = todayBangkok().slice(0, 7);
   const [appFrom, setAppFrom] = useState<string | null>(null);
@@ -195,9 +195,10 @@ export function SchedulePlanner() {
   const hostList = useMemo(() => {
     const m = new Map<string, Host>();
     for (const h of storeHosts) m.set(h.id, { id: h.id, name: h.name, color: h.color });
-    for (const h of extraHosts) if (!m.has(h.id)) m.set(h.id, h);
+    // MC ใหม่ที่อยู่ในร่างเท่านั้น: ใช้สีที่แอดมินกำหนดเองถ้ามี
+    for (const h of extraHosts) if (!m.has(h.id)) m.set(h.id, customColors[h.id] ? { ...h, color: customColors[h.id] } : h);
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [storeHosts, extraHosts]);
+  }, [storeHosts, extraHosts, customColors]);
   const hostsById = useMemo(() => new Map(hostList.map((h) => [h.id, h])), [hostList]);
   const hostNames = useMemo(() => new Map(hostList.map((h) => [h.id, h.name])), [hostList]);
   const shopList = useMemo(() => {
