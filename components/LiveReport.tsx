@@ -10,7 +10,7 @@ import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtT
 import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
 import { holidayDates, type Holiday } from "@/lib/holidays";
-import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
+import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, inWorkHoursFor, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
 import { PLATFORMS } from "@/lib/types";
 import { Button, Field, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
@@ -158,7 +158,13 @@ export function ReportBadge({ s, pending }: { s: Schedule; pending?: boolean }) 
 /** ส่วน "ผลการไลฟ์" ในหน้ารายละเอียดรอบ */
 export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }) {
   const { me, reportsState } = useStore();
+  const c = useCommission();
   const r = s.report;
+  // ในเวลา/นอกเวลา: ตามวัน-เวลาทำงาน + วันหยุดพิเศษของคนที่ไลฟ์ (เหมือนตัวกรองหน้าผลงาน) · ยังโหลดไม่ได้ใช้ค่าที่บันทึก
+  const liveHost = r?.liveHostId || s.hostId;
+  const whIn = c.loaded && (me.role === "ADMIN" || !!c.profiles[liveHost])
+    ? inWorkHoursFor(c.typeOf(liveHost), s.date, s.startTime, c.scheduleOf(liveHost))
+    : r?.commissionInHours === true;
   const allowed = canRecord(me, ownerOf(s), r);
   const nowAbs = nowAbsMin();
   const started = absInterval(s)[0] <= nowAbs;
@@ -182,9 +188,11 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
           {r.sales != null && <><dt>ยอดขาย</dt><dd className="ls-report__sales ox-num">{fmtBaht(r.sales)}</dd></>}
           {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm">
             <span className="ox-num">{fmtBaht(r.commission)}</span>
-            {/* ในเวลา/นอกเวลา: กรอบแยกสี ไม่แสดง % (ค่าว่าง = เซิร์ฟเวอร์คิดเรทนอกเวลา) */}
-            <span className={`ls-wh-pill ${r.commissionInHours ? "is-in" : "is-out"}`}>{r.commissionInHours ? "ในเวลา" : "นอกเวลา"}</span>
+            {/* ในเวลา/นอกเวลา: กรอบแยกสี ไม่แสดง % */}
+            <span className={`ls-wh-pill ${whIn ? "is-in" : "is-out"}`}>{whIn ? "ในเวลา" : "นอกเวลา"}</span>
             {(r.commissionBonus ?? 0) > 0 && <span className="ls-wh-pill is-bonus">รวมค่าคอมพิเศษ</span>}
+            {/* แอดมิน: ค่าคอมที่บันทึกไว้คิดด้วยช่วงเวลาที่ไม่ตรงกับวัน-เวลาทำงานปัจจุบัน → ให้คำนวณใหม่ */}
+            {me.role === "ADMIN" && c.loaded && (r.commissionInHours === true) !== whIn && <span className="ox-xs ox-muted ls-report__stale">ค่าคอมรอบนี้คิดจากเวลางานเดิม — กด “คำนวณค่าคอมใหม่” ในหน้าตั้งค่า</span>}
           </dd></>}
           {r.bonusClaim && r.bonusStatus && <><dt>ค่าคอมพิเศษ</dt><dd className="ls-report__bonus">
             <span className={`ls-bonus-badge is-${r.bonusStatus.toLowerCase()}`}>{BONUS_LABEL[r.bonusStatus]}</span>

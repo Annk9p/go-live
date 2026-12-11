@@ -3265,3 +3265,21 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-wh-pill.is-in { background: #e8f7ec; border-color: #a7dcb6; color: #17803d; }
 .ls-wh-pill.is-out { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
 .ls-wh-pill.is-bonus { background: #fff1e0; border-color: #fcd9a8; color: #b45309; }
+.ls-report__stale { flex-basis: 100%; color: #b45309; }
+
+/* หน้าหลักแอดมิน · กำหนดการถัดไป: แยกฝั่ง Shopee / TikTok + แท็กยืนยัน / ไลฟ์แทน */
+.ls-home-next__cols { display: grid; gap: 14px; }
+.ls-home-next__cols.is-split { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.ls-home-next__col { min-width: 0; border: 1px solid var(--omnix-border); border-radius: 14px; padding: 10px 8px 8px; border-top: 3px solid var(--pf-c, var(--omnix-border)); }
+.ls-home-next__col.is-shopee { --pf-c: #ee4d2d; }
+.ls-home-next__col.is-tiktok { --pf-c: #111; }
+.ls-home-next__colhead { display: flex; align-items: center; gap: 8px; padding: 2px 6px 8px; border-bottom: 1px solid var(--omnix-border); margin-bottom: 4px; }
+.ls-home-next__colhead strong { font-size: 15px; color: var(--home-navy); }
+.ls-home-next__colhead .ox-num { margin-left: auto; font-size: 12.5px; color: var(--omnix-fg-muted); }
+.ls-home-next__none { padding: 14px 6px; font-size: 13.5px; color: var(--omnix-fg-muted); text-align: center; }
+.ls-home-next__col .ls-home-row { align-items: flex-start; }
+.ls-home-next__col .ls-home-clock { width: 64px; height: 36px; font-size: 15px; }
+.ls-home-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.ls-home-who .ls-home-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
+.ls-home-who .ls-home-tag.is-ok { background: #e8f7ec; border-color: #a7dcb6; color: #17803d; }
+.ls-home-who .ls-home-tag.is-cover { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }

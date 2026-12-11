@@ -73,12 +73,11 @@ const inRange = (s: Schedule, r: DateRange) => s.date >= r.from && s.date <= r.t
 const passPlatform = (s: Schedule, p: PlatformFilter) => p === "ALL" || s.platform === p;
 const passWorkTime = (inHours: boolean, w: WorkTimeFilter) => w === "ALL" || (w === "IN") === inHours;
 
-/** ในเวลางานหรือไม่
- *  - รอบที่คิดค่าคอมแล้ว: ตามที่เซิร์ฟเวอร์ใช้คิดค่าคอมจริง — ในเวลาเฉพาะเมื่อบันทึกไว้ว่าในเวลา
- *    (ค่าว่าง = เซิร์ฟเวอร์คิดเรทนอกเวลา และหน้ารายละเอียดก็แสดง "นอกเวลา" → ตัวกรองต้องตรงกัน)
- *  - ยังไม่มีค่าคอม: ใช้วัน-เวลาทำงานของ MC (MC นอก = นอกเวลาเสมอ) */
+/** ในเวลางานหรือไม่ — ตามวัน-เวลาทำงานของ MC คนนั้นเท่านั้น (ไม่ใช้ค่าที่บันทึกไว้ในค่าคอม)
+ *  วันที่ไม่ใช่วันทำงาน และวันหยุดพิเศษ (sched.off) = นอกเวลาทั้งวัน · MC นอก = นอกเวลาเสมอ
+ *  กติกาเดียวกับเซิร์ฟเวอร์ (_gl_in_work_hours · supabase/029) — ค่าคอมเก่าที่ไม่ตรงให้กด "คำนวณค่าคอมใหม่" */
 export const inHoursOf = (s: Schedule, sched: WorkSchedule, type: McType = "INTERNAL") =>
-  s.report?.commission != null ? s.report.commissionInHours === true : inWorkHoursFor(type, s.date, s.startTime, sched);
+  inWorkHoursFor(type, s.date, s.startTime, sched);
 
 /** ชีตยกเลิกรอบเอง (ไม่ใช่ MC ยกเลิกผ่านแอป / บันทึกผลว่ายกเลิก) — ไม่นับเป็นรอบจอง */
 const sheetCancelled = (s: Schedule) => s.status === "CANCELLED" && !s.action?.cancelKind && s.report?.status !== "CANCELLED";

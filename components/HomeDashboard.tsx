@@ -13,7 +13,8 @@ import { PLATFORMS, platformByCode, type PlatformCode, type Schedule } from "@/l
 import { Avatar, KpiCard, PageHead, PlatformMark } from "./ui";
 import { EventModal } from "./ScheduleBoard";
 import { useSystemStatus } from "./AppShell";
-import { Calendar, CheckCircle, ChevronRight, Error as ErrorIcon, Group, InfoCircle, Layers, Live, OnAir, Store as StoreIcon, Sync, Time, Video } from "./icons";
+import { Calendar, CheckCircle, ChevronRight, Error as ErrorIcon, Group, InfoCircle, Layers, Live, OnAir, Store as StoreIcon, Swap, Sync, Time, Video } from "./icons";
+import { coverOf } from "@/lib/slot-actions";
 
 function useNow() {
   const read = () => { const today = todayBangkok(); return { today, nowAbs: dayIndex(today) * 1440 + nowBangkokMinutes() }; };
@@ -38,6 +39,7 @@ export function HomeDashboard() {
   const o = useMemo(() => homeOverview(db.schedules, db.shops, conflicts.pairs, today, nowAbs, pf), [db.schedules, db.shops, conflicts.pairs, today, nowAbs, pf]);
 
   const teamToday = `/schedule/team?date=${today}&view=list&cal=day`;
+  const nextGroups = PLATFORMS.filter((p) => myPlatforms.includes(p.code) && (!pf || pf === p.code)).map((p) => ({ p, list: o.upcoming.filter((s) => s.platform === p.code) }));
   const mc = (s: Schedule) => membersById.get(s.hostId);
   const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -102,23 +104,41 @@ export function HomeDashboard() {
           {o.upcoming.length === 0 ? (
             <Empty icon={<Calendar size={22} />} title={t("ไม่มีไลฟ์ที่เหลือในวันนี้", "No more lives today")}>{t("ดูตารางวันถัดไปได้ที่ตารางไลฟ์ทีม", "See upcoming days in Team schedule")}</Empty>
           ) : (
-            <ul className="ls-home-list">
-              {o.upcoming.slice(0, SHOW).map((s) => {
-                const m = mc(s);
-                return (
-                  <li key={s.id}>
-                    <button type="button" className="ls-home-row ls-home-next__row" onClick={() => setOpen(s.id)}>
-                      <span className="ls-home-clock ox-num">{s.startTime}</span>
-                      <PfTile platform={s.platform} />
-                      <span className="ls-home-who"><strong className="ls-truncate">{m?.name ?? s.hostName}</strong><span className="ls-truncate">{s.shopName}</span></span>
-                      <span className="ls-home-time ox-num">{s.startTime} – {s.endTime}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            /* แยกฝั่ง Shopee / TikTok · แท็ก: ยืนยันพร้อมไลฟ์ · ไลฟ์แทนใคร (supabase/017–018) */
+            <div className={`ls-home-next__cols${nextGroups.length > 1 ? " is-split" : ""}`}>
+              {nextGroups.map(({ p, list }) => (
+                <div key={p.code} className={`ls-home-next__col is-${p.code.toLowerCase()}`}>
+                  <div className="ls-home-next__colhead"><PlatformMark platform={p.code} size={22} /><strong>{p.name}</strong><span className="ox-num">{list.length} {t("รายการ", "lives")}</span></div>
+                  {list.length === 0 ? <p className="ls-home-next__none">{t("ไม่มีรอบที่เหลือวันนี้", "No more lives today")}</p> : (
+                    <ul className="ls-home-list">
+                      {list.slice(0, SHOW).map((s) => {
+                        const m = mc(s);
+                        const cover = coverOf(s.action);
+                        const orig = s.origHostId ?? s.action?.ownerHostId;
+                        const origName = (orig && membersById.get(orig)?.name) || s.origHostName || s.action?.ownerName;
+                        return (
+                          <li key={s.id}>
+                            <button type="button" className="ls-home-row ls-home-next__row" onClick={() => setOpen(s.id)}>
+                              <span className="ls-home-clock ox-num">{s.startTime}</span>
+                              <span className="ls-home-who">
+                                <strong className="ls-truncate">{m?.name ?? s.hostName}</strong>
+                                <span className="ls-truncate">{s.shopName} · <span className="ox-num">{s.startTime}–{s.endTime}</span></span>
+                                {(s.action?.confirmedAt || cover) && <span className="ls-home-tags">
+                                  {s.action?.confirmedAt && <span className="ls-home-tag is-ok"><CheckCircle size={13} aria-hidden />{t("ยืนยันพร้อมไลฟ์", "Confirmed")}</span>}
+                                  {cover && origName && <span className="ls-home-tag is-cover"><Swap size={13} aria-hidden />{t(`ไลฟ์แทน ${origName}`, `Covering ${origName}`)}</span>}
+                                </span>}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {list.length > SHOW && <Link href={teamToday} className="ls-home-more">{t(`ดูอีก ${list.length - SHOW} รายการ`, `${list.length - SHOW} more`)}</Link>}
+                </div>
+              ))}
+            </div>
           )}
-          {o.upcoming.length > SHOW && <Link href={teamToday} className="ls-home-more">{t(`ดูอีก ${o.upcoming.length - SHOW} รายการ`, `${o.upcoming.length - SHOW} more`)}</Link>}
         </section>
 
         {/* ---------- สถานะ Platform วันนี้ ---------- */}

@@ -135,12 +135,17 @@ test("กรองช่วงวันที่: นับเฉพาะรอ
   assert.deepEqual(run().totals, r("2026-12-01", "2026-12-31").totals);
 });
 
-test("รอบที่คิดค่าคอมแล้วแต่ไม่มีค่าในเวลา (เซิร์ฟเวอร์คิดเรทนอก) → นับนอกเวลา แม้อยู่ในวัน-เวลางาน · MC นอกที่ยังไม่บันทึก → นอกเวลา", () => {
-  const a = slot("x", "me", "2026-12-01", "10:00", "12:00");      // อังคาร 10:00 = ในวัน-เวลางาน
-  const b = slot("y", "me", "2026-12-02", "10:00", "12:00");      // ยังไม่บันทึก
-  const list = applyReports([a, b], new Map([["x", rep(a, { sales: 10000, commission: 300, commissionRate: 3, commissionInHours: null })]]));
-  const run2 = (workTime: "IN" | "OUT", type?: "INTERNAL" | "FREELANCE") => performance(list, { meId: "me", month: "2026-12", sched: DEFAULT_SCHEDULE, type, nowAbs: NOW, platform: "ALL", workTime });
-  assert.deepEqual(run2("OUT").sessions.map((x) => x.s.id), ["x"]);
+test("ในเวลางานตามวัน-เวลาทำงานของคนนั้นเท่านั้น: ไม่ใช้ค่าที่บันทึกในค่าคอม · วันหยุดพิเศษ = นอกเวลาทั้งวัน · MC นอก = นอกเวลา", () => {
+  const a = slot("x", "me", "2026-12-07", "20:00", "22:00");      // จันทร์ 20:00 = หลังเลิกงาน (บันทึกไว้ว่าในเวลา)
+  const b = slot("y", "me", "2026-12-01", "10:00", "12:00");      // อังคาร 10:00 = ในเวลา (บันทึกไว้ว่านอกเวลา)
+  const h = slot("z", "me", "2026-12-02", "10:00", "12:00");      // พุธ 10:00 แต่เป็นวันหยุดพิเศษ
+  const list = applyReports([a, b, h], new Map([
+    ["x", rep(a, { sales: 10000, commission: 100, commissionRate: 1, commissionInHours: true })],
+    ["y", rep(b, { sales: 10000, commission: 300, commissionRate: 3, commissionInHours: false })],
+  ]));
+  const sched = { ...DEFAULT_SCHEDULE, off: new Map([["2026-12-02", "หยุดพิเศษ"]]) };
+  const run2 = (workTime: "IN" | "OUT", type?: "INTERNAL" | "FREELANCE") => performance(list, { meId: "me", month: "2026-12", sched, type, nowAbs: NOW, platform: "ALL", workTime });
   assert.deepEqual(run2("IN").sessions.map((x) => x.s.id), ["y"]);
-  assert.deepEqual(run2("OUT", "FREELANCE").sessions.map((x) => x.s.id).sort(), ["x", "y"]);
+  assert.deepEqual(run2("OUT").sessions.map((x) => x.s.id).sort(), ["x", "z"]);
+  assert.deepEqual(run2("OUT", "FREELANCE").sessions.map((x) => x.s.id).sort(), ["x", "y", "z"]);
 });
