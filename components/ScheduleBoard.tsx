@@ -773,7 +773,7 @@ export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; 
         </div>
       )}
       <ReportSection s={s} onEdit={() => setEditing(true)} />
-      <p className="ox-xs ox-muted">{isAdmin ? "แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”" : "ตารางไลฟ์แก้ได้ที่ Google Sheets ต้นทาง — ติดต่อผู้ดูแลระบบหากต้องการเปลี่ยน"}</p>
+      {isAdmin && <p className="ox-xs ox-muted">แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”</p>}
       </>}
     </Modal>
   );

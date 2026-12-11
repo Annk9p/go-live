@@ -55,6 +55,11 @@ function rangeLabel(r: RangeSel, today: string): string {
   return q ? q.label : rangeText(r);
 }
 
+/** ตัวเลขใหญ่ในการ์ด: ย่อขนาดตามความยาวให้อยู่บรรทัดเดียวพอดีกรอบ (ไม่ตัดบรรทัด) */
+function FitNum({ text }: { text: string }) {
+  return <strong className="ox-num ls-perf-fit" style={{ "--len": Math.max(text.length, 1) } as React.CSSProperties}>{text}</strong>;
+}
+
 export function MyPerformance() {
   const { db, me, shopsById, canSeeSales, myPlatforms } = useStore();
   const today = todayBangkok();
@@ -139,13 +144,13 @@ export function MyPerformance() {
       {showSales && <div className="ls-perf-main">
         <div className="ls-perf-main__card is-sales">
           <span className="ls-perf-main__label"><BarChart size={22} />ยอดขายรวม</span>
-          <strong className="ox-num">{baht0(p.totals.sales)}</strong>
+          <FitNum text={baht0(p.totals.sales)} />
           <Delta v={p.salesDelta} prev={p.prevRange} />
           <small>บันทึกแล้ว {p.totals.salesN} รอบ{p.unrecorded ? ` · ยังไม่บันทึก ${p.unrecorded}` : ""}</small>
         </div>
         <div className="ls-perf-main__card is-comm">
           <span className="ls-perf-main__label"><CoinsIcon />ค่าคอมมิชชัน</span>
-          <strong className="ox-num">{p.totals.commissionN ? baht2(p.totals.commission) : "—"}</strong>
+          <FitNum text={p.totals.commissionN ? baht2(p.totals.commission) : "—"} />
           <Delta v={p.commissionDelta} prev={p.prevRange} />
           <small>{p.totals.commissionN ? `คำนวณแล้ว ${p.totals.commissionN} รอบ` : "ยังไม่มีค่าคอมในเดือนนี้"}</small>
         </div>

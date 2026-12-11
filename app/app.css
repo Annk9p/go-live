@@ -3283,3 +3283,8 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-home-who .ls-home-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
 .ls-home-who .ls-home-tag.is-ok { background: #e8f7ec; border-color: #a7dcb6; color: #17803d; }
 .ls-home-who .ls-home-tag.is-cover { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+
+/* ผลงาน · ตัวเลขยอดขาย/ค่าคอม: บรรทัดเดียว ย่อตามความกว้างการ์ด */
+.ls-perf-main__card { container-type: inline-size; }
+.ls-perf-main__card strong.ls-perf-fit { white-space: nowrap; overflow-wrap: normal; font-size: min(clamp(22px, 7.4vw, 40px), calc(100cqi / (var(--len) * .62))); }
+@media (min-width: 900px) { .ls-perf-main__card strong.ls-perf-fit { font-size: min(44px, calc(100cqi / (var(--len) * .62))); } }
