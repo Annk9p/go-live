@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { PLATFORMS, STATUS_LABEL, type Member, type PlatformCode, type Schedule, type Shop } from "@/lib/types";
 import {
-  addDays, addMonths, daysInMonth, durationMinutes, fmtD, fmtDY, fmtHours, fmtLong, fmtMonthName, fmtTs, fmtWd,
+  addDays, addMonths, daysInMonth, durationMinutes, fmtD, fmtDY, fmtHours, fmtLong, fmtMonthName, fmtWd,
   nowBangkokMinutes, startOfWeek, todayBangkok, toMinutes, absInterval, dayIndex,
 } from "@/lib/time";
 import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
@@ -761,11 +761,6 @@ export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; 
         <dt>เวลา</dt><dd className="ox-num">{s.startTime} – {s.endTime} ({fmtHours(durationMinutes(s))}){toMinutes(s.endTime) <= toMinutes(s.startTime) ? " · ข้ามเที่ยงคืน" : ""}</dd>
         <dt>Shop</dt><dd>{shop?.name ?? s.shopName} {isAdmin && <span className="ox-muted ls-mono">({s.shopId})</span>}</dd>
         <dt>MC</dt><dd className="ox-row">{host && <HostDot color={host.color} />}{host?.name ?? s.hostName}{s.origHostId ? <span className="ox-muted">(ไลฟ์แทน {membersById.get(s.origHostId)?.name ?? s.origHostName})</span> : isAdmin && <span className="ox-muted ls-mono">({s.hostId})</span>}</dd>
-        {isAdmin && <>
-        <dt>Schedule ID</dt><dd className="ls-mono">{s.id}</dd>
-        <dt>Source / Import Ref.</dt><dd className="ls-mono">{s.source}{s.importRef ? ` · ${s.importRef}` : ""}</dd>
-        <dt>Updated At</dt><dd>{fmtTs(s.updatedAt)} (Asia/Bangkok)</dd>
-        </>}
       </dl>
       {others.length > 0 && (
         <div className="ox-alert ox-alert--danger" style={{ flexDirection: "column", gap: 4 }}>

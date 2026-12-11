@@ -134,3 +134,13 @@ test("กรองช่วงวันที่: นับเฉพาะรอ
   // ส่ง month = ทั้งเดือน ได้ผลเท่ากับส่ง range
   assert.deepEqual(run().totals, r("2026-12-01", "2026-12-31").totals);
 });
+
+test("รอบที่คิดค่าคอมแล้วแต่ไม่มีค่าในเวลา (เซิร์ฟเวอร์คิดเรทนอก) → นับนอกเวลา แม้อยู่ในวัน-เวลางาน · MC นอกที่ยังไม่บันทึก → นอกเวลา", () => {
+  const a = slot("x", "me", "2026-12-01", "10:00", "12:00");      // อังคาร 10:00 = ในวัน-เวลางาน
+  const b = slot("y", "me", "2026-12-02", "10:00", "12:00");      // ยังไม่บันทึก
+  const list = applyReports([a, b], new Map([["x", rep(a, { sales: 10000, commission: 300, commissionRate: 3, commissionInHours: null })]]));
+  const run2 = (workTime: "IN" | "OUT", type?: "INTERNAL" | "FREELANCE") => performance(list, { meId: "me", month: "2026-12", sched: DEFAULT_SCHEDULE, type, nowAbs: NOW, platform: "ALL", workTime });
+  assert.deepEqual(run2("OUT").sessions.map((x) => x.s.id), ["x"]);
+  assert.deepEqual(run2("IN").sessions.map((x) => x.s.id), ["y"]);
+  assert.deepEqual(run2("OUT", "FREELANCE").sessions.map((x) => x.s.id).sort(), ["x", "y"]);
+});

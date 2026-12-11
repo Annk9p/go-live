@@ -73,8 +73,12 @@ const inRange = (s: Schedule, r: DateRange) => s.date >= r.from && s.date <= r.t
 const passPlatform = (s: Schedule, p: PlatformFilter) => p === "ALL" || s.platform === p;
 const passWorkTime = (inHours: boolean, w: WorkTimeFilter) => w === "ALL" || (w === "IN") === inHours;
 
-/** ในเวลางานหรือไม่: ค่าที่ฐานข้อมูลใช้คิดค่าคอม (ตามตารางของคนที่ไลฟ์) ถ้ามี · ไม่มีใช้ตารางเวลาทำงานของ MC */
-export const inHoursOf = (s: Schedule, sched: WorkSchedule, type: McType = "INTERNAL") => s.report?.commissionInHours ?? inWorkHoursFor(type, s.date, s.startTime, sched);
+/** ในเวลางานหรือไม่
+ *  - รอบที่คิดค่าคอมแล้ว: ตามที่เซิร์ฟเวอร์ใช้คิดค่าคอมจริง — ในเวลาเฉพาะเมื่อบันทึกไว้ว่าในเวลา
+ *    (ค่าว่าง = เซิร์ฟเวอร์คิดเรทนอกเวลา และหน้ารายละเอียดก็แสดง "นอกเวลา" → ตัวกรองต้องตรงกัน)
+ *  - ยังไม่มีค่าคอม: ใช้วัน-เวลาทำงานของ MC (MC นอก = นอกเวลาเสมอ) */
+export const inHoursOf = (s: Schedule, sched: WorkSchedule, type: McType = "INTERNAL") =>
+  s.report?.commission != null ? s.report.commissionInHours === true : inWorkHoursFor(type, s.date, s.startTime, sched);
 
 /** ชีตยกเลิกรอบเอง (ไม่ใช่ MC ยกเลิกผ่านแอป / บันทึกผลว่ายกเลิก) — ไม่นับเป็นรอบจอง */
 const sheetCancelled = (s: Schedule) => s.status === "CANCELLED" && !s.action?.cancelKind && s.report?.status !== "CANCELLED";
@@ -143,7 +147,7 @@ export function performance(all: Schedule[], o: { meId: string; range?: DateRang
 
   return {
     range, prevRange, sessions,
-    upcoming: upcoming.filter((s) => pass(s, inHoursOf(s, sched))).length,
+    upcoming: upcoming.filter((s) => pass(s, inHoursOf(s, sched, type))).length,
     totals,
     prev: { sales: prev.sales, salesN: prev.salesN, commission: prev.commission, commissionN: prev.commissionN },
     salesDelta: prev.salesN && totals.salesN ? deltaPct(totals.sales, prev.sales) : null,

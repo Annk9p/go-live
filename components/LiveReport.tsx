@@ -10,7 +10,7 @@ import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtT
 import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
 import { holidayDates, type Holiday } from "@/lib/holidays";
-import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, MC_TYPE_LABEL, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
+import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
 import { PLATFORMS } from "@/lib/types";
 import { Button, Field, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
@@ -92,11 +92,11 @@ function CommissionPreview({ s, liveHostId, sales, claim, onClaim }: { s: Schedu
         <strong className="ox-num">{fmtBaht(res.amount)}</strong>
       </div>
       <div className="ls-commission__meta ox-xs">
-        <span className="ls-commission__tag">{res.inHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(res.baseRate)}</span>
-        {res.bonus > 0 && <span className="ls-commission__tag is-bonus">พิเศษ +{fmtRate(res.bonus)}</span>}
+        <span className={`ls-wh-pill ${res.inHours ? "is-in" : "is-out"}`}>{res.inHours ? "ในเวลา" : "นอกเวลา"}</span>
+        {res.bonus > 0 && <span className="ls-wh-pill is-bonus">รวมค่าคอมพิเศษ</span>}
         <span>
-          {PLATFORMS.find((p) => p.code === s.platform)?.name ?? s.platform} · {MC_TYPE_LABEL[type]} · เริ่ม {DAY_SHORT[weekday(s.date)]} {s.startTime}
-          {type === "INTERNAL" ? <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</> : <> · MC นอกนับนอกเวลาทุกรอบ</>}
+          {PLATFORMS.find((p) => p.code === s.platform)?.name ?? s.platform} · เริ่ม {DAY_SHORT[weekday(s.date)]} {s.startTime}
+          {type === "INTERNAL" ? <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</> : <> · นับนอกเวลาทุกรอบ</>}
         </span>
       </div>
       {!res.inHours && rule.tierAt > 0 && (
@@ -180,7 +180,12 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       ) : (
         <dl className="ls-report__kv">
           {r.sales != null && <><dt>ยอดขาย</dt><dd className="ls-report__sales ox-num">{fmtBaht(r.sales)}</dd></>}
-          {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm ox-num">{fmtBaht(r.commission)}{r.commissionRate != null && <span className="ox-muted"> · {r.commissionInHours ? "ในเวลา" : "นอกเวลา"} {fmtRate(r.commissionRate)}{(r.commissionBonus ?? 0) > 0 && ` (รวมพิเศษ +${fmtRate(r.commissionBonus!)})`}{r.commissionMcType && ` · ${MC_TYPE_LABEL[r.commissionMcType]}`}</span>}</dd></>}
+          {r.commission != null && <><dt>ค่าคอม</dt><dd className="ls-report__comm">
+            <span className="ox-num">{fmtBaht(r.commission)}</span>
+            {/* ในเวลา/นอกเวลา: กรอบแยกสี ไม่แสดง % (ค่าว่าง = เซิร์ฟเวอร์คิดเรทนอกเวลา) */}
+            <span className={`ls-wh-pill ${r.commissionInHours ? "is-in" : "is-out"}`}>{r.commissionInHours ? "ในเวลา" : "นอกเวลา"}</span>
+            {(r.commissionBonus ?? 0) > 0 && <span className="ls-wh-pill is-bonus">รวมค่าคอมพิเศษ</span>}
+          </dd></>}
           {r.bonusClaim && r.bonusStatus && <><dt>ค่าคอมพิเศษ</dt><dd className="ls-report__bonus">
             <span className={`ls-bonus-badge is-${r.bonusStatus.toLowerCase()}`}>{BONUS_LABEL[r.bonusStatus]}</span>
             <span className="ox-xs ox-muted">ลงชื่อแทน slot ที่ยกเลิก</span>

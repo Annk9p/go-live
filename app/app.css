@@ -3257,3 +3257,11 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-plan-zoom button:disabled { color: var(--omnix-fg-muted); opacity: .45; cursor: default; }
 .ls-plan-zoom .ls-plan-zoom__val { min-width: 58px; font-size: 13px; border-left: 1px solid var(--omnix-border); border-right: 1px solid var(--omnix-border); }
 .ls-plan-zoom .ls-plan-zoom__fit { font-size: 13px; padding: 0 14px; border-left: 1px solid var(--omnix-border); }
+
+/* ค่าคอมในรายละเอียดการไลฟ์: ในเวลา / นอกเวลา เป็นกรอบแยกสี (ไม่แสดง %) */
+.ls-report__comm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ls-report__comm > .ox-num { color: #e1122d; font-weight: 700; }
+.ls-wh-pill { display: inline-flex; align-items: center; padding: 2px 10px; border: 1px solid; border-radius: 999px; font-size: 12.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.ls-wh-pill.is-in { background: #e8f7ec; border-color: #a7dcb6; color: #17803d; }
+.ls-wh-pill.is-out { background: #eef2ff; border-color: #c7d2fe; color: #3730a3; }
+.ls-wh-pill.is-bonus { background: #fff1e0; border-color: #fcd9a8; color: #b45309; }
