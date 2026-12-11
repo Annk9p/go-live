@@ -28,7 +28,7 @@ export function PlatformBoard({ slug }: { slug: string }) {
   return (
     <>
       <PageHead platform={p.code} title={`ตารางไลฟ์ ${p.name}`} desc={`รวมตารางไลฟ์ ${shops.length} ร้านค้า · ${mcCount} MC`} />
-      <ScheduleBoard key={p.code} pageKey={`pf-${p.slug}`} base={base} defaultView="overview" shopOptions={shops} show={{ shop: true, host: true }} />
+      <ScheduleBoard key={p.code} pageKey={`pf-${p.slug}`} base={base} defaultView="overview" initialView={{ view: "overview" }} shopOptions={shops} show={{ shop: true, host: true }} />
     </>
   );
 }

@@ -3322,3 +3322,9 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-mccolor-chip.is-lg { min-width: 96px; height: 32px; font-size: 13px; }
 .ls-mccolor-preview { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ls-mccolor-input { width: 44px; height: 36px; padding: 2px; border: 1px solid var(--omnix-border); border-radius: 8px; background: var(--omnix-surface); cursor: pointer; }
+
+/* Calendar (วัน/สัปดาห์): ไฮไลต์เวลางาน 08:00–16:00 เหมือนหน้าจัดตาราง */
+.ls-grid__hour.is-work { background: #DBEAFE; color: #1E40AF; font-weight: 700; }
+.ls-grid__work { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(to bottom, var(--omnix-border) 0 1px, rgb(219 234 254 / .6) 1px var(--hour-h)); pointer-events: none; z-index: 0; }
+.ls-grid__col > .ls-grid__ev { z-index: 1; }
+.ls-grid__col > .ls-now { z-index: 2; }

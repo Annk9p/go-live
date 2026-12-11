@@ -1,6 +1,7 @@
 "use client";
 // หน้าตารางไลฟ์ (ใช้ร่วมกันทุกหน้า): ตัวกรอง → แจ้งเตือน Conflict → ภาพรวมเดือน / Calendar View (วัน/สัปดาห์/เดือน)
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isWorkHour, WORK_HOUR_FROM, WORK_HOUR_TO } from "@/lib/schedule-export";
 import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { PLATFORMS, STATUS_LABEL, type Member, type PlatformCode, type Schedule, type Shop } from "@/lib/types";
@@ -635,10 +636,12 @@ function TimeGrid({ columns, startHour, endHour, minCol, onOpen, conflictIds, ho
         <div className="ls-grid__corner">{cornerLabel ?? "เวลา"}</div>
         {columns.map((c) => <div key={c.key} className={`ls-grid__head${c.isToday ? " is-today" : ""}`}>{c.head}</div>)}
         <div className="ls-grid__gutter">
-          {hours.map((h) => <div key={h} className="ls-grid__hour ox-num">{String(h).padStart(2, "0")}:00</div>)}
+          {hours.map((h) => <div key={h} className={`ls-grid__hour ox-num${isWorkHour(h) ? " is-work" : ""}`}>{String(h).padStart(2, "0")}:00</div>)}
         </div>
         {columns.map((c) => (
           <div key={c.key} className={`ls-grid__col${c.isToday ? " is-today" : ""}`} style={{ height: span * H }}>
+            {/* เวลางาน 08:00–16:00 (ไฮไลต์ฟ้า เหมือนหน้าจัดตารางและภาพรวมเดือน) */}
+            {(() => { const a = Math.max(WORK_HOUR_FROM, startHour), b = Math.min(WORK_HOUR_TO, endHour); return b > a ? <div className="ls-grid__work" style={{ top: (a - startHour) * H, height: (b - a) * H }} aria-hidden /> : null; })()}
             {c.date === today && nowMin !== null && nowMin >= startHour * 60 && nowMin <= endHour * 60 && (
               <div className="ls-now" style={{ top: ((nowMin - startHour * 60) / 60) * H }} aria-label="เวลาปัจจุบัน" />
             )}
