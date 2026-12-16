@@ -7,6 +7,7 @@ import { StoreProvider, useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { useNotifications, type NotiTone } from "@/lib/notifications";
 import { PendingPopup } from "./PendingPopup";
+import { SignupNotice } from "./SignupRequests";
 import { PushSettings } from "./PushSettings";
 import { createPortal } from "react-dom";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
@@ -108,6 +109,7 @@ function Shell({ children }: { children: ReactNode }) {
       <AutoSync />
       <PullToRefresh />
       <Suspense fallback={null}><PendingPopup /></Suspense>
+      <Suspense fallback={null}><SignupNotice /></Suspense>
     </div>
     </FeedbackProvider>
     </AvatarSourceCtx.Provider>

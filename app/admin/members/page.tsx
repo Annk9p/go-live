@@ -11,6 +11,7 @@ import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Cred
 import { useCommission } from "@/components/LiveReport";
 import { MC_TYPE_LABEL } from "@/lib/commission";
 import { mcColors } from "@/lib/schedule-export";
+import { SignupRequestsPanel } from "@/components/SignupRequests";
 
 // สีประจำตัว MC (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
@@ -102,6 +103,7 @@ function MembersInner() {
         {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
         <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
       </PageHead>
+      <SignupRequestsPanel freeHosts={missing} onChanged={() => void loadAccounts()} />
       <div className="ox-filter-bar" role="search">
         <label className="ls-search"><Search size={16} /><input className="ox-control" type="search" placeholder="ค้นหาชื่อ ชื่อเล่น หรืออีเมล" value={q} onChange={(e) => setQ(e.target.value)} aria-label="ค้นหาพนักงาน" /></label>
         <label className="ls-filter-field"><span className="ox-label">สิทธิ์</span>

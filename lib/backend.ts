@@ -25,7 +25,15 @@ export type ApiError =
   | "BAD_LOGIN" | "LOCKED" | "AUTH" | "FORBIDDEN" | "BAD_OLD" | "WEAK" | "SAME"
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
   | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY"
-  | "NOT_APP_MONTH" | "LOCKED_ROUNDS" | "PAST_ROUNDS" | "HOST_CLASH";
+  | "NOT_APP_MONTH" | "LOCKED_ROUNDS" | "PAST_ROUNDS" | "HOST_CLASH"
+  | "USERNAME_TAKEN" | "PENDING_EXISTS" | "BAD_NAME";
+/** คำขอสร้างบัญชี (supabase/031) — แอดมินอนุมัติแล้วจึงเป็นบัญชีจริง */
+export type SignupStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type SignupRequest = {
+  id: number; username: string; display_name: string; note: string; status: SignupStatus;
+  host_id: string | null; role: "ADMIN" | "EMPLOYEE" | null; reason: string; decided_by: string | null; decided_at: string | null;
+  created_at: string; username_taken: boolean;
+};
 export type FeedbackKind = "BUG" | "IDEA" | "CONTACT";
 export type FeedbackStatus = "NEW" | "SEEN" | "DONE";
 export type FeedbackItem = {
@@ -67,6 +75,9 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   LOCKED_ROUNDS: "มีรอบที่ยกเลิก/ส่งต่อ/จอง หรือบันทึกผลแล้ว ถูกลบหรือเปลี่ยน — คืนสถานะรอบนั้นก่อน",
   PAST_ROUNDS: "แก้รอบที่เริ่มไปแล้วไม่ได้",
   HOST_CLASH: "มี MC ที่เวลาไลฟ์ชนกัน",
+  USERNAME_TAKEN: "ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองชื่ออื่น",
+  PENDING_EXISTS: "ชื่อผู้ใช้นี้มีคำขอรออนุมัติอยู่แล้ว",
+  BAD_NAME: "กรอกชื่อ (ไม่เกิน 60 ตัว) และหมายเหตุไม่เกิน 200 ตัว",
 };
 export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? String(r.error);
 
@@ -119,6 +130,10 @@ const DEV_ANNOUNCEMENTS = "live-schedule:dev-announcements";
 const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
+const DEV_SIGNUPS = "live-schedule:dev-signups";
+/** โหมดทดสอบเท่านั้น: เก็บในเครื่อง (pw = รหัสทดสอบ ไม่ใช่ของจริง) */
+type DevSignup = SignupRequest & { pw: string };
+const devSignups = () => storage.get<DevSignup[]>(DEV_SIGNUPS) ?? [];
 const DEV_HOLIDAYS = "live-schedule:dev-holidays";
 const DEV_PLAN = "live-schedule:dev-plan-drafts";
 const DEV_NOTES = "live-schedule:dev-schedule-notes";
@@ -218,6 +233,63 @@ export const backend = {
   async changePassword(oldPw: string, newPw: string): Promise<Result> {
     if (backendMode === "local-dev") return newPw.length < 6 ? { ok: false, error: "WEAK" } : { ok: true };
     return rpc("gl_change_password", { p_token: token, p_old: oldPw, p_new: newPw });
+  },
+
+  /* ---------- ขอสร้างบัญชีเอง → รอแอดมินอนุมัติ (supabase/031) ---------- */
+  async signupRequest(x: { username: string; display_name: string; password: string; note: string }): Promise<Result> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const u = x.username.trim().toLowerCase(), name = x.display_name.trim(), note = x.note.trim();
+      if (!/^[a-z0-9._-]{3,32}$/.test(u)) return { ok: false, error: "BAD_USERNAME" };
+      if (!name || name.length > 60 || note.length > 200) return { ok: false, error: "BAD_NAME" };
+      if (x.password.length < 6) return { ok: false, error: "WEAK" };
+      if (devUsers()[u]) return { ok: false, error: "USERNAME_TAKEN" };
+      const all = devSignups();
+      if (all.some((r) => r.username === u && r.status === "PENDING")) return { ok: false, error: "PENDING_EXISTS" };
+      all.push({ id: Date.now(), username: u, display_name: name, note, status: "PENDING", host_id: null, role: null, reason: "", decided_by: null, decided_at: null, created_at: new Date().toISOString(), username_taken: false, pw: x.password });
+      storage.set(DEV_SIGNUPS, all);
+      return { ok: true };
+    }
+    return rpc("gl_signup_request", { p_username: x.username, p_display_name: x.display_name, p_password: x.password, p_note: x.note });
+  },
+
+  /** สถานะคำขอของตัวเอง (ใส่รหัสที่ตั้งตอนขอ) · NONE = ไม่มีคำขอ/รหัสไม่ตรง */
+  async signupStatus(username: string, password: string): Promise<Result<{ status: SignupStatus | "NONE"; reason?: string }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const u = username.trim().toLowerCase();
+      const r = devSignups().filter((x) => x.username === u && x.status !== "APPROVED").at(-1);
+      return { ok: true, status: r && r.pw === password ? r.status : "NONE", reason: r?.reason };
+    }
+    return rpc("gl_signup_status", { p_username: username, p_password: password });
+  },
+
+  async signupList(): Promise<Result<{ requests: SignupRequest[] }>> {
+    if (backendMode === "local-dev") {
+      const users = devUsers();
+      return { ok: true, requests: devSignups().map(({ pw: _pw, ...r }) => ({ ...r, username_taken: !!users[r.username] }))
+        .sort((a, b) => Number(b.status === "PENDING") - Number(a.status === "PENDING") || (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at)) };
+    }
+    return rpc("gl_signup_list", { p_token: token });
+  },
+
+  async signupDecide(id: number, approve: boolean, o: { host_id?: string | null; role?: "ADMIN" | "EMPLOYEE"; reason?: string } = {}): Promise<Result<{ status: SignupStatus }>> {
+    if (backendMode === "local-dev") {
+      const all = devSignups(), r = all.find((x) => x.id === id);
+      if (!r) return { ok: false, error: "NOT_FOUND" };
+      if (r.status !== "PENDING") return { ok: false, error: "BAD_STATUS" };
+      const users = devUsers(), at = new Date().toISOString(), me = devMe()?.username ?? "admin";
+      if (approve) {
+        if (users[r.username]) return { ok: false, error: "USERNAME_TAKEN" };
+        if (o.host_id && Object.values(users).some((u) => u.host_id === o.host_id)) return { ok: false, error: "HOST_TAKEN" };
+        users[r.username] = { username: r.username, display_name: r.display_name, host_id: o.host_id ?? null, role: o.role ?? "EMPLOYEE", active: true, must_change: false } as AuthUser;
+        storage.set(DEV_USERS, users);
+        Object.assign(r, { status: "APPROVED", host_id: o.host_id ?? null, role: o.role ?? "EMPLOYEE", decided_by: me, decided_at: at });
+      } else Object.assign(r, { status: "REJECTED", reason: (o.reason ?? "").trim().slice(0, 200), decided_by: me, decided_at: at });
+      storage.set(DEV_SIGNUPS, all);
+      return { ok: true, status: r.status };
+    }
+    return rpc("gl_signup_decide", { p_token: token, p_id: id, p_approve: approve, p_host_id: o.host_id ?? null, p_role: o.role ?? "EMPLOYEE", p_reason: o.reason ?? "" });
   },
 
   async listUsers(): Promise<Result<{ users: Account[] }>> {

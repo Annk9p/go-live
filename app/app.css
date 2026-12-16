@@ -3489,3 +3489,95 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-tp-rank td[data-label]::before { content: attr(data-label); display: block; font-size: 10.5px; font-weight: 600; color: var(--tp-muted); white-space: nowrap; }
   .ls-tp-rate__bar { width: 52px; }
 }
+
+/* ---------- หน้าเข้าสู่ระบบ (ยังไม่ได้ล็อกอิน) — components/Auth LoginScreen ---------- */
+.ls-land { --red: #E1122D; --red-d: #9F0C20; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: #F5F5F7; color: #1D1D1F; }
+.ls-land__hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; padding: 48px clamp(32px, 5vw, 72px); overflow: hidden; color: #fff;
+  background: radial-gradient(700px 420px at 85% 8%, rgb(255 255 255 / .16), transparent 60%), radial-gradient(600px 500px at 0% 100%, rgb(0 0 0 / .22), transparent 60%), linear-gradient(150deg, #F0263F 0%, var(--red) 45%, var(--red-d) 100%); }
+.ls-land__hero::after { content: ""; position: absolute; right: -120px; bottom: -120px; width: 420px; height: 420px; border-radius: 50%; border: 56px solid rgb(255 255 255 / .07); pointer-events: none; }
+.ls-land__brand { display: flex; align-items: center; gap: 12px; }
+.ls-land__brand img { width: 52px; height: 52px; border-radius: 15px; background: #fff; box-shadow: 0 6px 18px rgb(0 0 0 / .18); }
+.ls-land__brand strong { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
+.ls-land__brand small { font-size: 10.5px; letter-spacing: .16em; opacity: .8; }
+.ls-land__pitch { max-width: 520px; }
+.ls-land__onair { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: rgb(255 255 255 / .16); border: 1px solid rgb(255 255 255 / .28); font-size: 12px; font-weight: 800; letter-spacing: .14em; }
+.ls-land__onair i { width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0 rgb(255 255 255 / .7); animation: ls-land-pulse 1.6s ease-out infinite; }
+@keyframes ls-land-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .7); } 100% { box-shadow: 0 0 0 10px rgb(255 255 255 / 0); } }
+@media (prefers-reduced-motion: reduce) { .ls-land__onair i { animation: none; } }
+.ls-land__pitch h2 { margin: 18px 0 12px; font-size: clamp(32px, 3.6vw, 46px); line-height: 1.18; font-weight: 800; letter-spacing: -.02em; }
+.ls-land__pitch p { margin: 0; font-size: 16px; line-height: 1.65; opacity: .9; }
+.ls-land__features { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; max-width: 620px; }
+.ls-land__features li { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 18px; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .18); backdrop-filter: blur(6px); }
+.ls-land__features li > span { flex: none; display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: #fff; color: var(--red); }
+.ls-land__features strong { display: block; font-size: 14.5px; font-weight: 700; }
+.ls-land__features small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; opacity: .85; }
+
+.ls-land__panel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 40px 24px; }
+.ls-land__card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 32px 28px; border: 1px solid #E8E8ED; border-radius: 28px; background: #fff; box-shadow: 0 24px 60px -24px rgb(29 29 31 / .22); }
+.ls-land__cardbrand { display: none; align-items: center; gap: 10px; font-size: 20px; font-weight: 800; }
+.ls-land__cardbrand img { width: 44px; height: 44px; border-radius: 13px; }
+.ls-land__cardbrand b { color: var(--red); }
+.ls-land__h { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+.ls-land__sub { margin: -6px 0 4px; font-size: 14px; line-height: 1.55; color: #86868B; }
+.ls-land .ls-auth__field > span:first-child { color: #1D1D1F; }
+.ls-land__input { position: relative; display: block; }
+.ls-land__input > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #86868B; pointer-events: none; }
+.ls-land__input .ox-control { width: 100%; height: 50px; padding-left: 42px; border-radius: 14px; background: #F5F5F7; border-color: #E8E8ED; font-size: 16px; }
+.ls-land__input .ox-control:focus { background: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgb(225 18 45 / .14); outline: none; }
+.ls-land .ls-auth__pw .ox-control { padding-right: 64px; }
+.ls-land .ls-auth__pw button { color: var(--red); }
+.ls-land .ls-auth__submit { height: 52px; margin-top: 4px; border: 0; background: linear-gradient(180deg, #EF2A43, #B30D22); box-shadow: 0 10px 22px -8px rgb(225 18 45 / .55); font-size: 16.5px; }
+.ls-land__help { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: #FCEBEC; color: #9F0C20; }
+.ls-land__help > svg { flex: none; margin-top: 1px; }
+.ls-land__help strong { display: block; font-size: 13.5px; }
+.ls-land__help p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.55; color: #6B1220; }
+.ls-land__copy { margin: 0; font-size: 12px; color: #86868B; letter-spacing: .04em; }
+
+@media (max-width: 900px) {
+  .ls-land { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .ls-land__hero { gap: 18px; padding: max(28px, env(safe-area-inset-top)) 22px 76px; border-radius: 0 0 32px 32px; }
+  .ls-land__hero::after { width: 260px; height: 260px; right: -90px; bottom: -110px; border-width: 36px; }
+  .ls-land__brand img { width: 44px; height: 44px; border-radius: 13px; }
+  .ls-land__brand strong { font-size: 19px; }
+  .ls-land__pitch h2 { margin: 14px 0 8px; font-size: 27px; }
+  .ls-land__pitch p { font-size: 14px; }
+  .ls-land__features { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ls-land__features li { padding: 10px; gap: 8px; border-radius: 14px; align-items: center; }
+  .ls-land__features li > span { width: 32px; height: 32px; border-radius: 10px; }
+  .ls-land__features strong { font-size: 13px; line-height: 1.3; }
+  .ls-land__features small { display: none; }
+  .ls-land__panel { margin-top: -56px; padding: 0 16px max(24px, env(safe-area-inset-bottom)); position: relative; z-index: 1; justify-content: flex-start; }
+  .ls-land__card { padding: 24px 20px; border-radius: 24px; }
+  .ls-land__h { font-size: 24px; }
+}
+.ls-land__signup { margin-top: 8px; padding: 7px 14px; border: 1.5px solid var(--red); border-radius: 999px; background: #fff; color: var(--red); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ls-land__signup:hover { background: var(--red); color: #fff; }
+.ls-land__note { min-height: 64px; padding: 10px 14px; border-radius: 14px; background: #F5F5F7; border-color: #E8E8ED; font-size: 15px; resize: vertical; }
+.ls-land__note:focus { background: #fff; border-color: var(--red); box-shadow: 0 0 0 3px rgb(225 18 45 / .14); outline: none; }
+.ls-land__sent { align-items: center; text-align: center; }
+.ls-land__senticon { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #DCFCE7; color: #16A34A; }
+.ls-land .ls-auth__link { color: var(--red); text-decoration: none; font-weight: 600; }
+/* ---------- คำขอสร้างบัญชี (supabase/031) ---------- */
+.ls-signup { padding: 16px; margin-bottom: 16px; border-color: #F6C9CF; }
+.ls-signup__head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.ls-signup__head > div { flex: 1; min-width: 0; }
+.ls-signup__icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #FCEBEC; color: #E1122D; flex: none; }
+.ls-signup__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ls-signup__list > li { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid #E8E8ED; border-radius: 12px; background: #fff; }
+.ls-signup__who { flex: 1; min-width: 0; }
+.ls-signup__who small { display: block; margin-top: 2px; }
+.ls-signup__note { margin: 4px 0 0; font-size: 13px; color: #1D1D1F; overflow-wrap: anywhere; }
+.ls-signup__act { display: flex; gap: 6px; flex: none; }
+.ls-signup__done { margin-top: 10px; font-size: 13px; }
+.ls-signup__done summary { cursor: pointer; color: #86868B; }
+.ls-signup__done ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ls-signup__done li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ls-signup__summary { padding: 12px; border-radius: 12px; background: #F5F5F7; margin-bottom: 12px; }
+.ls-signup-off { margin-bottom: 16px; }
+.ls-signup-notice { position: fixed; z-index: 60; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 10px 12px; border-radius: 14px; background: #fff; border: 1px solid #F6C9CF; box-shadow: 0 10px 30px rgb(0 0 0 / .12); font-size: 14px; }
+@media (max-width: 767px) { .ls-signup-notice { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-width: 640px) {
+  .ls-signup__list > li { flex-direction: column; align-items: stretch; }
+  .ls-signup__act > * { flex: 1; }
+  .ls-signup-notice { left: 12px; right: 12px; flex-wrap: wrap; }
+}
