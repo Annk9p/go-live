@@ -57,6 +57,17 @@ function Brand() {
   );
 }
 
+/** LINE ของแอดมินทีม — ติดต่อขอบัญชี / ลืมรหัสผ่าน (หน้านี้ทุกคนเห็น จึงใช้ลิงก์ LINE แทนเบอร์โทร) */
+const ADMIN_LINE = "https://lin.ee/woONUfx";
+function LineLink({ children, small }: { children: ReactNode; small?: boolean }) {
+  return (
+    <a className={`ls-land__line${small ? " is-small" : ""}`} href={ADMIN_LINE} target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" width={small ? 14 : 16} height={small ? 14 : 16} aria-hidden fill="currentColor"><path d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.9-3.5 8.1-6C21.3 14.3 22 12.7 22 11c0-4.4-4.5-8-10-8zM8.3 13.4H6.4c-.3 0-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5s.5.2.5.5v3.3h1.4c.3 0 .5.2.5.5s-.2.5-.5.5zm2-.5c0 .3-.2.5-.5.5s-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5s.5.2.5.5v3.8zm4.6 0c0 .2-.1.4-.3.5h-.2c-.2 0-.3-.1-.4-.2l-1.9-2.6v2.3c0 .3-.2.5-.5.5s-.5-.2-.5-.5V9.1c0-.2.1-.4.3-.5h.2c.2 0 .3.1.4.2l1.9 2.6V9.1c0-.3.2-.5.5-.5s.5.2.5.5v3.8zm3.1-2.4c.3 0 .5.2.5.5s-.2.5-.5.5h-1.4v.9H18c.3 0 .5.2.5.5s-.2.5-.5.5h-1.9c-.3 0-.5-.2-.5-.5V9.1c0-.3.2-.5.5-.5H18c.3 0 .5.2.5.5s-.2.5-.5.5h-1.4v.9H18z" /></svg>
+      {children}
+    </a>
+  );
+}
+
 function LoginScreen({ notice, onIn }: { notice?: string; onIn: (u: AuthUser) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -74,7 +85,7 @@ function LoginScreen({ notice, onIn }: { notice?: string; onIn: (u: AuthUser) =>
       const st = r.error === "BAD_LOGIN" ? await backend.signupStatus(username, password) : null;
       setBusy(false);
       if (st?.ok && st.status === "PENDING") { setInfo("คำขอสร้างบัญชีของคุณรอแอดมินอนุมัติอยู่ อนุมัติแล้วเข้าด้วยชื่อผู้ใช้และรหัสผ่านนี้ได้เลย"); return; }
-      if (st?.ok && st.status === "REJECTED") { setErr(`คำขอสร้างบัญชีไม่ได้รับอนุมัติ${st.reason ? ` · ${st.reason}` : ""} · ติดต่อแอดมินของทีม`); setPassword(""); return; }
+      if (st?.ok && st.status === "REJECTED") { setErr(`คำขอสร้างบัญชีไม่ได้รับอนุมัติ${st.reason ? ` · ${st.reason}` : ""} · ติดต่อแอดมินทาง LINE ด้านล่าง`); setPassword(""); return; }
       setErr(errorText(r)); setPassword(""); return;
     }
     setBusy(false);
@@ -131,10 +142,13 @@ function LoginScreen({ notice, onIn }: { notice?: string; onIn: (u: AuthUser) =>
               <div>
                 <strong>ยังไม่มีบัญชีผู้ใช้?</strong>
                 <p>ส่งคำขอสร้างบัญชี แล้วรอแอดมินอนุมัติ อนุมัติแล้วเข้าใช้ด้วยชื่อผู้ใช้และรหัสผ่านที่ตั้งไว้ได้ทันที</p>
-                <button type="button" className="ls-land__signup" onClick={() => { setMode("signup"); setErr(null); setInfo(null); }}>ขอสร้างบัญชี</button>
+                <div className="ls-land__helpact">
+                  <button type="button" className="ls-land__signup" onClick={() => { setMode("signup"); setErr(null); setInfo(null); }}>ขอสร้างบัญชี</button>
+                  <LineLink>ติดต่อแอดมินทาง LINE</LineLink>
+                </div>
               </div>
             </div>
-            <p className="ls-auth__foot">ลืมรหัสผ่าน? ติดต่อผู้ดูแลระบบเพื่อรีเซ็ต{backendMode === "local-dev" ? " · โหมดทดสอบ: รหัส 1234 · ชื่อ admin = แอดมิน" : ""}</p>
+            <p className="ls-auth__foot">ลืมรหัสผ่าน? <LineLink small>แจ้งแอดมินทาง LINE</LineLink> เพื่อรีเซ็ต{backendMode === "local-dev" ? " · โหมดทดสอบ: รหัส 1234 · ชื่อ admin = แอดมิน" : ""}</p>
           </form>
         )}
         {mode === "signup" && <SignupForm onBack={() => setMode("login")} onSent={(u) => { setUsername(u); setPassword(""); setMode("sent"); }} />}
@@ -143,6 +157,7 @@ function LoginScreen({ notice, onIn }: { notice?: string; onIn: (u: AuthUser) =>
             <span className="ls-land__senticon" aria-hidden><CheckCircle size={30} /></span>
             <h1 className="ls-land__h">ส่งคำขอแล้ว</h1>
             <p className="ls-land__sub">รอแอดมินอนุมัติบัญชี <b>{username}</b> อนุมัติแล้วเข้าสู่ระบบด้วยชื่อผู้ใช้และรหัสผ่านที่ตั้งไว้ได้เลย ระหว่างรอ ลองเข้าสู่ระบบเพื่อดูสถานะคำขอได้</p>
+            <LineLink>แจ้งแอดมินทาง LINE ให้อนุมัติเร็วขึ้น</LineLink>
             <button type="button" className="ox-btn ox-btn--primary ls-auth__submit" onClick={() => setMode("login")}>กลับไปหน้าเข้าสู่ระบบ</button>
           </div>
         )}

@@ -3581,3 +3581,11 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-signup__act > * { flex: 1; }
   .ls-signup-notice { left: 12px; right: 12px; flex-wrap: wrap; }
 }
+/* ลิงก์ LINE ของแอดมิน (หน้าเข้าสู่ระบบ) */
+.ls-land__helpact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.ls-land__helpact .ls-land__signup { margin-top: 0; }
+.ls-land__line { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; border-radius: 999px; background: #06C755; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.ls-land__line:hover { background: #05B34C; text-decoration: none; color: #fff; }
+.ls-land__line.is-small { padding: 0; background: none; color: #06A048; font-size: inherit; font-weight: 600; gap: 3px; vertical-align: -2px; }
+.ls-land__line.is-small:hover { background: none; color: #058A3E; text-decoration: underline; }
+.ls-land__sent .ls-land__line { align-self: center; }
