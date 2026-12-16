@@ -101,10 +101,10 @@ function BonusQueue() {
                   <strong>{r.liveHostName}</strong>
                   <span className="ox-xs ox-muted ox-num">{s.date.slice(8)}/{s.date.slice(5, 7)} · {s.startTime}–{s.endTime} · {shopsById.get(s.shopId)?.name ?? s.shopName}</span>
                 </div>
-                <div className="ls-bonus-list__num ox-num">
-                  <span>{r.sales != null ? fmtBaht(r.sales) : "—"}</span>
+                {r.sales != null && <div className="ls-bonus-list__num ox-num">
+                  <span>{fmtBaht(r.sales)}</span>
                   {after && <small className="ox-muted">ค่าคอม {fmtBaht(r.commission ?? 0)} → {fmtBaht(after.amount)}</small>}
-                </div>
+                </div>}
                 <BonusDecision r={r} />
               </li>
             );

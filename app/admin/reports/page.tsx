@@ -17,8 +17,8 @@ export default function ReportsPage() {
 }
 
 function Reports() {
-  const { db, shopsById, membersById, isAdmin } = useStore();
-  const showSales = isAdmin;
+  const { db, shopsById, membersById } = useStore();
+  const showSales = false;   // supabase/032: แอดมินไม่เห็นยอดที่ MC กรอก — รอยอดจริงจากการนำเข้า
   const [month, setMonth] = useState(todayBangkok().slice(0, 7));
   const [platform, setPlatform] = useState<PlatformCode | "ALL">("ALL");
   const [dim, setDim] = useState<Dim>("host");

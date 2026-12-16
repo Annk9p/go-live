@@ -428,7 +428,8 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     return {
       shopsById, membersById, me, user,
       isAdmin: canAdmin && appMode === "admin", canAdmin, appMode, canSwitchMode: canAdmin && me.isHost,
-      canSeeSales: (hostId: string) => user.role === "ADMIN" || hostId === (user.host_id ?? ""),
+      // supabase/032: ยอดที่ MC กรอกเป็นข้อมูลของ MC เอง — แอดมินไม่เห็น (ยกเว้นรอบที่ตัวเองไลฟ์)
+      canSeeSales: (hostId: string) => !!user.host_id && hostId === user.host_id,
       hosts: db.members.filter((m) => m.isHost),
       schedulesById: new Map(db.schedules.map((s) => [s.id, s])),
       conflicts: detectConflicts(db.schedules),

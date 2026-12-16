@@ -198,6 +198,11 @@ type DevFeedback = FeedbackItem & { image: string };
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
 const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
+/** เหมือน _gl_report_view ใน supabase/032: ยอด/ค่าคอมเห็นเฉพาะคนที่ไลฟ์รอบนั้น · แอดมินไม่เห็นยอดที่ MC กรอก (ยังเห็นอัตรา/ในเวลา) */
+const devReportView = (r: ReportRow, me: AuthUser | null): ReportRow =>
+  me?.host_id && r.live_host_id === me.host_id ? r
+  : me?.role === "ADMIN" ? { ...r, sales: null, relive_sales1: null, relive_sales2: null, commission: null }
+  : { ...r, sales: null, relive_sales1: null, relive_sales2: null, commission: null, commission_rate: null, commission_in_hours: null, commission_bonus: null, commission_mc_type: null };
 
 export const backend = {
   async login(username: string, password: string): Promise<Result<{ user: AuthUser }>> {
@@ -771,7 +776,7 @@ export const backend = {
       if (!ex?.bonus_claim) return { ok: false, error: "NOT_FOUND" };
       const row = devWithCommission({ ...ex, bonus_status: approve ? "APPROVED" : "REJECTED", updated_at: new Date().toISOString() }, ex);
       storage.set(DEV_REPORTS, { ...all, [scheduleId]: row });
-      return { ok: true, report: fromRow(row) };
+      return { ok: true, report: fromRow(devReportView(row, me)) };
     }
     const r = await rpc<{ report: ReportRow }>("gl_report_bonus", { p_token: token, p_schedule_id: scheduleId, p_approve: approve });
     return r.ok ? { ok: true, report: fromRow((r as { report: ReportRow }).report) } : r;
@@ -976,7 +981,7 @@ export const backend = {
     if (backendMode === "off") return null;
     if (backendMode === "local-dev") {
       const me = devMe();
-      return Object.values(devReports()).filter((r) => r.date >= fromDate).map((r) => fromRow(me?.role === "ADMIN" || r.live_host_id === me?.host_id ? r : { ...r, sales: null, relive_sales1: null, relive_sales2: null, commission: null, commission_rate: null, commission_in_hours: null, commission_bonus: null, commission_mc_type: null }));
+      return Object.values(devReports()).filter((r) => r.date >= fromDate).map((r) => fromRow(devReportView(r, me)));
     }
     const r = await rpc<{ rows: ReportRow[] }>("gl_reports", { p_token: token, p_from: fromDate });
     return r.ok ? (r as { rows: ReportRow[] }).rows.map(fromRow) : null;
@@ -994,6 +999,11 @@ export const backend = {
       const isReplacement = (handedTo?.handover_status === "ACCEPTED" && handedTo.handover_to === me.host_id) || (handedTo?.cancel_kind === "CANCEL" && !!me.host_id && handedTo.booked_by === me.host_id);
       if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id) || isReplacement)) return { ok: false, error: "FORBIDDEN" };
       const live = (payload.live_host_id as string) || ex?.live_host_id || owner;
+      // supabase/032: แอดมินที่ไม่ได้ไลฟ์รอบนี้ไม่ส่งยอด = คงยอดเดิมของ MC
+      const blind = me.role === "ADMIN" && (me.host_id ?? "") !== live;
+      if (blind && payload.sales == null && payload.relive_sales1 == null && payload.relive_sales2 == null) {
+        payload = { ...payload, sales: ex?.sales ?? null, relive_sales1: payload.status === "RELIVE" ? ex?.relive_sales1 ?? null : null, relive_sales2: payload.status === "RELIVE" ? ex?.relive_sales2 ?? null : null };
+      }
       const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, updated_at: new Date().toISOString() };
       // ค่าคอมพิเศษ: เหมือน gl_report_save ใน supabase/015
       const claim = !!payload.bonus_claim && bonusEligible({ platform: row.platform, startTime: row.start_time, endTime: row.end_time }, devConfig());
@@ -1001,7 +1011,7 @@ export const backend = {
       row.bonus_status = !claim ? null : me.role === "ADMIN" ? "APPROVED" : ex?.bonus_claim ? (ex.bonus_status ?? "PENDING") : "PENDING";
       const saved = devWithCommission(row, ex);
       storage.set(DEV_REPORTS, { ...all, [row.schedule_id]: saved });
-      return { ok: true, report: fromRow(saved) };
+      return { ok: true, report: fromRow(devReportView(saved, me)) };
     }
     const r = await rpc<{ report: ReportRow }>("gl_report_save", { p_token: token, p_report: payload });
     return r.ok ? { ok: true, report: fromRow((r as { report: ReportRow }).report) } : r;

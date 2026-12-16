@@ -85,6 +85,19 @@ function CommissionPreview({ s, liveHostId, sales, claim, onClaim }: { s: Schedu
   const rule = cfg.rules[s.platform][type];
   const status = claim && !approved ? (r0?.bonusClaim ? r0.bonusStatus ?? "PENDING" : "PENDING") : null;
   const bonusPct = fmtRate(cfg.bonus[s.platform]);
+  const claimBox = eligible && (
+    <label className="ls-commission__claim">
+      <input type="checkbox" checked={claim} onChange={(e) => onClaim(e.target.checked)} />
+      <span>
+        <strong>ลงชื่อแทน slot ที่ถูกยกเลิก</strong>
+        <small>{isAdmin ? `ขอค่าคอมพิเศษ +${bonusPct} · แอดมินติ๊ก = อนุมัติทันที` : "ขอค่าคอมพิเศษ · นับเมื่อแอดมินอนุมัติ"}</small>
+      </span>
+    </label>
+  );
+  // supabase/032: แอดมินที่ไม่ได้ไลฟ์รอบนี้ไม่เห็นยอด/ค่าคอมของ MC — เหลือเฉพาะช่องค่าคอมพิเศษ
+  if (isAdmin && me.id !== liveHostId) return claimBox ? <div className="ls-commission is-claim-only">{claimBox}</div> : null;
+  // MC: เห็นจำนวนเงิน + ในเวลา/นอกเวลา แต่ไม่เห็นสูตรหรือรายละเอียดการคำนวณ
+  const showRule = isAdmin;
   return (
     <div className={`ls-commission${res.inHours ? " is-in" : " is-out"}`} aria-live="polite">
       <div className="ls-commission__main">
@@ -94,28 +107,20 @@ function CommissionPreview({ s, liveHostId, sales, claim, onClaim }: { s: Schedu
       <div className="ls-commission__meta ox-xs">
         <span className={`ls-wh-pill ${res.inHours ? "is-in" : "is-out"}`}>{res.inHours ? "ในเวลา" : "นอกเวลา"}</span>
         {res.bonus > 0 && <span className="ls-wh-pill is-bonus">รวมค่าคอมพิเศษ</span>}
-        <span>
+        {showRule && <span>
           {PLATFORMS.find((p) => p.code === s.platform)?.name ?? s.platform} · เริ่ม {DAY_SHORT[weekday(s.date)]} {s.startTime}
           {type === "INTERNAL" ? <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</> : <> · นับนอกเวลาทุกรอบ</>}
-        </span>
+        </span>}
       </div>
-      {!res.inHours && rule.tierAt > 0 && (
+      {showRule && !res.inHours && rule.tierAt > 0 && (
         <p className={`ls-commission__tier ox-xs${res.tier ? " is-hit" : ""}`}>
           {res.tier ? `ยอดถึง ${fmtBaht(rule.tierAt)} แล้ว ได้ ${fmtRate(rule.outHigh)}` : `ยอดถึง ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)} (อีก ${fmtBaht(Math.max(0, rule.tierAt - amount))})`}
         </p>
       )}
-      {eligible && (
-        <label className="ls-commission__claim">
-          <input type="checkbox" checked={claim} onChange={(e) => onClaim(e.target.checked)} />
-          <span>
-            <strong>ลงชื่อแทน slot ที่ถูกยกเลิก</strong>
-            <small>ขอค่าคอมพิเศษ +{bonusPct}{isAdmin ? " · แอดมินติ๊ก = อนุมัติทันที" : " · นับเมื่อแอดมินอนุมัติ"}</small>
-          </span>
-        </label>
-      )}
+      {claimBox}
       {status && (
         <p className={`ls-commission__pending ox-xs is-${status.toLowerCase()}`}>
-          ค่าคอมพิเศษ: {BONUS_LABEL[status]}{status !== "REJECTED" && ` · ถ้าอนุมัติจะได้ ${fmtBaht(withBonus.amount)} (${fmtRate(withBonus.rate)})`}
+          ค่าคอมพิเศษ: {BONUS_LABEL[status]}{status !== "REJECTED" && ` · ถ้าอนุมัติจะได้ ${fmtBaht(withBonus.amount)}${showRule ? ` (${fmtRate(withBonus.rate)})` : ""}`}
         </p>
       )}
     </div>
@@ -199,7 +204,10 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
             <span className="ox-xs ox-muted">ลงชื่อแทน slot ที่ยกเลิก</span>
             {me.role === "ADMIN" && <BonusDecision r={r} compact />}
           </dd></>}
+          {/* ส่วนที่ 2: เวลาไลฟ์จริง + ระยะเวลา · ป้ายในเวลา/นอกเวลา (ถ้าไม่ได้แสดงคู่กับค่าคอม) */}
+          {r.status === "DONE" && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{s.startTime} – {s.endTime} ({fmtMin(countedMinutes(s, r) ?? 0)})</dd></>}
           {r.status === "PARTIAL" && r.actualStart && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{r.actualStart} – {r.actualEnd} ({fmtMin(countedMinutes(s, r) ?? 0)})</dd></>}
+          {r.commission == null && r.status !== "CANCELLED" && r.status !== "HANDOVER" && (c.loaded || r.commissionInHours != null) && <><dt>ช่วงเวลา</dt><dd><span className={`ls-wh-pill ${whIn ? "is-in" : "is-out"}`}>{whIn ? "ในเวลา" : "นอกเวลา"}</span></dd></>}
           {r.status === "RELIVE" && <>
             <dt>รอบแรก</dt><dd className="ox-num">{fmtMin(r.reliveMin1 ?? 0)}{r.reliveSales1 != null && ` · ${fmtBaht(r.reliveSales1)}`}</dd>
             <dt>รอบที่ 2</dt><dd className="ox-num">{fmtMin(r.reliveMin2 ?? 0)}{r.reliveSales2 != null && ` · ${fmtBaht(r.reliveSales2)}`}</dd>
@@ -228,7 +236,7 @@ const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: 
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
 export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
-  const { membersById, putReport, dropReport } = useStore();
+  const { me, membersById, putReport, dropReport } = useStore();
   const toast = useToast();
   const { rules, installed, loaded } = useReportRules();
   const nowAbs = useMemo(nowAbsMin, []);
@@ -244,7 +252,6 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const [busy, setBusy] = useState(false);
 
   const set = <K extends keyof ReportInput>(k: K, val: ReportInput[K]) => setV((x) => ({ ...x, [k]: val }));
-  const errs = touched ? validateReport({ ...s, hostId: owner }, v, nowAbs, rules) : {};
   const [slotStart, slotEnd] = absInterval(s);
   const need = requiredMinutes(slotMinutes(s), rules);
   // รีไลฟ์ต้องใช้ฐานข้อมูลที่รัน supabase/013 แล้ว (ยังไม่รัน = ซ่อนตัวเลือก · บันทึกเดิมที่เป็นรีไลฟ์ยังแสดง)
@@ -252,14 +259,23 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const reliveTotal = (Number(v.reliveMin1) || 0) + (Number(v.reliveMin2) || 0);
   const reliveSales = (parseSales(v.sales1) ?? 0) + (parseSales(v.sales2) ?? 0);
   const reliveShort = v.status === "RELIVE" && reliveTotal > 0 && reliveTotal < need;
+  // supabase/032: แอดมินที่ไม่ได้ไลฟ์รอบนี้ไม่เห็น/ไม่กรอกยอด — บันทึกแล้วคงยอดเดิมที่ MC กรอกไว้
+  const salesBlind = me.role === "ADMIN" && me.id !== liveHostId;
+  const check = () => {
+    const e = validateReport({ ...s, hostId: owner }, v, nowAbs, rules);
+    if (salesBlind) { delete e.sales; delete e.sales1; delete e.sales2; }
+    return e;
+  };
+  const errs = touched ? check() : {};
 
   async function submit() {
     setTouched(true);
-    const e = validateReport({ ...s, hostId: owner }, v, nowAbs, rules);
+    const e = check();
     if (Object.keys(e).length) return;
     setBusy(true);
     const liveName = membersById.get(liveHostId)?.name ?? liveHostId;
-    const res = await backend.saveReport(toPayload(s, { ...v, liveHostId }, liveName));
+    const payload = toPayload(s, { ...v, liveHostId }, liveName);
+    const res = await backend.saveReport(salesBlind ? { ...payload, sales: null, relive_sales1: null, relive_sales2: null } : payload);
     setBusy(false);
     if (!res.ok) { toast("danger", errorText(res)); return; }
     putReport((res as { report: LiveReport }).report);
@@ -319,21 +335,23 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
                 <Field label="ไลฟ์กี่นาที" required htmlFor={`r-m${n}`} error={errs[mk]}>
                   <div className="ls-unit-input"><input id={`r-m${n}`} className="ox-control ox-num" inputMode="numeric" autoComplete="off" placeholder="0" value={v[mk]} onChange={(e) => set(mk, e.target.value.replace(/\D/g, "").slice(0, 4))} aria-invalid={!!errs[mk]} /><span aria-hidden>นาที</span></div>
                 </Field>
-                <Field label="ยอดขาย (บาท)" required htmlFor={`r-s${n}`} error={errs[sk]}>
+                {!salesBlind && <Field label="ยอดขาย (บาท)" required htmlFor={`r-s${n}`} error={errs[sk]}>
                   <div className="ls-money"><span aria-hidden>฿</span><input id={`r-s${n}`} className="ox-control ox-num" inputMode="decimal" autoComplete="off" placeholder="0" value={v[sk]} onChange={(e) => set(sk, e.target.value.replace(/[^\d.,]/g, ""))} aria-invalid={!!errs[sk]} /></div>
-                </Field>
+                </Field>}
               </fieldset>
             );
           })}
           <div className={`ls-relive__sum${reliveShort ? " is-short" : ""}`}>
             <span>รวมเวลา <strong className="ox-num">{fmtMin(reliveTotal)}</strong>{reliveTotal > 0 && (reliveShort ? ` · ไม่ถึงขั้นต่ำ ${fmtMin(need)}` : " · ถึงขั้นต่ำแล้ว")}</span>
-            <span>ยอดรวม <strong className="ox-num">{fmtBaht(reliveSales)}</strong></span>
+            {!salesBlind && <span>ยอดรวม <strong className="ox-num">{fmtBaht(reliveSales)}</strong></span>}
           </div>
           <div className="ls-relive__comm"><CommissionPreview s={s} liveHostId={liveHostId} sales={reliveSales} claim={!!v.bonusClaim} onClaim={(x) => set("bonusClaim", x)} /></div>
         </div>
       )}
 
-      {(v.status === "DONE" || v.status === "PARTIAL") && (
+      {salesBlind && <p className="ox-xs ox-muted ls-rform__blind">ยอดขายเป็นข้อมูลที่ MC บันทึกไว้ดูเอง — แอดมินไม่ต้องกรอก บันทึกแล้วยอดเดิมของ MC ยังอยู่</p>}
+
+      {!salesBlind && (v.status === "DONE" || v.status === "PARTIAL") && (
         <Field label="ยอดขาย (บาท)" required htmlFor="r-sales" error={errs.sales} help="ไม่มียอดให้ใส่ 0">
           <div className="ls-money">
             <span aria-hidden>฿</span>
