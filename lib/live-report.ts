@@ -50,6 +50,8 @@ export interface LiveReport {
   note: string;
   recordedBy: string;
   recordedByName: string;
+  /** แอดมินบันทึกแทนคนที่ไลฟ์ (supabase/033) */
+  recordedByAdmin?: boolean;
   updatedAt: string;
 }
 
@@ -219,6 +221,7 @@ export interface ReportRow {
   host_id: string; host_name: string; status: ReportStatus; live_host_id: string; live_host_name: string;
   actual_start: string | null; actual_end: string | null; sales: number | string | null; note: string | null;
   recorded_by: string; recorded_by_name: string; updated_at: string;
+  recorded_by_admin?: boolean | null;
   relive_min1?: number | null; relive_min2?: number | null; relive_sales1?: number | string | null; relive_sales2?: number | string | null;
   commission?: number | string | null; commission_rate?: number | string | null; commission_in_hours?: boolean | null;
   commission_bonus?: number | string | null; commission_mc_type?: "INTERNAL" | "FREELANCE" | null;
@@ -238,6 +241,7 @@ export function fromRow(r: ReportRow): LiveReport {
     commissionBonus: r.commission_bonus == null ? null : Number(r.commission_bonus), commissionMcType: r.commission_mc_type ?? null,
     bonusClaim: !!r.bonus_claim, bonusStatus: r.bonus_status ?? null,
     note: r.note ?? "", recordedBy: r.recorded_by, recordedByName: r.recorded_by_name, updatedAt: r.updated_at,
+    recordedByAdmin: !!r.recorded_by_admin,
   };
 }
 

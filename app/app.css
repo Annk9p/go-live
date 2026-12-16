@@ -3589,3 +3589,48 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-land__line.is-small { padding: 0; background: none; color: #06A048; font-size: inherit; font-weight: 600; gap: 3px; vertical-align: -2px; }
 .ls-land__line.is-small:hover { background: none; color: #058A3E; text-decoration: underline; }
 .ls-land__sent .ls-land__line { align-self: center; }
+
+/* ---------- จัดการผลไลฟ์ (แอดมิน · หน้า รายงาน · ส่วนที่ 3) ---------- */
+.ls-radmin { margin-bottom: var(--omnix-space-5); }
+.ls-radmin .ox-card__body { display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-radmin__head { display: flex; flex-direction: column; gap: 2px; }
+.ls-radmin__bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--omnix-space-3); }
+.ls-radmin__tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.ls-radmin__tab { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--omnix-border); border-radius: 999px; background: var(--omnix-surface); color: var(--omnix-fg); font: inherit; font-weight: 600; cursor: pointer; }
+.ls-radmin__tab span { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: var(--omnix-surface-2); font-size: 12px; text-align: center; }
+.ls-radmin__tab.is-active { border-color: #e1122d; background: #e1122d; color: #fff; }
+.ls-radmin__tab.is-active span { background: rgba(255, 255, 255, .25); color: #fff; }
+.ls-radmin__tab.is-missed:not(.is-active) span { background: var(--perf-red-soft, #fde8ea); color: #c40f27; }
+.ls-radmin__tab.is-waiting:not(.is-active) span { background: #fff6e0; color: #b45309; }
+.ls-radmin__table td { vertical-align: top; }
+.ls-radmin__table th.is-act, .ls-radmin__table td.is-act { min-width: 220px; }
+.ls-radmin__open { padding: 0; border: 0; background: none; color: var(--omnix-fg); font: inherit; font-weight: 600; text-align: left; cursor: pointer; white-space: nowrap; }
+.ls-radmin__open:hover { color: #e1122d; text-decoration: underline; }
+.ls-radmin__shop, .ls-radmin__mc { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ls-radmin__note { display: block; margin-top: 2px; }
+.ls-radmin__by { display: flex; flex-direction: column; gap: 2px; }
+.ls-radmin__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ls-radmin__acts small { flex-basis: 100%; }
+.ls-radmin__noshow { color: #c40f27; }
+.ls-radmin__confirm { display: flex; flex-direction: column; gap: var(--omnix-space-3); }
+.ls-radmin__hours-h { margin: var(--omnix-space-2) 0; }
+.ls-admin-tag { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: #eef0ff; color: #4338ca; font-size: 11px; font-weight: 700; white-space: nowrap; vertical-align: middle; }
+.ls-radmin .ls-sch-chip.is-open { background: #fde8ea; color: #c40f27; }
+@media (max-width: 767px) {
+  .ls-radmin__bar .ls-filter-field { flex: 1 1 140px; }
+  .ls-radmin__bar .ls-filter-field .ox-control { width: 100%; }
+  .ls-radmin__wrap { overflow: visible; border: 0; background: none; }
+  .ls-radmin__table, .ls-radmin__table tbody { display: block; }
+  .ls-radmin__table thead { display: none; }
+  .ls-radmin__table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin-bottom: 8px; padding: 10px 12px; border: 1px solid var(--omnix-border); border-radius: 14px; background: var(--omnix-surface); }
+  .ls-radmin__table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .ls-radmin__table td:nth-child(1) { grid-column: 1; grid-row: 1; }
+  .ls-radmin__table td:nth-child(4) { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+  .ls-radmin__table td:nth-child(2) { grid-column: 1; grid-row: 2; }
+  .ls-radmin__table td:nth-child(3) { grid-column: 1 / -1; }
+  .ls-radmin__table td.ls-radmin__conf, .ls-radmin__table td.ls-radmin__bycell { grid-column: 1 / -1; font-size: 12px; color: var(--omnix-fg-muted); }
+  .ls-radmin__table td[data-l]::before { content: attr(data-l) " · "; }
+  .ls-radmin__table td.ls-radmin__bycell .ls-radmin__by { display: inline-flex; flex-direction: row; flex-wrap: wrap; gap: 0 6px; }
+  .ls-radmin__table th.is-act, .ls-radmin__table td.is-act { grid-column: 1 / -1; min-width: 0; padding-top: 4px; }
+  .ls-radmin__table td[colspan] { grid-column: 1 / -1; }
+}

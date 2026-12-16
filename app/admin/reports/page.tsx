@@ -9,6 +9,7 @@ import { Download, BarChart } from "@/components/icons";
 import { fmtH, fmtN } from "@/components/charts";
 import { fmtBaht } from "@/lib/live-report";
 import { AdminSlotCancellations } from "@/components/SlotActions";
+import { LiveReportAdmin } from "@/components/LiveReportAdmin";
 
 type Dim = "host" | "shop" | "day";
 
@@ -65,6 +66,8 @@ function Reports() {
         <span className="ox-filter-bar__spacer" />
         <span className="ox-filter-bar__meta ox-num">{fmtN.format(rows.length)} รายการ · {fmtH(total / 60)}</span>
       </div>
+      <LiveReportAdmin month={month} platform={platform} />
+      <h2 className="ls-comm-admin__h ls-radmin__hours-h">ชั่วโมงไลฟ์ · {fmtMonthName(month)}</h2>
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data">
           <thead><tr><th>{dim === "host" ? "MC" : dim === "shop" ? "ร้าน" : "วันที่"}</th><th className="is-num">จำนวนไลฟ์</th><th className="is-num">ชั่วโมงรวม</th><th className="is-num">Shopee</th><th className="is-num">TikTok</th><th className="is-num">ยกเลิก</th>{showSales && <><th className="is-num">ยอดขาย</th><th className="is-num">บันทึกแล้ว</th></>}<th>สัดส่วน</th></tr></thead>

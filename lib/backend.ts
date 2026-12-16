@@ -26,7 +26,11 @@ export type ApiError =
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
   | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY"
   | "NOT_APP_MONTH" | "LOCKED_ROUNDS" | "PAST_ROUNDS" | "HOST_CLASH"
-  | "USERNAME_TAKEN" | "PENDING_EXISTS" | "BAD_NAME";
+  | "USERNAME_TAKEN" | "PENDING_EXISTS" | "BAD_NAME" | "NO_DEVICE";
+/** การเตือน MC ให้บันทึกผลไลฟ์ (supabase/033) — ประวัติแก้/ลบไม่ได้ */
+export interface ReportNudge { id: number; scheduleId: string; slotDate: string; hostId: string; hostName: string; sentBy: string; sentByName: string; createdAt: string }
+type NudgeRow = { id: number; schedule_id: string; slot_date: string; host_id: string; host_name: string; sent_by: string; sent_by_name: string; created_at: string };
+const nudgeFromRow = (r: NudgeRow): ReportNudge => ({ id: r.id, scheduleId: r.schedule_id, slotDate: r.slot_date, hostId: r.host_id, hostName: r.host_name, sentBy: r.sent_by, sentByName: r.sent_by_name, createdAt: r.created_at });
 /** คำขอสร้างบัญชี (supabase/031) — แอดมินอนุมัติแล้วจึงเป็นบัญชีจริง */
 export type SignupStatus = "PENDING" | "APPROVED" | "REJECTED";
 export type SignupRequest = {
@@ -65,6 +69,7 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   BAD_DATA: "ข้อมูลจากชีตไม่ถูกต้อง ระบบยังใช้ข้อมูลเดิม",
   BAD_IMAGE: "ไฟล์รูปไม่ถูกต้องหรือใหญ่เกินไป ลองเลือกรูปอื่น",
   TOO_MANY: "ส่งข้อความถี่เกินไป ลองใหม่อีกครั้งในอีกสักครู่",
+  NO_DEVICE: "MC คนนี้ยังไม่ได้เปิดรับแจ้งเตือนในเครื่องใดเลย — แจ้งทางอื่นแทน",
   NO_SALES: "กรุณากรอกยอดขาย",
   NO_NOTE: "กรุณาระบุเหตุผล",
   NETWORK: "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่อีกครั้ง",
@@ -131,6 +136,7 @@ const DEV_SETTINGS = "live-schedule:dev-settings";
 const DEV_COMMISSION = "live-schedule:dev-commission";
 const DEV_SLOT_ACTIONS = "live-schedule:dev-slot-actions";
 const DEV_SIGNUPS = "live-schedule:dev-signups";
+const DEV_NUDGES = "live-schedule:dev-nudges";
 /** โหมดทดสอบเท่านั้น: เก็บในเครื่อง (pw = รหัสทดสอบ ไม่ใช่ของจริง) */
 type DevSignup = SignupRequest & { pw: string };
 const devSignups = () => storage.get<DevSignup[]>(DEV_SIGNUPS) ?? [];
@@ -348,6 +354,33 @@ export const backend = {
   async pushTest(): Promise<Result<{ devices: number }>> {
     if (backendMode !== "supabase") return { ok: false, error: "NOT_READY" };
     return rpc("gl_push_test", { p_token: token });
+  },
+  /** แอดมิน: เตือน MC ของรอบที่เริ่มแล้วแต่ยังไม่มีบันทึกผล (ส่งแจ้งเตือนเข้ามือถือ · supabase/033) */
+  async remindReport(slot: Pick<Schedule, "id" | "date" | "startTime" | "endTime" | "status" | "report"> & { hostId: string; hostName: string }): Promise<Result<{ devices: number; nudge: ReportNudge }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      const me = devMe();
+      if (!me) return { ok: false, error: "AUTH" };
+      if (me.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (slot.report || slot.status === "CANCELLED" || absInterval(slot)[0] > startAbs(new Date().toISOString())) return { ok: false, error: "BAD_STATUS" };
+      const all = storage.get<NudgeRow[]>(DEV_NUDGES) ?? [];
+      if (all.some((n) => n.schedule_id === slot.id && Date.now() - Date.parse(n.created_at) < 30 * 60000)) return { ok: false, error: "TOO_MANY" };
+      const row: NudgeRow = { id: all.length + 1, schedule_id: slot.id, slot_date: slot.date, host_id: slot.hostId, host_name: slot.hostName, sent_by: me.username, sent_by_name: me.display_name, created_at: new Date().toISOString() };
+      storage.set(DEV_NUDGES, [...all, row]);
+      return { ok: true, devices: 1, nudge: nudgeFromRow(row) };
+    }
+    const r = await rpc<{ devices: number; row: NudgeRow }>("gl_report_remind", { p_token: token, p_schedule_id: slot.id });
+    return r.ok ? { ok: true, devices: (r as { devices: number }).devices, nudge: nudgeFromRow((r as { row: NudgeRow }).row) } : r;
+  },
+  /** แอดมิน: ประวัติการเตือนของรอบตั้งแต่วันที่ */
+  async reportNudges(fromDate: string): Promise<Result<{ rows: ReportNudge[] }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (backendMode === "local-dev") {
+      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      return { ok: true, rows: (storage.get<NudgeRow[]>(DEV_NUDGES) ?? []).filter((n) => n.slot_date >= fromDate).map(nudgeFromRow) };
+    }
+    const r = await rpc<{ rows: NudgeRow[] }>("gl_report_nudges_list", { p_token: token, p_from: fromDate });
+    return r.ok ? { ok: true, rows: (r as { rows: NudgeRow[] }).rows.map(nudgeFromRow) } : r;
   },
   async pushUnsubscribe(endpoint: string): Promise<Result> {
     if (backendMode !== "supabase") return { ok: true };
@@ -1004,7 +1037,7 @@ export const backend = {
       if (blind && payload.sales == null && payload.relive_sales1 == null && payload.relive_sales2 == null) {
         payload = { ...payload, sales: ex?.sales ?? null, relive_sales1: payload.status === "RELIVE" ? ex?.relive_sales1 ?? null : null, relive_sales2: payload.status === "RELIVE" ? ex?.relive_sales2 ?? null : null };
       }
-      const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, updated_at: new Date().toISOString() };
+      const row = { ...(payload as unknown as ReportRow), host_id: owner, host_name: ex?.host_name ?? (payload.host_name as string), live_host_id: live, live_host_name: (payload.live_host_name as string) || live, recorded_by: me.host_id ?? me.username, recorded_by_name: me.display_name, recorded_by_admin: blind, updated_at: new Date().toISOString() };
       // ค่าคอมพิเศษ: เหมือน gl_report_save ใน supabase/015
       const claim = !!payload.bonus_claim && bonusEligible({ platform: row.platform, startTime: row.start_time, endTime: row.end_time }, devConfig());
       row.bonus_claim = claim;

@@ -215,7 +215,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
           </>}
           {r.liveHostId !== r.hostId && <><dt>{r.status === "HANDOVER" ? "ส่งต่อให้" : "ไลฟ์แทนโดย"}</dt><dd>{r.liveHostName} <span className="ox-muted">(แทน {r.hostName})</span></dd></>}
           {r.note && <><dt>หมายเหตุ</dt><dd className="ls-report__note">{r.note}</dd></>}
-          <dt>บันทึกโดย</dt><dd className="ox-xs ox-muted">{r.recordedByName} · {fmtTs(r.updatedAt)}</dd>
+          <dt>บันทึกโดย</dt><dd className="ox-xs ox-muted">{r.recordedByName}{r.recordedByAdmin && <span className="ls-admin-tag">แอดมินบันทึกแทน</span>} · {fmtTs(r.updatedAt)}</dd>
         </dl>
       )}
       {allowed && (r || started) && (
