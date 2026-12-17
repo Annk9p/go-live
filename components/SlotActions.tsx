@@ -235,7 +235,8 @@ export function OpenSlotBoard({ nowAbs }: { nowAbs: number }) {
 
 /** แอดมิน: รายการยกเลิก / ส่งต่อ / ไม่ขึ้นไลฟ์ + รอบที่จบแล้วแต่ไม่มีบันทึกผล */
 export function AdminSlotCancellations({ month }: { month: string }) {
-  const { db, slotActionsState, shopsById } = useStore();
+  const { db, slotActionsState, shopsById, can } = useStore();
+  const canManage = can("live_reports", "manage");   // supabase/034
   const { t } = useLang();
   const { busy, run } = useSlotAction();
   const [nowAbs] = useState(() => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes());
@@ -265,7 +266,7 @@ export function AdminSlotCancellations({ month }: { month: string }) {
         <td>{CANCEL_KIND_LABEL[a.cancelKind!]}{a.note && <><br /><small className="ox-muted">“{a.note}”</small></>}</td>
         <td><span className={`ls-lead-tag is-${(a.cancelLead ?? "").toLowerCase()}`}>{a.cancelLead ? CANCEL_LEAD_SHORT[a.cancelLead] : "—"}</span></td>
         <td className="ox-num">{a.cancelledAt ? fmtStamp(a.cancelledAt) : "—"}</td>
-        <td><Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (window.confirm(t("คืนสถานะรอบนี้ (ล้างการยกเลิก/คนแทน/การจอง)?", "Restore this slot?"))) void run(s, "RESET", {}, t("คืนสถานะรอบแล้ว", "Restored")); }}>{t("คืนสถานะ", "Restore")}</Button></td>
+        <td><Button size="sm" variant="ghost" disabled={busy || !canManage} onClick={() => { if (window.confirm(t("คืนสถานะรอบนี้ (ล้างการยกเลิก/คนแทน/การจอง)?", "Restore this slot?"))) void run(s, "RESET", {}, t("คืนสถานะรอบแล้ว", "Restored")); }}>{t("คืนสถานะ", "Restore")}</Button></td>
       </tr>; })}</tbody>
     </table></div>}
     <h3 className="ls-comm-admin__h">{t("รอบที่เริ่มแล้วแต่ยังไม่มีบันทึกผล", "Started slots without a result")} <span className={`ls-comm-count${missing.length ? " is-on" : ""}`}>{missing.length}</span></h3>
@@ -275,7 +276,7 @@ export function AdminSlotCancellations({ month }: { month: string }) {
         <PlatformMark platform={s.platform} size={18} />
         <span><strong>{s.hostName}</strong> {isMissed(s, nowAbs) ? <span className="ls-sch-chip is-cancel">{t("ขาดไลฟ์ (ไม่ยืนยัน)", "Missed (not confirmed)")}</span> : s.action?.confirmedAt ? <span className="ls-sch-chip is-ok">{t("ยืนยันแล้ว · ยังไม่บันทึกผล", "Confirmed · no result yet")}</span> : null}
           <small className="ox-muted ox-num">{fmtD(s.date)} {s.startTime}–{s.endTime} · {shopsById.get(s.shopId)?.name ?? s.shopName}</small></span>
-        <Button size="sm" variant="danger" disabled={busy || slotActionsState !== "ready"} onClick={() => { if (window.confirm(t(`ระบุว่า ${s.hostName} ไม่ขึ้นไลฟ์รอบ ${fmtD(s.date)} ${s.startTime}?`, `Mark ${s.hostName} as no-show?`))) void run(s, "NO_SHOW", {}, t("บันทึกไม่ขึ้นไลฟ์แล้ว", "Marked as no-show")); }}>{t("ไม่ขึ้นไลฟ์", "No-show")}</Button>
+        <Button size="sm" variant="danger" disabled={busy || slotActionsState !== "ready" || !canManage} onClick={() => { if (window.confirm(t(`ระบุว่า ${s.hostName} ไม่ขึ้นไลฟ์รอบ ${fmtD(s.date)} ${s.startTime}?`, `Mark ${s.hostName} as no-show?`))) void run(s, "NO_SHOW", {}, t("บันทึกไม่ขึ้นไลฟ์แล้ว", "Marked as no-show")); }}>{t("ไม่ขึ้นไลฟ์", "No-show")}</Button>
       </li>)}
     </ul>}
   </div>;

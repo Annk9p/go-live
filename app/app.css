@@ -3634,3 +3634,34 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-radmin__table th.is-act, .ls-radmin__table td.is-act { grid-column: 1 / -1; min-width: 0; padding-top: 4px; }
   .ls-radmin__table td[colspan] { grid-column: 1 / -1; }
 }
+
+/* ---------- สิทธิ์แอดมินหลัก/รอง + ประวัติการแก้ไข (supabase/034) ---------- */
+.ls-viewonly { margin-bottom: var(--omnix-space-4); }
+.ls-perm-scope { border: 0; margin: 0; padding: 0; min-width: 0; }
+.ls-perm-scope:disabled .ls-savebar { display: none; }
+.ls-acc.is-static { cursor: default; }
+.ls-acc.is-static:hover { background: transparent; }
+.ls-role-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.ls-role-cell .ox-btn { margin-left: -6px; }
+.ls-lvl.is-sub { --c: #0e7490; background: #e0f2f7; color: #0e7490; }
+.ls-other-acc__item { display: inline-flex; align-items: flex-start; gap: 10px; padding: 6px 10px; border: 1px solid var(--omnix-border); border-radius: 10px; }
+.ls-perm-quick { gap: 4px; margin: 4px 0 8px; align-items: center; }
+.ls-perm-matrix th[scope="row"] { font-weight: 500; text-align: left; }
+.ls-perm-matrix .is-c { text-align: center; width: 92px; }
+.ls-perm-matrix input[type="radio"] { width: 18px; height: 18px; accent-color: var(--live-red, #e1122d); cursor: pointer; }
+.ls-audit-filter { flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.ls-audit-filter .ox-field { margin: 0; min-width: 140px; }
+.ls-audit td { vertical-align: top; }
+.ls-audit td:last-child { min-width: 220px; max-width: 420px; white-space: normal; }
+.ls-audit-empty { padding: 16px 0; }
+@media (max-width: 640px) {
+  .ls-perm-matrix thead { display: none; }
+  .ls-perm-matrix tr { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--omnix-border); padding: 8px 0; }
+  .ls-perm-matrix th[scope="row"] { grid-column: 1 / -1; border: 0; padding-bottom: 4px; }
+  .ls-perm-matrix td.is-c { width: auto; border: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
+  .ls-perm-matrix td.is-c::after { content: attr(data-l); color: var(--omnix-fg-muted); }
+  .ls-audit thead { display: none; }
+  .ls-audit tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--omnix-border); }
+  .ls-audit td { display: block; border: 0; padding: 2px 0; max-width: none; min-width: 0; }
+  .ls-audit td:last-child { max-width: none; }
+}

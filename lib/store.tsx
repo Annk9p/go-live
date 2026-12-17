@@ -2,6 +2,7 @@
 // Store กลางฝั่งหน้าเว็บ (Phase 1) — ทุกหน้าอ่านจากที่เดียว ร้านที่เพิ่มใหม่จึงขึ้นใน Sidebar ทันที
 // การแก้ไขทุกชนิดผ่าน action ที่ตรวจสิทธิ์ Admin · MC (บทบาท EMPLOYEE) เป็น Read-only
 // Phase 2+: แทน action เหล่านี้ด้วย API (NestJS) ที่ตรวจสิทธิ์ฝั่งเซิร์ฟเวอร์ซ้ำ
+import { canDo, isMasterUser, type AdminModule } from "./permissions";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Db, ImportBatch, ImportError, ImportScope, Member, PlatformCode, Schedule, Settings, Shop, SyncSource } from "./types";
 import { ALL_PLATFORMS, enabledPlatforms } from "./mc-platforms";
@@ -40,6 +41,10 @@ export interface Store {
   isAdmin: boolean;
   /** บัญชีนี้มีสิทธิ์แอดมิน (ไม่ขึ้นกับโหมด) */
   canAdmin: boolean;
+  /** supabase/034: สิทธิ์รายหมวดในโหมดแอดมิน (โหมด MC = false เสมอ) · ใช้ซ่อน/ปิดปุ่ม — ฐานข้อมูลตรวจซ้ำทุกครั้ง */
+  can(module: AdminModule, need?: "view" | "manage"): boolean;
+  /** แอดมินหลัก (ตั้งสิทธิ์แอดมินรอง · แก้บัญชีแอดมินคนอื่น) */
+  isMaster: boolean;
   /** โหมดการใช้งาน · MC ที่มีสิทธิ์แอดมินสลับได้ · คนอื่นคงที่ */
   appMode: NavMode;
   canSwitchMode: boolean;
@@ -428,6 +433,8 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
     return {
       shopsById, membersById, me, user,
       isAdmin: canAdmin && appMode === "admin", canAdmin, appMode, canSwitchMode: canAdmin && me.isHost,
+      can: (m: AdminModule, need: "view" | "manage" = "view") => canAdmin && appMode === "admin" && canDo(user, m, need),
+      isMaster: canAdmin && isMasterUser(user),
       // supabase/032: ยอดที่ MC กรอกเป็นข้อมูลของ MC เอง — แอดมินไม่เห็น (ยกเว้นรอบที่ตัวเองไลฟ์)
       canSeeSales: (hostId: string) => !!user.host_id && hostId === user.host_id,
       hosts: db.members.filter((m) => m.isHost),

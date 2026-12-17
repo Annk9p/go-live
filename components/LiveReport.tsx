@@ -162,7 +162,7 @@ export function ReportBadge({ s, pending }: { s: Schedule; pending?: boolean }) 
 
 /** ส่วน "ผลการไลฟ์" ในหน้ารายละเอียดรอบ */
 export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }) {
-  const { me, reportsState } = useStore();
+  const { me, reportsState, can } = useStore();
   const c = useCommission();
   const r = s.report;
   // ในเวลา/นอกเวลา: ตามวัน-เวลาทำงาน + วันหยุดพิเศษของคนที่ไลฟ์ (เหมือนตัวกรองหน้าผลงาน) · ยังโหลดไม่ได้ใช้ค่าที่บันทึก
@@ -170,7 +170,8 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
   const whIn = c.loaded && (me.role === "ADMIN" || !!c.profiles[liveHost])
     ? inWorkHoursFor(c.typeOf(liveHost), s.date, s.startTime, c.scheduleOf(liveHost))
     : r?.commissionInHours === true;
-  const allowed = canRecord(me, ownerOf(s), r);
+  // supabase/034: แอดมินบันทึกแทนได้เมื่อมีสิทธิ์จัดการผลไลฟ์ (รอบที่ตัวเองเป็น MC ยังบันทึกได้เสมอ)
+  const allowed = me.role === "ADMIN" && !can("live_reports", "manage") ? canRecord({ ...me, role: "EMPLOYEE" }, ownerOf(s), r) : canRecord(me, ownerOf(s), r);
   const nowAbs = nowAbsMin();
   const started = absInterval(s)[0] <= nowAbs;
 
@@ -202,7 +203,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
           {r.bonusClaim && r.bonusStatus && <><dt>ค่าคอมพิเศษ</dt><dd className="ls-report__bonus">
             <span className={`ls-bonus-badge is-${r.bonusStatus.toLowerCase()}`}>{BONUS_LABEL[r.bonusStatus]}</span>
             <span className="ox-xs ox-muted">ลงชื่อแทน slot ที่ยกเลิก</span>
-            {me.role === "ADMIN" && <BonusDecision r={r} compact />}
+            {me.role === "ADMIN" && can("commission", "manage") && <BonusDecision r={r} compact />}
           </dd></>}
           {/* ส่วนที่ 2: เวลาไลฟ์จริง + ระยะเวลา · ป้ายในเวลา/นอกเวลา (ถ้าไม่ได้แสดงคู่กับค่าคอม) */}
           {r.status === "DONE" && <><dt>ไลฟ์จริง</dt><dd className="ox-num">{s.startTime} – {s.endTime} ({fmtMin(countedMinutes(s, r) ?? 0)})</dd></>}

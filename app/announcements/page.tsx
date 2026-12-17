@@ -12,7 +12,8 @@ type Filter = "PENDING" | "ALL";
 
 export default function AnnouncementsPage() {
   const { t } = useLang();
-  const { isAdmin } = useStore();
+  const { isAdmin: isAdminMode, can } = useStore();
+  const isAdmin = isAdminMode && can("announcements", "manage");   // supabase/034: สร้าง/เก็บประกาศได้เมื่อมีสิทธิ์จัดการประกาศ
   const ann = useAnnouncements();
   const pending = useMemo(() => pendingAcks(ann.items), [ann.items]);
   const [filter, setFilter] = useState<Filter | null>(null);

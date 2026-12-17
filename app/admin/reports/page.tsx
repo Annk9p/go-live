@@ -14,7 +14,7 @@ import { LiveReportAdmin } from "@/components/LiveReportAdmin";
 type Dim = "host" | "shop" | "day";
 
 export default function ReportsPage() {
-  return <AdminOnly><Reports /></AdminOnly>;
+  return <AdminOnly module="live_reports"><Reports /></AdminOnly>;
 }
 
 function Reports() {

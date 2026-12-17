@@ -9,11 +9,12 @@ import { todayBangkok } from "@/lib/time";
 import { Edit, Plus, Search, Trash, Store } from "@/components/icons";
 
 export default function ShopsPage() {
-  return <AdminOnly><ShopsInner /></AdminOnly>;
+  return <AdminOnly module="shops"><ShopsInner /></AdminOnly>;
 }
 
 function ShopsInner() {
-  const { db, saveShop, deleteShop } = useStore();
+  const { db, saveShop, deleteShop, can } = useStore();
+  const canManage = can("shops", "manage");   // supabase/034: ดูได้อย่างเดียว = ไม่มีปุ่มเพิ่ม/แก้/ลบ/เปิดปิด
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Shop> | null>(null);
   const [q, setQ] = useState("");
@@ -37,7 +38,7 @@ function ShopsInner() {
   return (
     <>
       <PageHead icon={<Store />} title="จัดการร้านค้า" desc="ร้านแยกตาม Platform — เพิ่มร้านแล้วจะแสดงใน Sidebar ใต้ Platform ที่เลือกทันที">
-        <Button variant="primary" onClick={() => setEdit({ platform: pf === "ALL" ? "SHOPEE" : pf, name: "", active: true })}><Plus size={16} />เพิ่มร้าน</Button>
+        {canManage && <Button variant="primary" onClick={() => setEdit({ platform: pf === "ALL" ? "SHOPEE" : pf, name: "", active: true })}><Plus size={16} />เพิ่มร้าน</Button>}
       </PageHead>
 
       <div className="ox-filter-bar" role="search">
@@ -57,10 +58,10 @@ function ShopsInner() {
         return (
           <section key={p.code} className={`ox-stack ls-pf-section pf-${p.code}`}>
             <SectionTitle title={<span className="ox-row"><PlatformMark platform={p.code} />{p.name}<span className="ox-xs ox-muted ox-num">{all.filter((s) => s.active).length} ใช้งาน · {all.length} ร้าน</span></span>}>
-              <Button size="sm" onClick={() => setEdit({ platform: p.code, name: "", active: true })}><Plus size={14} />เพิ่มร้าน {p.name}</Button>
+              {canManage && <Button size="sm" onClick={() => setEdit({ platform: p.code, name: "", active: true })}><Plus size={14} />เพิ่มร้าน {p.name}</Button>}
             </SectionTitle>
             {all.length === 0 ? (
-              <EmptyState title={`ยังไม่มีร้านใน ${p.name}`} action={<Button variant="primary" onClick={() => setEdit({ platform: p.code, name: "", active: true })}>เพิ่มร้านแรก</Button>} />
+              <EmptyState title={`ยังไม่มีร้านใน ${p.name}`} action={canManage ? <Button variant="primary" onClick={() => setEdit({ platform: p.code, name: "", active: true })}>เพิ่มร้านแรก</Button> : undefined} />
             ) : shops.length === 0 ? (
               <p className="ox-muted ox-xs">ไม่พบร้านใน {p.name} ที่ตรงกับตัวกรอง</p>
             ) : (
@@ -77,7 +78,7 @@ function ShopsInner() {
                           <td className="ls-mono ox-muted ls-hide-sm">{s.id}</td>
                           <td>
                             <label className="ox-toggle ls-switch">
-                              <input type="checkbox" role="switch" checked={s.active} aria-label={`${s.active ? "ปิด" : "เปิด"}ใช้งานร้าน ${s.name}`}
+                              <input type="checkbox" role="switch" checked={s.active} disabled={!canManage} aria-label={`${s.active ? "ปิด" : "เปิด"}ใช้งานร้าน ${s.name}`}
                                 onChange={(e) => act(() => saveShop({ ...s, active: e.target.checked }), e.target.checked ? `เปิดใช้งาน ${s.name} แล้ว` : `ปิดใช้งาน ${s.name} แล้ว — พนักงานจะไม่เห็นร้านนี้`)} />
                               <span className="ox-toggle__track" /><span className={s.active ? "ls-on" : "ox-muted"}>{s.active ? "ใช้งาน" : "ปิดใช้งาน"}</span>
                             </label>
@@ -85,11 +86,11 @@ function ShopsInner() {
                           <td className="is-num">{c.upcoming}</td>
                           <td className="is-num ox-muted ls-hide-sm">{c.total}</td>
                           <td>
-                            <div className="ox-row" style={{ flexWrap: "nowrap" }}>
+                            {canManage && <div className="ox-row" style={{ flexWrap: "nowrap" }}>
                               <Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${s.name}`} onClick={() => setEdit(s)}><Edit size={16} /></Button>
                               <Button size="sm" variant="ghost" icon aria-label={`ลบ ${s.name}`} disabled={c.total > 0} title={c.total > 0 ? "มีตารางไลฟ์อยู่ ใช้ปิดใช้งานแทน" : "ลบร้าน"}
                                 onClick={() => confirm(`ลบร้าน "${s.name}"? การลบย้อนกลับไม่ได้`) && act(() => deleteShop(s.id), `ลบร้าน ${s.name} แล้ว`)}><Trash size={16} /></Button>
-                            </div>
+                            </div>}
                           </td>
                         </tr>
                       );

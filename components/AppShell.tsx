@@ -194,7 +194,8 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
   const shops = shopsOf(platform);
   const key = `live-schedule:nav:${p.slug}`;
   const pathname = usePathname();
-  const { shopsById, hiddenShops, setShopHidden, isAdmin } = useStore();
+  const { shopsById, hiddenShops, setShopHidden, isAdmin: isAdminMode, can } = useStore();
+  const isAdmin = isAdminMode && can("shops", "manage");   // supabase/034: ปุ่มซ่อน/แสดงร้านเฉพาะคนที่จัดการร้านได้
   const toast = useToast();
   const { t } = useLang();
   const [busyShop, setBusyShop] = useState<string | null>(null);
@@ -251,7 +252,7 @@ function PlatformGroup({ platform }: { platform: PlatformCode }) {
 }
 
 function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { isAdmin, myPlatforms } = useStore();
+  const { isAdmin, myPlatforms, can } = useStore();
   const { newCount: newFeedback } = useFeedback();
   const { t } = useLang();
   return (
@@ -273,27 +274,28 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
 
         <div className="ls-nav-label">{t("ข้อมูลทีม", "Team")}</div>
         {/* MC ไม่ต้องดู/จัดการสมาชิกในทีม → เฉพาะโหมดแอดมิน */}
-        {isAdmin && <NavItem href="/team/members" icon={<Group size={16} />}>{t("สมาชิกในทีม", "Team members")}</NavItem>}
+        {isAdmin && can("users") && <NavItem href="/team/members" icon={<Group size={16} />}>{t("สมาชิกในทีม", "Team members")}</NavItem>}
         <NavItem href="/team/summary" icon={<BarChart size={16} />}>{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</NavItem>
 
         {isAdmin && (
           <>
             <div className="ls-nav-label">{t("จัดการระบบ", "Admin")}</div>
             <NavItem href="/admin/dashboard" icon={<Grid size={16} />}>{t("ภาพรวมระบบ", "System overview")}</NavItem>
-            <NavItem href="/admin/planner" icon={<Calendar size={16} />}>{t("จัดตารางไลฟ์", "Plan schedule")}</NavItem>
-            <NavItem href="/admin/import" icon={<Import size={16} />}>{t("นำเข้าข้อมูล", "Import data")}</NavItem>
-            <NavItem href="/admin/shops" icon={<StoreIcon size={16} />}>{t("จัดการร้านค้า", "Manage shops")}</NavItem>
-            <NavItem href="/admin/members" icon={<Shield size={16} />}>{t("จัดการพนักงาน", "Manage staff")}</NavItem>
-            <NavItem href="/admin/reports" icon={<File size={16} />}>{t("รายงาน", "Reports")}</NavItem>
-            <NavItem href="/admin/settings" icon={<Cog size={16} />}>{t("ตั้งค่าระบบ", "Settings")}</NavItem>
+            {/* supabase/034: ซ่อนเมนูหมวดที่แอดมินรองไม่มีสิทธิ์ดู (ลำดับ/หน้าตาเมนูเดิม) */}
+            {can("schedule") && <NavItem href="/admin/planner" icon={<Calendar size={16} />}>{t("จัดตารางไลฟ์", "Plan schedule")}</NavItem>}
+            {can("schedule") && <NavItem href="/admin/import" icon={<Import size={16} />}>{t("นำเข้าข้อมูล", "Import data")}</NavItem>}
+            {can("shops") && <NavItem href="/admin/shops" icon={<StoreIcon size={16} />}>{t("จัดการร้านค้า", "Manage shops")}</NavItem>}
+            {can("users") && <NavItem href="/admin/members" icon={<Shield size={16} />}>{t("จัดการพนักงาน", "Manage staff")}</NavItem>}
+            {can("live_reports") && <NavItem href="/admin/reports" icon={<File size={16} />}>{t("รายงาน", "Reports")}</NavItem>}
+            {(can("schedule") || can("settings") || can("commission") || can("audit")) && <NavItem href="/admin/settings" icon={<Cog size={16} />}>{t("ตั้งค่าระบบ", "Settings")}</NavItem>}
           </>
         )}
 
         <div className="ls-nav-label">{t("ช่วยเหลือ", "Help")}</div>
         <NavItem href="/announcements" icon={<MegaphoneOutline size={16} />}>{t("ประกาศ", "Announcements")}</NavItem>
         <NavItem href="/feedback" icon={<ChatIcon size={16} />}
-          badge={isAdmin && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={t(`${newFeedback} ข้อความใหม่`, `${newFeedback} new messages`)}>{newFeedback}</span> : null}>
-          {isAdmin ? t("ข้อความจากทีม", "Team messages") : t("แจ้งปัญหา / ติดต่อ", "Report a problem")}
+          badge={isAdmin && can("feedback") && newFeedback > 0 ? <span className="ls-nav-badge ox-num" aria-label={t(`${newFeedback} ข้อความใหม่`, `${newFeedback} new messages`)}>{newFeedback}</span> : null}>
+          {isAdmin && can("feedback") ? t("ข้อความจากทีม", "Team messages") : t("แจ้งปัญหา / ติดต่อ", "Report a problem")}
         </NavItem>
       </nav>
       <WorkspaceCard />
@@ -303,14 +305,14 @@ function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
 
 /** การ์ดท้าย Sidebar (แบบกะทัดรัด): รูป + ชื่อ/บทบาท · แอดมินเห็นสถานะซิงก์ (จุดสี + เวลาที่ผ่านมา) และปุ่มซิงก์ทันที */
 function WorkspaceCard() {
-  const { db, me, isAdmin, hasDemo } = useStore();
+  const { db, me, isAdmin, hasDemo, can, isMaster, user } = useStore();
   const { t, lang } = useLang();
   const status = useSystemStatus();
-  const { busy, run } = useRefreshAction();
+  const { busy, run, syncs } = useRefreshAction();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);
   const at = db.published?.generatedAt;
-  const role = isAdmin ? "Admin" : `${t("พนักงาน", "Staff")}${me.isHost ? " · MC" : ""}`;
+  const role = isAdmin ? (isMaster ? t("Admin หลัก", "Master admin") : user.admin_level === "SUB" ? t("Admin รอง", "Sub-admin") : "Admin") : `${t("พนักงาน", "Staff")}${me.isHost ? " · MC" : ""}`;
   const autoSync = db.settings.autoSyncEnabled ? t(`Auto Sync ทุก ${db.settings.autoSyncIntervalMin} นาที`, `Auto Sync every ${db.settings.autoSyncIntervalMin} min`) : t("Auto Sync ปิดอยู่", "Auto Sync off");
   const tone = !isAdmin ? "none" : at ? status.tone : hasDemo ? "demo" : status.tone;
   const sub = !isAdmin ? null
@@ -330,12 +332,12 @@ function WorkspaceCard() {
   );
   return (
     <div className="ls-me-card">
-      {isAdmin
+      {isAdmin && can("schedule")
         ? <Link href={db.published ? "/admin/import?tab=sheet" : "/admin/import?tab=sync"} className="ls-me-card__main" aria-label={`${me.name} · ${role} · ${sub ?? ""}`}>{body}</Link>
         : <div className="ls-me-card__main">{body}</div>}
       {isAdmin && (
         <button type="button" className="ls-me-card__sync" onClick={() => void run()} disabled={busy}
-          aria-label={t("ซิงก์จากชีตทันที", "Sync from sheet now")} title={t("ซิงก์จาก Google Sheets ทันที", "Sync from Google Sheets now")}>
+          aria-label={syncs ? t("ซิงก์จากชีตทันที", "Sync from sheet now") : t("รีเฟรชข้อมูล", "Refresh data")} title={syncs ? t("ซิงก์จาก Google Sheets ทันที", "Sync from Google Sheets now") : t("โหลดข้อมูลล่าสุด", "Load latest data")}>
           <Refresh size={18} className={busy ? "is-spin" : undefined} />
         </button>
       )}
@@ -401,7 +403,8 @@ export function useSystemStatus(): { tone: "ok" | "warn"; text: string } {
 
 function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
   const crumbs = useCrumbs();
-  const { isAdmin, db: db0 } = useStore();
+  const { isAdmin: isAdminMode, db: db0, can } = useStore();
+  const isAdmin = isAdminMode && can("schedule");   // ป้ายสถานะซิงก์ลิงก์ไปหน้านำเข้าข้อมูล (หมวดตารางไลฟ์)
   const status = useSystemStatus();
   const { t, lang } = useLang();
   const [today, setToday] = useState<string | null>(null);
@@ -416,7 +419,7 @@ function Header({ onMenu, open }: { onMenu: () => void; open: boolean }) {
       </Button>
       {/* มือถือ: โลโก้แอปแทนเมนู ☰ (เมนูอยู่ที่แถบล่าง) */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <Link href={isAdmin ? "/" : "/schedule/me"} className="ls-header__logo" aria-label={isAdmin ? t("GO LIVE — ไปที่หน้าหลัก", "GO LIVE — go to Home") : t("GO LIVE — ตารางไลฟ์ของฉัน", "GO LIVE — My schedule")}><img src={appIcon.src} width={40} height={40} alt="" /></Link>
+      <Link href={isAdminMode ? "/" : "/schedule/me"} className="ls-header__logo" aria-label={isAdminMode ? t("GO LIVE — ไปที่หน้าหลัก", "GO LIVE — go to Home") : t("GO LIVE — ตารางไลฟ์ของฉัน", "GO LIVE — My schedule")}><img src={appIcon.src} width={40} height={40} alt="" /></Link>
       <div className="ls-header__title">
         <div className="ls-header__h">{title.label}</div>
         <nav aria-label="Breadcrumb" className="ls-header__sub">
@@ -626,7 +629,9 @@ async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: strin
 }
 
 function useRefreshAction() {
-  const { refreshAll, isAdmin } = useStore();
+  const { refreshAll, isAdmin: isAdminMode, can } = useStore();
+  // supabase/034: ซิงก์จากชีตได้เฉพาะคนที่จัดการตารางไลฟ์ได้ · คนอื่นโหลดข้อมูลล่าสุดเหมือนพนักงาน
+  const isAdmin = isAdminMode && can("schedule", "manage");
   const toast = useToast();
   const { t } = useLang();
   const [busy, setBusy] = useState(false);
@@ -646,12 +651,11 @@ function useRefreshAction() {
     else if (sync) toast("success", sync.changed ? t("ซิงก์จากชีตแล้ว · อัปเดตตารางล่าสุดให้ทุกคนแล้ว", "Synced from sheet · schedule updated for everyone") : t("ซิงก์จากชีตแล้ว · ตารางเป็นข้อมูลล่าสุดอยู่แล้ว", "Synced from sheet · schedule already up to date"));
     else toast("success", t("อัปเดตข้อมูลล่าสุดแล้ว", "Data refreshed"));
   }, [refreshAll, isAdmin, toast, t]);
-  return { busy, run };
+  return { busy, run, syncs: isAdmin };
 }
 
 function RefreshButton() {
-  const { busy, run } = useRefreshAction();
-  const { isAdmin } = useStore();
+  const { busy, run, syncs: isAdmin } = useRefreshAction();
   const { t } = useLang();
   return (
     <button type="button" className="ls-refresh-btn" aria-label={isAdmin ? t("ซิงก์จากชีตทันที", "Sync from sheet now") : t("รีเฟรชข้อมูล", "Refresh data")} title={isAdmin ? t("ซิงก์จาก Google Sheets ทันที", "Sync from Google Sheets now") : t("รีเฟรชข้อมูล", "Refresh data")} disabled={busy} onClick={() => void run()}>

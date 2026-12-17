@@ -70,7 +70,8 @@ function parseClip(text: string): string[][] {
 }
 
 export function SchedulePlanner() {
-  const { db, hosts: storeHosts, refreshAll, customColors } = useStore();
+  const { db, hosts: storeHosts, refreshAll, customColors, can } = useStore();
+  const canManage = can("schedule", "manage");   // supabase/034: ดูได้อย่างเดียว = เห็นตารางแต่แก้/เผยแพร่ไม่ได้
   const toast = useToast();
   const thisMonth = todayBangkok().slice(0, 7);
   const [appFrom, setAppFrom] = useState<string | null>(null);
@@ -136,7 +137,7 @@ export function SchedulePlanner() {
     return () => { alive = false; };
   }, [month]);
 
-  const editable = ready === "ok" && !!month && isAppMonth(month, appFrom);
+  const editable = canManage && ready === "ok" && !!month && isAppMonth(month, appFrom);
   const nowAbs = useMemo(() => nowAbsOf(), [cells, month, platform]); // eslint-disable-line react-hooks/exhaustive-deps
   const dates = useMemo(() => (month ? monthDates(month) : []), [month]);
 
@@ -672,7 +673,7 @@ export function SchedulePlanner() {
         </div>
         {status}
         <span className="ls-plan-bar__spacer" />
-        {ready === "ok" && <button type="button" className="ls-plan-from" onClick={() => setModal("from")}>ทำในแอปตั้งแต่ <strong>{appFrom ? fmtMonthName(appFrom) : "—"}</strong><Edit size={14} /></button>}
+        {ready === "ok" && <button type="button" className="ls-plan-from" disabled={!canManage} onClick={() => setModal("from")}>ทำในแอปตั้งแต่ <strong>{appFrom ? fmtMonthName(appFrom) : "—"}</strong><Edit size={14} /></button>}
       </div>
 
       {appMonthNote}

@@ -12,6 +12,8 @@ import { useCommission } from "@/components/LiveReport";
 import { MC_TYPE_LABEL } from "@/lib/commission";
 import { mcColors } from "@/lib/schedule-export";
 import { SignupRequestsPanel } from "@/components/SignupRequests";
+import { AdminLevelBadge, PermissionsModal } from "@/components/AdminPermissions";
+import { permSummary } from "@/lib/permissions";
 
 // สีประจำตัว MC (เก็บเป็นข้อมูล) — ชุดที่แยกจากสีแพลตฟอร์ม Shopee ส้ม / TikTok ดำ
 const HOST_COLORS = ["#0e9f8f", "#db2777", "#2563eb", "#d97706", "#7c3aed", "#0891b2", "#65a30d", "#e11d48", "#4f46e5", "#0d9488", "#c026d3", "#475569"];
@@ -20,7 +22,7 @@ const PICK_COLORS = ["#E11D48", "#DB2777", "#C026D3", "#9333EA", "#7C3AED", "#4F
   "#65A30D", "#CA8A04", "#D97706", "#EA580C", "#DC2626", "#B45309", "#78716C", "#475569", "#F472B6", "#A78BFA", "#60A5FA", "#34D399"];
 
 export default function MembersPage() {
-  return <AdminOnly><MembersInner /></AdminOnly>;
+  return <AdminOnly module="users"><MembersInner /></AdminOnly>;
 }
 
 function MembersInner() {
@@ -29,7 +31,11 @@ function MembersInner() {
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Member> | null>(null);
   // ---------- บัญชีเข้าสู่ระบบ (เก็บที่ Supabase) ----------
-  const { user } = useStore();
+  const { user, can, isMaster } = useStore();
+  // supabase/034: ดูได้อย่างเดียว = ซ่อนปุ่มแก้ไข · บัญชีแอดมินคนอื่นแก้ได้เฉพาะแอดมินหลัก (ฐานข้อมูลตรวจซ้ำ)
+  const canManage = can("users", "manage");
+  const canOpenAcc = (a: Account | undefined) => canManage && (!a || a.role !== "ADMIN" || a.username === user.username || isMaster);
+  const [permFor, setPermFor] = useState<Account | null>(null);
   const toast = useToast();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [accErr, setAccErr] = useState<string | null>(null);
@@ -72,15 +78,30 @@ function MembersInner() {
     if (!m.isHost && m.id !== "mem_admin") return <span className="ox-muted">—</span>;
     if (!accounts) return accErr ? <span className="ox-xs ox-muted">โหลดไม่ได้</span> : <span className="ox-skeleton" style={{ display: "inline-block", width: 80, height: 18 }} />;
     const a = accOf.get(m.id);
-    if (!a) return <Button size="sm" variant="secondary" onClick={() => setAccFor(m)}><Plus size={14} />สร้างบัญชี</Button>;
-    return (
-      <button type="button" className="ls-acc" onClick={() => setAccFor(m)} aria-label={`จัดการบัญชี ${a.username}`}>
+    if (!a) return canManage ? <Button size="sm" variant="secondary" onClick={() => setAccFor(m)}><Plus size={14} />สร้างบัญชี</Button> : <span className="ox-xs ox-muted">ยังไม่มีบัญชี</span>;
+    const inner = (
+      <>
         <span className="ls-mono">@{a.username}</span>
         {!a.active ? <span className="ox-badge">ปิดใช้งาน</span> : a.locked ? <span className="ox-badge ox-badge--danger">ล็อก</span> : a.must_change ? <span className="ox-badge ox-badge--warning">รอตั้งรหัส</span> : <span className="ox-badge ox-badge--success">ใช้งาน</span>}
-      </button>
+      </>
     );
+    return canOpenAcc(a)
+      ? <button type="button" className="ls-acc" onClick={() => setAccFor(m)} aria-label={`จัดการบัญชี ${a.username}`}>{inner}</button>
+      : <span className="ls-acc is-static" title={canManage ? "บัญชีแอดมินคนอื่นแก้ได้เฉพาะแอดมินหลัก" : undefined}>{inner}</span>;
   };
   const roleOf = (m: Member): Role | null => accOf.get(m.id)?.role ?? null;
+  /** สิทธิ์: Admin หลัก/รอง + ปุ่มตั้งสิทธิ์ (เฉพาะแอดมินหลัก เปิดให้แอดมินรอง) */
+  const roleCell = (a: Account | undefined) => {
+    if (!a) return <span className="ox-muted">—</span>;
+    if (a.role !== "ADMIN") return <span className="ox-badge">MC</span>;
+    return (
+      <div className="ls-role-cell">
+        <AdminLevelBadge a={a} />
+        {a.admin_level === "SUB" && <span className="ox-xs ox-muted">{permSummary(a.admin_perms)}</span>}
+        {isMaster && a.admin_level === "SUB" && <Button size="sm" variant="ghost" onClick={() => setPermFor(a)} aria-label={`ตั้งสิทธิ์ของ ${a.display_name}`}><Shield size={14} />สิทธิ์</Button>}
+      </div>
+    );
+  };
   const [q, setQ] = useState("");
   const [role, setRole] = useState<"ALL" | Role>("ALL");
   const month = todayBangkok().slice(0, 7);
@@ -100,8 +121,8 @@ function MembersInner() {
   return (
     <>
       <PageHead icon={<Shield />} title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / MC และสีประจำตัว MC">
-        {accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
-        <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>
+        {canManage && accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
+        {canManage && <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>}
       </PageHead>
       <SignupRequestsPanel freeHosts={missing} onChanged={() => void loadAccounts()} />
       <div className="ox-filter-bar" role="search">
@@ -130,12 +151,12 @@ function MembersInner() {
                 </td>
                 <td className="ls-hide-sm">{m.email || "—"}</td>
                 <td>{accountCell(m)}</td>
-                <td>{roleOf(m) === "ADMIN" ? <span className="ox-badge ox-badge--accent">Admin</span> : roleOf(m) ? <span className="ox-badge">MC</span> : <span className="ox-muted">—</span>}</td>
+                <td>{roleCell(accOf.get(m.id))}</td>
                 <td>{!m.isHost ? <span className="ox-muted">—</span>
                   : comm.loaded && comm.installed ? <span className={`ls-mctype is-${comm.typeOf(m.id).toLowerCase()}`}>{MC_TYPE_LABEL[comm.typeOf(m.id)]}</span>
                   : <span className="ox-badge" style={{ ["--c" as string]: m.color }}>MC</span>}</td>
                 <td>{!m.isHost ? <span className="ox-muted">—</span> : (
-                  <button type="button" className="ls-mccolor-btn" onClick={() => setColorFor(m)} disabled={customColorsState !== "ready"}
+                  <button type="button" className="ls-mccolor-btn" onClick={() => setColorFor(m)} disabled={customColorsState !== "ready" || !canManage}
                     title={customColorsState === "off" ? "ยังบันทึกสีไม่ได้ — รัน supabase/030-mc-colors.sql ก่อน" : `เปลี่ยนสีของ ${m.name}`} aria-label={`สีประจำ ${m.name} · กดเพื่อเปลี่ยน`}>
                     <span className="ls-mccolor-chip" style={{ ["--c" as string]: m.color, ["--bg" as string]: mcColors(m.color).bg, ["--fg" as string]: mcColors(m.color).fg }}>{(m.nickname || m.name).toUpperCase().slice(0, 8)}</span>
                     <span className="ox-xs ox-muted">{customColors[m.id] ? "กำหนดเอง" : "อัตโนมัติ"}</span>
@@ -143,7 +164,7 @@ function MembersInner() {
                 )}</td>
                 <td className="is-num">{counts.get(m.id)?.total ?? 0}</td>
                 <td className="is-num">{m.isHost ? fmtHours(counts.get(m.id)?.minutes ?? 0) : "—"}</td>
-                <td><Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button></td>
+                <td>{canManage && <Button size="sm" variant="ghost" icon aria-label={`แก้ไข ${m.name}`} onClick={() => setEdit(m)}><Edit size={16} /></Button>}</td>
               </tr>
             ))}
           </tbody>
@@ -152,7 +173,14 @@ function MembersInner() {
       {otherAdmins.length > 0 && (
         <div className="ox-card ls-other-acc">
           <strong>บัญชีแอดมินอื่น (ไม่ผูกกับ MC)</strong>
-          <div className="ox-row">{otherAdmins.map((a) => <button key={a.username} type="button" className="ls-acc" onClick={() => setAccFor({ id: `acc:${a.username}`, name: a.display_name, nickname: a.display_name, email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true })}><span className="ls-mono">@{a.username}</span></button>)}</div>
+          <div className="ox-row">{otherAdmins.map((a) => (
+            <span key={a.username} className="ls-other-acc__item">
+              {canOpenAcc(a)
+                ? <button type="button" className="ls-acc" onClick={() => setAccFor({ id: `acc:${a.username}`, name: a.display_name, nickname: a.display_name, email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true })}><span className="ls-mono">@{a.username}</span></button>
+                : <span className="ls-acc is-static"><span className="ls-mono">@{a.username}</span></span>}
+              {roleCell(a)}
+            </span>
+          ))}</div>
         </div>
       )}
       {accFor && (
@@ -161,6 +189,7 @@ function MembersInner() {
           taken={taken} selfUsername={user.username} onClose={() => setAccFor(null)}
           onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }} />
       )}
+      {permFor && <PermissionsModal account={permFor} onClose={() => setPermFor(null)} onSaved={() => { setPermFor(null); void loadAccounts(); }} />}
       {creds && <CredentialsModal items={creds} onClose={() => setCreds(null)} />}
       {colorFor && <ColorModal m={colorFor} custom={!!customColors[colorFor.id]} others={db.members.filter((x) => x.isHost && x.id !== colorFor.id)} onClose={() => setColorFor(null)} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }}

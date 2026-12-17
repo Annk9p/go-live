@@ -12,6 +12,7 @@ import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Anno
 import { checkPublish, DEFAULT_APP_FROM, type PlanRow } from "./app-schedule";
 import { noteFromRow, validNote, type NoteRow, type ScheduleNote } from "./schedule-notes";
 import { dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
+import { canDo, cleanPerms, isMasterUser, type AdminLevel, type AdminModule, type AdminPerms } from "./permissions";
 
 /** โปรเจกต์ Supabase "go-live" — คีย์ publishable เปิดเผยได้ (ไม่มีสิทธิ์อ่าน/เขียนตารางตรง)
  *  เปลี่ยนได้ด้วย env NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY · ตั้ง NEXT_PUBLIC_SUPABASE_URL=off เพื่อทดสอบแบบออฟไลน์ */
@@ -88,7 +89,13 @@ export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? Stri
 
 export interface AuthUser { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; must_change: boolean;
   /** แพลตฟอร์มที่ไลฟ์ (supabase/023) · null/ไม่มี = ทั้ง 2 แพลตฟอร์ม */
-  platforms?: PlatformCode[] | null }
+  platforms?: PlatformCode[] | null;
+  /** supabase/034: แอดมินหลัก (MASTER) / แอดมินรอง (SUB) · null = พนักงาน · ไม่มี = ยังไม่ได้รัน 034 (แอดมินทุกคนได้ทุกหมวด) */
+  admin_level?: AdminLevel | null;
+  /** สิทธิ์รายหมวดของแอดมินรอง · ไม่ได้ระบุหมวด = จัดการได้ */
+  admin_perms?: AdminPerms | null }
+/** ประวัติการแก้ไข (supabase/034 gl_audit_list) · รวมประวัติเดิมของผลไลฟ์/สถานะรอบ/จัดตาราง/อนุมัติบัญชี/เตือน MC */
+export interface AuditEntry { id: string; at: string; actor: string; actor_name: string; module: AdminModule; action: string; target: string; detail: Record<string, unknown> }
 export interface Account extends AuthUser { locked: boolean; last_seen: string | null }
 
 /* ---------- token ของการล็อกอิน (เก็บในเครื่อง) ---------- */
@@ -203,6 +210,14 @@ const devNames = () => Object.fromEntries(Object.values(devUsers()).map((u) => [
 type DevFeedback = FeedbackItem & { image: string };
 const devUsers = () => storage.get<Record<string, AuthUser>>(DEV_USERS) ?? {};
 const devMe = (): AuthUser | null => { const u = token?.startsWith("dev:") ? token.slice(4) : null; return u ? devUsers()[u] ?? null : null; };
+const DEV_AUDIT = "live-schedule:dev-audit";
+/** เหมือน _gl_audit (supabase/034): ประวัติเพิ่มได้อย่างเดียว */
+function devAudit(module: AdminModule, action: string, target: string, detail: Record<string, unknown> = {}) {
+  const me = devMe(); if (!me) return;
+  const all = storage.get<AuditEntry[]>(DEV_AUDIT) ?? [];
+  all.push({ id: `a${Date.now()}${all.length}`, at: new Date().toISOString(), actor: me.username, actor_name: me.display_name, module, action, target, detail });
+  storage.set(DEV_AUDIT, all.slice(-500));
+}
 const devReports = () => storage.get<Record<string, ReportRow>>(DEV_REPORTS) ?? {};
 /** เหมือน _gl_report_view ใน supabase/032: ยอด/ค่าคอมเห็นเฉพาะคนที่ไลฟ์รอบนั้น · แอดมินไม่เห็นยอดที่ MC กรอก (ยังเห็นอัตรา/ในเวลา) */
 const devReportView = (r: ReportRow, me: AuthUser | null): ReportRow =>
@@ -217,7 +232,7 @@ export const backend = {
       const u = username.trim().toLowerCase();
       if (password !== "1234" || !/^[a-z0-9._-]{3,32}$/.test(u)) return { ok: false, error: "BAD_LOGIN" };
       const all = devUsers();
-      all[u] ??= { username: u, display_name: u, host_id: u === "admin" ? null : `host_${u}`, role: u === "admin" ? "ADMIN" : "EMPLOYEE", active: true, must_change: false };
+      all[u] ??= { username: u, display_name: u, host_id: u === "admin" ? null : `host_${u}`, role: u === "admin" ? "ADMIN" : "EMPLOYEE", active: true, must_change: false, admin_level: u === "admin" ? "MASTER" : null, admin_perms: {} };
       storage.set(DEV_USERS, all);
       const starts = storage.get<Record<string, string>>(DEV_STARTS) ?? {};
       starts[u] ??= new Date().toISOString();
@@ -277,6 +292,7 @@ export const backend = {
 
   async signupList(): Promise<Result<{ requests: SignupRequest[] }>> {
     if (backendMode === "local-dev") {
+      if (!canDo(devMe(), "users", "view")) return { ok: false, error: "FORBIDDEN" };
       const users = devUsers();
       return { ok: true, requests: devSignups().map(({ pw: _pw, ...r }) => ({ ...r, username_taken: !!users[r.username] }))
         .sort((a, b) => Number(b.status === "PENDING") - Number(a.status === "PENDING") || (b.decided_at ?? b.created_at).localeCompare(a.decided_at ?? a.created_at)) };
@@ -287,13 +303,14 @@ export const backend = {
   async signupDecide(id: number, approve: boolean, o: { host_id?: string | null; role?: "ADMIN" | "EMPLOYEE"; reason?: string } = {}): Promise<Result<{ status: SignupStatus }>> {
     if (backendMode === "local-dev") {
       const all = devSignups(), r = all.find((x) => x.id === id);
+      if (!canDo(devMe(), "users", "manage") || (approve && o.role === "ADMIN" && !isMasterUser(devMe()))) return { ok: false, error: "FORBIDDEN" };
       if (!r) return { ok: false, error: "NOT_FOUND" };
       if (r.status !== "PENDING") return { ok: false, error: "BAD_STATUS" };
       const users = devUsers(), at = new Date().toISOString(), me = devMe()?.username ?? "admin";
       if (approve) {
         if (users[r.username]) return { ok: false, error: "USERNAME_TAKEN" };
         if (o.host_id && Object.values(users).some((u) => u.host_id === o.host_id)) return { ok: false, error: "HOST_TAKEN" };
-        users[r.username] = { username: r.username, display_name: r.display_name, host_id: o.host_id ?? null, role: o.role ?? "EMPLOYEE", active: true, must_change: false } as AuthUser;
+        users[r.username] = { username: r.username, display_name: r.display_name, host_id: o.host_id ?? null, role: o.role ?? "EMPLOYEE", active: true, must_change: false, admin_level: o.role === "ADMIN" ? "SUB" : null, admin_perms: {} } as AuthUser;
         storage.set(DEV_USERS, users);
         Object.assign(r, { status: "APPROVED", host_id: o.host_id ?? null, role: o.role ?? "EMPLOYEE", decided_by: me, decided_at: at });
       } else Object.assign(r, { status: "REJECTED", reason: (o.reason ?? "").trim().slice(0, 200), decided_by: me, decided_at: at });
@@ -304,15 +321,25 @@ export const backend = {
   },
 
   async listUsers(): Promise<Result<{ users: Account[] }>> {
-    if (backendMode === "local-dev") return { ok: true, users: Object.values(devUsers()).map((u) => ({ ...u, locked: false, last_seen: null })) };
+    if (backendMode === "local-dev") {
+      if (!canDo(devMe(), "users", "view")) return { ok: false, error: "FORBIDDEN" };
+      return { ok: true, users: Object.values(devUsers()).map((u) => ({ ...u, locked: false, last_seen: null })) };
+    }
     return rpc("gl_list_users", { p_token: token });
   },
 
   async saveUser(u: { username: string; display_name: string; host_id: string | null; role: "ADMIN" | "EMPLOYEE"; active: boolean; password?: string | null }): Promise<Result<{ user: AuthUser }>> {
     if (backendMode === "local-dev") {
-      const all = devUsers();
-      all[u.username] = { ...(all[u.username] ?? { must_change: true }), username: u.username, display_name: u.display_name, host_id: u.host_id, role: u.role, active: u.active } as AuthUser;
+      const all = devUsers(), me = devMe(), ex = all[u.username];
+      // เหมือน gl_save_user (supabase/034): แก้บัญชีแอดมินคนอื่น / ตั้งหรือถอดแอดมิน ได้เฉพาะ Master
+      if (!me || !canDo(me, "users", "manage")) return { ok: false, error: "FORBIDDEN" };
+      if (ex?.role === "ADMIN" && ex.username !== me?.username && !isMasterUser(me)) return { ok: false, error: "FORBIDDEN" };
+      if ((u.role === "ADMIN") !== (ex?.role === "ADMIN") && !isMasterUser(me)) return { ok: false, error: "FORBIDDEN" };
+      if (u.username === me?.username && (u.role !== "ADMIN" || !u.active)) return { ok: false, error: "SELF_LOCKOUT" };
+      all[u.username] = { ...(ex ?? { must_change: true }), username: u.username, display_name: u.display_name, host_id: u.host_id, role: u.role, active: u.active,
+        admin_level: u.role === "ADMIN" ? (ex?.admin_level ?? "SUB") : null, admin_perms: u.role === "ADMIN" ? (ex?.admin_perms ?? {}) : {} } as AuthUser;
       storage.set(DEV_USERS, all);
+      devAudit("users", "save_user", u.username, { new: !ex, display_name: u.display_name, host_id: u.host_id, role: u.role, active: u.active, password_reset: !!u.password });
       return { ok: true, user: all[u.username] };
     }
     return rpc("gl_save_user", { p_token: token, p_username: u.username, p_display_name: u.display_name, p_host_id: u.host_id, p_role: u.role, p_active: u.active, p_password: u.password ?? null });
@@ -325,12 +352,43 @@ export const backend = {
     if (backendMode === "local-dev") {
       const all = devUsers();
       const name = username ?? devMe()?.username;
+      if (name !== devMe()?.username && !canDo(devMe(), "users", "manage")) return { ok: false, error: "FORBIDDEN" };
       if (!name || !all[name]) return { ok: false, error: "NOT_FOUND" };
       all[name] = { ...all[name], platforms: uniq.length === 2 ? null : uniq };
       storage.set(DEV_USERS, all);
       return { ok: true, user: all[name] };
     }
     return rpc("gl_user_platforms_set", { p_token: token, p_username: username, p_platforms: uniq });
+  },
+
+  /* ---------- สิทธิ์แอดมินรอง + ประวัติการแก้ไข (supabase/034) ---------- */
+  /** Master ตั้งสิทธิ์รายหมวดให้แอดมินรอง · NOT_READY = ยังไม่ได้รัน 034 */
+  async setAdminPerms(username: string, perms: AdminPerms): Promise<Result<{ user: AuthUser }>> {
+    const clean = cleanPerms(perms);
+    if (backendMode === "local-dev") {
+      if (!isMasterUser(devMe())) return { ok: false, error: "FORBIDDEN" };
+      const all = devUsers(), t = all[username];
+      if (!t) return { ok: false, error: "NOT_FOUND" };
+      if (t.role !== "ADMIN" || t.admin_level !== "SUB") return { ok: false, error: "BAD_ROLE" };
+      devAudit("users", "permissions", username, { before: t.admin_perms ?? {}, after: clean });
+      all[username] = { ...t, admin_perms: clean };
+      storage.set(DEV_USERS, all);
+      return { ok: true, user: all[username] };
+    }
+    return rpc("gl_admin_perms_set", { p_token: token, p_username: username, p_perms: clean });
+  },
+
+  /** ประวัติการแก้ไขของแอดมิน (วันที่แบบ YYYY-MM-DD ตามเวลาไทย) · NOT_READY = ยังไม่ได้รัน 034 */
+  async auditList(o: { from: string; to: string; module?: AdminModule | ""; actor?: string; limit?: number }): Promise<Result<{ rows: AuditEntry[] }>> {
+    if (backendMode === "local-dev") {
+      if (!canDo(devMe(), "audit", "view")) return { ok: false, error: "FORBIDDEN" };
+      const from = Date.parse(`${o.from}T00:00:00+07:00`), to = Date.parse(`${o.to}T00:00:00+07:00`) + 86400000;
+      const rows = (storage.get<AuditEntry[]>(DEV_AUDIT) ?? [])
+        .filter((x) => { const t = Date.parse(x.at); return t >= from && t < to && (!o.module || x.module === o.module) && (!o.actor || x.actor === o.actor); })
+        .sort((a, b) => b.at.localeCompare(a.at)).slice(0, o.limit ?? 300);
+      return { ok: true, rows };
+    }
+    return rpc("gl_audit_list", { p_token: token, p_from: o.from, p_to: o.to, p_module: o.module || null, p_actor: o.actor || null, p_limit: o.limit ?? 300 });
   },
 
   /* ---------- แจ้งเตือนเข้ามือถือ (supabase/025 + Edge Function gl-notify) ---------- */
@@ -361,7 +419,7 @@ export const backend = {
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
-      if (me.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!me || !canDo(me, "live_reports", "manage")) return { ok: false, error: "FORBIDDEN" };
       if (slot.report || slot.status === "CANCELLED" || absInterval(slot)[0] > startAbs(new Date().toISOString())) return { ok: false, error: "BAD_STATUS" };
       const all = storage.get<NudgeRow[]>(DEV_NUDGES) ?? [];
       if (all.some((n) => n.schedule_id === slot.id && Date.now() - Date.parse(n.created_at) < 30 * 60000)) return { ok: false, error: "TOO_MANY" };
@@ -376,7 +434,7 @@ export const backend = {
   async reportNudges(fromDate: string): Promise<Result<{ rows: ReportNudge[] }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "live_reports", "view")) return { ok: false, error: "FORBIDDEN" };
       return { ok: true, rows: (storage.get<NudgeRow[]>(DEV_NUDGES) ?? []).filter((n) => n.slot_date >= fromDate).map(nudgeFromRow) };
     }
     const r = await rpc<{ rows: NudgeRow[] }>("gl_report_nudges_list", { p_token: token, p_from: fromDate });
@@ -396,7 +454,7 @@ export const backend = {
       if (!d) { try { const r = await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/data/schedule.json`, { cache: "no-store" }); d = r.ok ? ((await r.json()) as PublishedData) : null; } catch { d = null; } }
       const hidden = storage.get<string[]>(DEV_HIDDEN) ?? [];
       const me = devMe();
-      if (!d || me?.role === "ADMIN" || !hidden.length) return { data: valid(d), hiddenShops: hidden };
+      if (!d || canDo(me, "schedule", "view") || !hidden.length) return { data: valid(d), hiddenShops: hidden };
       const schedules = d.schedules.filter((x) => !hidden.includes(x.shopId) || x.hostId === me?.host_id);
       return { data: valid({ ...d, schedules, shops: d.shops.filter((x) => !hidden.includes(x.id) || schedules.some((y) => y.shopId === x.id)) }), hiddenShops: hidden };
     }
@@ -467,7 +525,7 @@ export const backend = {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
       const all = storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? [];
-      return { ok: true, items: all.filter((x) => me.role === "ADMIN" || x.username === me.username).map(({ image: _i, ...x }) => x) };
+      return { ok: true, items: all.filter((x) => canDo(me, "feedback", "view") || x.username === me.username).map(({ image: _i, ...x }) => x) };
     }
     return rpc("gl_feedback_list", { p_token: token });
   },
@@ -483,7 +541,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
-      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!me || !canDo(me, "feedback", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = (storage.get<DevFeedback[]>(DEV_FEEDBACK) ?? []).map((x) => x.id !== id ? x : { ...x, status, ...(reply === null ? {} : { reply, replied_by: me.username, replied_at: new Date().toISOString() }) });
       storage.set(DEV_FEEDBACK, all);
       return { ok: true };
@@ -520,10 +578,11 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (color && !/^#[0-9a-f]{6}$/i.test(color)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "users", "manage")) return { ok: false, error: "FORBIDDEN" };
       const cur = { ...((devSettings()["mc.colors"] as Record<string, string>) ?? {}) };
       if (color) cur[hostId] = color.toUpperCase(); else delete cur[hostId];
       storage.set(DEV_SETTINGS, { ...devSettings(), "mc.colors": cur });
+      devAudit("users", "mc_color", hostId, { color });
       return { ok: true, colors: cur };
     }
     const r = await rpc<{ colors: Record<string, string> }>("gl_mc_color_set", { p_token: token, p_host_id: hostId, p_color: color ?? "" });
@@ -537,8 +596,9 @@ export const backend = {
     const def = RULE_KEYS[name];
     if (!Number.isInteger(value) || value < def.min || value > def.max) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "settings", "manage")) return { ok: false, error: "FORBIDDEN" };
       storage.set(DEV_SETTINGS, { ...devSettings(), [def.key]: value });
+      devAudit("settings", "set", def.key, { value });
       return { ok: true };
     }
     return rpc("gl_settings_set", { p_token: token, p_key: def.key, p_value: value });
@@ -554,7 +614,7 @@ export const backend = {
       if (!me) return { ok: false, error: "AUTH" };
       const all = devTypes();
       const hol = (await backend.holidays()) as { ok: true; list: Holiday[] };
-      const profiles: Record<string, McProfile> = me.role === "ADMIN"
+      const profiles: Record<string, McProfile> = canDo(me, "commission", "view")
         ? Object.fromEntries(Object.values(all).map((r) => [r.host_id, toProfile(r)]))
         : me.host_id ? { [me.host_id]: toProfile(all[me.host_id]) } : {};
       return { ok: true, config: devConfig(), profiles: withHolidays(profiles, hol.list), installed: true, schedules: true, holidays: hol.list };
@@ -578,7 +638,7 @@ export const backend = {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
       const all = devHolidays().sort((a, b) => a.from.localeCompare(b.from));
-      return { ok: true, list: me.role === "ADMIN" ? all : all.filter((x) => !x.hostIds.length || (me.host_id && x.hostIds.includes(me.host_id))).map((x) => (x.hostIds.length ? { ...x, hostIds: [me.host_id!] } : x)) };
+      return { ok: true, list: canDo(me, "settings", "view") ? all : all.filter((x) => !x.hostIds.length || (me.host_id && x.hostIds.includes(me.host_id))).map((x) => (x.hostIds.length ? { ...x, hostIds: [me.host_id!] } : x)) };
     }
     const r = await rpc<{ rows: HolidayRow[] }>("gl_holidays_list", { p_token: token, p_from: null });
     if (!r.ok) return r;
@@ -591,7 +651,7 @@ export const backend = {
     const clean = { from: h.from, to: h.to, name: h.name.trim(), hostIds: [...new Set(h.hostIds)] };
     if (!validHoliday(clean)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "settings", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devHolidays();
       const saved: Holiday = { ...clean, id: h.id ?? String(Date.now()) };
       if (h.id && !all.some((x) => x.id === h.id)) return { ok: false, error: "NOT_FOUND" };
@@ -621,7 +681,7 @@ export const backend = {
     const clean = { platform: n.platform, from: n.from, to: n.to, text: n.text.trim(), color: n.color.toUpperCase(), kind: n.kind ?? "CAMPAIGN" as const };
     if (!validNote(clean)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = storage.get<ScheduleNote[]>(DEV_NOTES) ?? [];
       if (n.id && !all.some((x) => x.id === n.id)) return { ok: false, error: "NOT_FOUND" };
       const saved: ScheduleNote = { ...clean, id: n.id ?? String(Date.now()) };
@@ -639,7 +699,7 @@ export const backend = {
   async deleteScheduleNote(id: string): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       storage.set(DEV_NOTES, (storage.get<ScheduleNote[]>(DEV_NOTES) ?? []).filter((x) => x.id !== id));
       return { ok: true };
     }
@@ -650,7 +710,7 @@ export const backend = {
   async deleteHoliday(id: string): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "settings", "manage")) return { ok: false, error: "FORBIDDEN" };
       storage.set(DEV_HOLIDAYS, devHolidays().filter((x) => x.id !== id));
       return { ok: true };
     }
@@ -662,8 +722,9 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (!Object.entries(values).every(([k, v]) => validValue(k, v))) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "commission", "manage")) return { ok: false, error: "FORBIDDEN" };
       storage.set(DEV_SETTINGS, { ...devSettings(), ...values });
+      devAudit("settings", "set_many", "", values);
       return { ok: true };
     }
     return rpc("gl_settings_set_many", { p_token: token, p_values: values });
@@ -674,7 +735,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (!hostIds.length) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "commission", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devTypes();
       storage.set(DEV_COMMISSION, { ...all, ...Object.fromEntries(hostIds.map((h) => [h, { ...all[h], host_id: h, mc_type: type }])) });
       return { ok: true, count: hostIds.length };
@@ -687,7 +748,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (!hostIds.length || !validSchedule(s)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "commission", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devTypes();
       storage.set(DEV_COMMISSION, { ...all, ...Object.fromEntries(hostIds.map((h) => [h, { ...all[h], mc_type: all[h]?.mc_type ?? "INTERNAL", host_id: h, work_days: s.days, work_start: s.start, work_end: s.end }])) });
       return { ok: true, count: hostIds.length };
@@ -703,7 +764,7 @@ export const backend = {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
       const rows = Object.values(devSlotActions()).filter((a) => (a as SlotActionRow & { slot_date: string }).slot_date >= fromDate);
-      return { ok: true, dismissed: devDismissed()[me.username] ?? [], actions: rows.map((a) => actionFromRow(me.role === "ADMIN" || [a.owner_host_id, a.handover_to, a.booked_by].includes(me.host_id) ? a
+      return { ok: true, dismissed: devDismissed()[me.username] ?? [], actions: rows.map((a) => actionFromRow(canDo(me, "schedule") || canDo(me, "live_reports") || [a.owner_host_id, a.handover_to, a.booked_by].includes(me.host_id) ? a
         : { ...a, cancel_lead: null, cancelled_at: null, note: "", handover_at: null, handover_answered_at: null, updated_by: null })) };
     }
     const r = await rpc<{ rows: SlotActionRow[]; dismissed?: string[] }>("gl_slot_actions", { p_token: token, p_from: fromDate });
@@ -784,7 +845,7 @@ export const backend = {
       if (action === "ACCEPT") Object.assign(a, { handover_status: "ACCEPTED", cancel_kind: "HANDOVER", cancelled_at: a.handover_at, cancel_lead: cancelLeadOf(start - startAbs(a.handover_at!)), confirmed_at: null });
       else a.handover_status = "DECLINED";
     } else {
-      if (me.role !== "ADMIN") return fail("FORBIDDEN");
+      if (!me || !canDo(me, "live_reports", "manage")) return fail("FORBIDDEN");
       if (action === "NO_SHOW") {
         if (nowAbs < start || a.cancel_kind || devReports()[slot.id]) return fail("BAD_STATUS");
         Object.assign(a, { cancel_kind: "NO_SHOW", cancelled_at: nowIso, cancel_lead: "NO_SHOW", note });
@@ -803,7 +864,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
-      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!me || !canDo(me, "commission", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devReports();
       const ex = all[scheduleId];
       if (!ex?.bonus_claim) return { ok: false, error: "NOT_FOUND" };
@@ -820,7 +881,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "commission", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devReports();
       let count = 0;
       for (const [k, r] of Object.entries(all)) if (r.date >= fromDate && r.sales != null) { all[k] = devWithCommission(r, r, true); count++; }
@@ -873,6 +934,7 @@ export const backend = {
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
+      if (me.role === "ADMIN" && !canDo(me, "announcements", "manage")) return { ok: false, error: "FORBIDDEN" };
       const r = devSave(devAnn(), me, a, new Date().toISOString());
       if (typeof r === "string") return { ok: false, error: r };
       storage.set(DEV_ANNOUNCEMENTS, r.store);
@@ -887,6 +949,7 @@ export const backend = {
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me) return { ok: false, error: "AUTH" };
+      if (me.role === "ADMIN" && !canDo(me, "announcements", "manage")) return { ok: false, error: "FORBIDDEN" };
       const r = devArchive(devAnn(), me, a.id);
       if (r === "FORBIDDEN") return { ok: false, error: r };
       storage.set(DEV_ANNOUNCEMENTS, r);
@@ -899,7 +962,7 @@ export const backend = {
   async planGet(platform?: string, month?: string): Promise<Result<{ appFrom: string; draft: PlanDraft | null }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "view")) return { ok: false, error: "FORBIDDEN" };
       const from = String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM);
       return { ok: true, appFrom: from, draft: platform && month ? devPlans()[`${platform}|${month}`] ?? null : null };
     }
@@ -914,7 +977,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "BAD_DATA" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       storage.set(DEV_SETTINGS, { ...devSettings(), "schedule.app_from": month });
       return { ok: true, appFrom: month };
     }
@@ -927,7 +990,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
-      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!me || !canDo(me, "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
       const updatedAt = new Date().toISOString();
       storage.set(DEV_PLAN, { ...devPlans(), [`${platform}|${month}`]: { ...draft, updatedBy: me.username, updatedAt } });
@@ -941,7 +1004,7 @@ export const backend = {
   async planDiscardDraft(platform: string, month: string): Promise<Result> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       const all = devPlans(); delete all[`${platform}|${month}`]; storage.set(DEV_PLAN, all);
       return { ok: true };
     }
@@ -953,7 +1016,7 @@ export const backend = {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
-      if (me?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!me || !canDo(me, "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
       const d = await devPublishedData();
       if (!d) return { ok: false, error: "NOT_FOUND" };
@@ -990,7 +1053,7 @@ export const backend = {
   async adminPublish(data: PublishedData): Promise<Result<{ changed: boolean }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
-      if (devMe()?.role !== "ADMIN") return { ok: false, error: "FORBIDDEN" };
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
       const prev = storage.get<PublishedData>(DEV_PUBLISHED);
       storage.set(DEV_PUBLISHED, data);
       return { ok: true, changed: prev?.hash !== data.hash };
@@ -1001,9 +1064,11 @@ export const backend = {
   /** แอดมิน: ซ่อน/แสดงตารางของร้านให้พนักงาน */
   async setShopHidden(shopId: string, hidden: boolean): Promise<Result> {
     if (backendMode === "local-dev") {
+      if (!canDo(devMe(), "shops", "manage")) return { ok: false, error: "FORBIDDEN" };
       const cur = new Set(storage.get<string[]>(DEV_HIDDEN) ?? []);
       if (hidden) cur.add(shopId); else cur.delete(shopId);
       storage.set(DEV_HIDDEN, [...cur]);
+      devAudit("shops", hidden ? "hide" : "show", shopId);
       return { ok: true };
     }
     return rpc("gl_set_shop_hidden", { p_token: token, p_shop_id: shopId, p_hidden: hidden });
@@ -1030,7 +1095,7 @@ export const backend = {
       const owner = ex?.host_id ?? (payload.host_id as string);
       const handedTo = devSlotActions()[payload.schedule_id as string];
       const isReplacement = (handedTo?.handover_status === "ACCEPTED" && handedTo.handover_to === me.host_id) || (handedTo?.cancel_kind === "CANCEL" && !!me.host_id && handedTo.booked_by === me.host_id);
-      if (!(me.role === "ADMIN" || me.host_id === owner || (ex && me.host_id === ex.live_host_id) || isReplacement)) return { ok: false, error: "FORBIDDEN" };
+      if (!(canDo(me, "live_reports", "manage") || me.host_id === owner || (ex && me.host_id === ex.live_host_id) || isReplacement)) return { ok: false, error: "FORBIDDEN" };
       const live = (payload.live_host_id as string) || ex?.live_host_id || owner;
       // supabase/032: แอดมินที่ไม่ได้ไลฟ์รอบนี้ไม่ส่งยอด = คงยอดเดิมของ MC
       const blind = me.role === "ADMIN" && (me.host_id ?? "") !== live;
@@ -1041,7 +1106,7 @@ export const backend = {
       // ค่าคอมพิเศษ: เหมือน gl_report_save ใน supabase/015
       const claim = !!payload.bonus_claim && bonusEligible({ platform: row.platform, startTime: row.start_time, endTime: row.end_time }, devConfig());
       row.bonus_claim = claim;
-      row.bonus_status = !claim ? null : me.role === "ADMIN" ? "APPROVED" : ex?.bonus_claim ? (ex.bonus_status ?? "PENDING") : "PENDING";
+      row.bonus_status = !claim ? null : canDo(me, "commission", "manage") ? "APPROVED" : ex?.bonus_claim ? (ex.bonus_status ?? "PENDING") : "PENDING";
       const saved = devWithCommission(row, ex);
       storage.set(DEV_REPORTS, { ...all, [row.schedule_id]: saved });
       return { ok: true, report: fromRow(devReportView(saved, me)) };

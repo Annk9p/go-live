@@ -4,6 +4,7 @@ import { useState } from "react";
 import { backend, errorText, type Account } from "@/lib/backend";
 import type { Member } from "@/lib/types";
 import { Button, Field, Modal, Toggle, useToast } from "./ui";
+import { useStore } from "@/lib/store";
 import type { PlatformCode } from "@/lib/types";
 import { ALL_PLATFORMS, enabledPlatforms, togglePlatform } from "@/lib/mc-platforms";
 
@@ -64,6 +65,8 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const self = account?.username === selfUsername;
+  const { isMaster } = useStore();   // supabase/034: ตั้ง/ถอดสิทธิ์ Admin ได้เฉพาะแอดมินหลัก (ฐานข้อมูลตรวจซ้ำ)
+  const roleLocked = self || !isMaster;
   // แพลตฟอร์มที่ไลฟ์ (supabase/023) · ค่าเริ่มต้นที่แอดมินตั้ง · MC เปลี่ยนเองได้ภายหลังที่หน้าโปรไฟล์
   const isHostAcc = member.id !== "mem_admin" && member.isHost;
   const startPf = enabledPlatforms(account?.platforms);
@@ -92,8 +95,8 @@ export function AccountModal({ member, account, taken, selfUsername, onClose, on
         <input id="a-user" className="ox-control" value={username} disabled={!isNew} autoCapitalize="none" spellCheck={false} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ""))} />
       </Field>
       <Field label="ชื่อที่แสดง" htmlFor="a-name"><input id="a-name" className="ox-control" value={displayName} onChange={(e) => setDisplayName(e.target.value)} /></Field>
-      <Field label="สิทธิ์" htmlFor="a-role" help={self ? "ลดสิทธิ์บัญชีของตัวเองไม่ได้" : "Admin = จัดการระบบ เห็นยอดขายทุกคน · MC = ดูตาราง บันทึก/ดูยอดของตัวเอง"}>
-        <select id="a-role" className="ox-control" value={role} disabled={self} onChange={(e) => setRole(e.target.value as "ADMIN" | "EMPLOYEE")}>
+      <Field label="สิทธิ์" htmlFor="a-role" help={self ? "ลดสิทธิ์บัญชีของตัวเองไม่ได้" : !isMaster ? "ตั้งหรือถอดสิทธิ์ Admin ได้เฉพาะแอดมินหลัก" : "Admin = จัดการระบบ (แอดมินรองตั้งสิทธิ์รายหมวดได้ที่ปุ่ม “สิทธิ์”) · MC = ดูตาราง บันทึก/ดูยอดของตัวเอง"}>
+        <select id="a-role" className="ox-control" value={role} disabled={roleLocked} onChange={(e) => setRole(e.target.value as "ADMIN" | "EMPLOYEE")}>
           <option value="EMPLOYEE">MC</option><option value="ADMIN">Admin</option>
         </select>
       </Field>

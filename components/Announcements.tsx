@@ -60,7 +60,8 @@ export function AnnouncementCard({ a, onOpen }: { a: Announcement; onOpen(): voi
 /** หน้าต่างอ่านประกาศ — เปิดแล้วบันทึกว่า "อ่านแล้ว" เท่านั้น ต้องกดปุ่มรับทราบเอง */
 export function AnnouncementModal({ a, onClose, onChanged }: { a: Announcement; onClose(): void; onChanged(): void }) {
   const { t } = useLang();
-  const { isAdmin } = useStore();
+  const { isAdmin: isAdminMode, can } = useStore();
+  const isAdmin = isAdminMode && can("announcements", "manage");
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!a.read_at) void backend.readAnnouncement(a.id); }, [a.id, a.read_at]);

@@ -13,11 +13,12 @@ import { Download, Edit, Plus, Refresh, Sheet, Trash, Undo, Import } from "@/com
 type Tab = "sheet" | "manual" | "sync" | "history" | "errors";
 
 export default function ImportPage() {
-  return <AdminOnly><Suspense fallback={<div className="ox-skeleton" style={{ height: 400 }} />}><ImportInner /></Suspense></AdminOnly>;
+  return <AdminOnly module="schedule"><Suspense fallback={<div className="ox-skeleton" style={{ height: 400 }} />}><ImportInner /></Suspense></AdminOnly>;
 }
 
 function ImportInner() {
-  const { db: db0 } = useStore();
+  const { db: db0, can } = useStore();
+  const ro = !can("schedule", "manage");   // supabase/034: ดูได้อย่างเดียว = ปิดปุ่มนำเข้า/ซิงก์/Rollback (แท็บยังเปลี่ยนได้)
   const [tab, setTab] = useState<Tab>(db0.published ? "sheet" : "manual");
   const [errBatch, setErrBatch] = useState<string | null>(null);
   const { db } = useStore();
@@ -34,12 +35,14 @@ function ImportInner() {
         { value: "history", label: "ประวัติการนำเข้า" },
         { value: "errors", label: "Error Log" },
       ]} />
+      <fieldset className="ls-perm-scope" disabled={ro}>
       {tab === "sheet" && <SheetSync />}
       {tab === "manual" && db.published && <div className="ox-alert ox-alert--warning">ข้อมูลกลางมาจาก Google Sheets อัตโนมัติ — การนำเข้าด้วยตนเองในหน้านี้มีผลเฉพาะเบราว์เซอร์นี้ และจะถูกแทนที่เมื่อเปิดเว็บครั้งถัดไป ใช้สำหรับทดลองตรวจไฟล์เท่านั้น</div>}
       {tab === "manual" && <ManualImport />}
       {tab === "sync" && <SyncSources />}
       {tab === "history" && <History onErrors={(id) => { setErrBatch(id); setTab("errors"); }} />}
       {tab === "errors" && <ErrorLog batchId={errBatch} onClear={() => setErrBatch(null)} />}
+      </fieldset>
     </>
   );
 }

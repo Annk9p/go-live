@@ -38,7 +38,8 @@ function classify(s: Schedule, nowAbs: number): Row {
 }
 
 export function LiveReportAdmin({ month, platform }: { month: string; platform: PlatformCode | "ALL" }) {
-  const { db, membersById, shopsById, reportsState } = useStore();
+  const { db, membersById, shopsById, reportsState, can } = useStore();
+  const canManage = can("live_reports", "manage");   // supabase/034: ดูได้อย่างเดียว = ไม่มีปุ่มเตือน/บันทึกแทน/ขาดไลฟ์
   const toast = useToast();
   const [nowAbs] = useState(() => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes());
   const [tab, setTab] = useState<Tab>("WAITING");
@@ -121,7 +122,7 @@ export function LiveReportAdmin({ month, platform }: { month: string; platform: 
               {rows.slice(0, 300).map(({ s, tab: t, label, tone }) => {
                 const r = s.report;
                 const nudge = lastNudge.get(s.id);
-                const canAct = t === "WAITING" || (t === "MISSED" && s.action?.cancelKind !== "NO_SHOW");
+                const canAct = canManage && (t === "WAITING" || (t === "MISSED" && s.action?.cancelKind !== "NO_SHOW"));
                 return (
                   <tr key={s.id} className={`is-${tone}`}>
                     <td><button type="button" className="ls-radmin__open ox-num" onClick={() => setOpen(s.id)}>{fmtD(s.date)} {s.startTime}–{s.endTime}</button></td>

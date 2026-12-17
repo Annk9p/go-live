@@ -8,7 +8,10 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Calendar, CalendarWeek, Check, Cog, Group, Sync, Time, X } from "@/components/icons";
 import { useStore } from "@/lib/store";
 import { fmtTs } from "@/lib/time";
-import { AdminOnly } from "@/components/AdminOnly";
+import { AdminOnly, ViewOnlyNote } from "@/components/AdminOnly";
+import { AuditTab } from "@/components/AuditLogView";
+import { SETTINGS_TAB_MODULE } from "@/lib/permissions";
+import { History } from "@/components/icons";
 import { Button, Field, PageHead, Toggle, useAction, useToast } from "@/components/ui";
 import { useReportRules } from "@/components/LiveReport";
 import { CommissionTab, HolidaysTab } from "@/components/CommissionSettings";
@@ -17,7 +20,7 @@ import { SaveBar, SettingsBox, SettingsPanel, WalletIcon } from "@/components/Se
 import { backend, errorText, RULE_KEYS } from "@/lib/backend";
 import { fmtMin, requiredMinutes, type ReportRules } from "@/lib/live-report";
 
-type TabId = "sync" | "visibility" | "display" | "rules" | "holidays" | "commission";
+type TabId = "sync" | "visibility" | "display" | "rules" | "holidays" | "commission" | "history";
 const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
   { id: "sync", label: "การซิงก์ข้อมูล", icon: <Sync size={20} /> },
   { id: "visibility", label: "สิทธิ์การมองเห็นของ MC", icon: <Group size={20} /> },
@@ -25,27 +28,31 @@ const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
   { id: "rules", label: "กติกาไลฟ์", icon: <Time size={20} /> },
   { id: "holidays", label: "วันหยุด", icon: <CalendarWeek size={20} /> },
   { id: "commission", label: "ค่าคอมมิชชัน MC", icon: <WalletIcon size={20} /> },
+  { id: "history", label: "ประวัติการแก้ไข", icon: <History size={20} /> },
 ];
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 const LEAVE_MSG = "มีการแก้ไขที่ยังไม่ได้บันทึก — ออกจากหน้านี้และทิ้งการแก้ไข?";
 const hh = (h: number) => `${String(h).padStart(2, "0")}:00`;
 
 export default function SettingsPage() {
-  return <AdminOnly><Settings /></AdminOnly>;
+  return <AdminOnly anyOf={["schedule", "settings", "commission", "audit"]}><Settings /></AdminOnly>;
 }
 
 function Settings() {
-  const [tab, setTab] = useState<TabId>("sync");
+  // supabase/034: แสดงเฉพาะแท็บที่มีสิทธิ์ดู · ดูได้อย่างเดียว = ปิดช่องกรอก/ปุ่มบันทึกในแท็บนั้น
+  const { can } = useStore();
+  const tabs = TABS.filter((t) => can(SETTINGS_TAB_MODULE[t.id], "view"));
+  const [tab, setTab] = useState<TabId>(() => tabs[0]?.id ?? "sync");
   const [dirty, setDirty] = useState(false);
   const onDirty = useCallback((d: boolean) => setDirty(d), []);
 
   // เปิดแท็บตาม #hash (ลิงก์ตรง / รีเฟรชแล้วอยู่แท็บเดิม)
   useEffect(() => {
-    const read = () => { const h = window.location.hash.slice(1); if (isTab(h)) setTab(h); };
+    const read = () => { const h = window.location.hash.slice(1); if (isTab(h) && tabs.some((t) => t.id === h)) setTab(h); };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+  }, [tabs.map((t) => t.id).join()]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // มีค่าที่ยังไม่บันทึก: เตือนตอนปิด/รีเฟรชหน้า และตอนกดลิงก์ไปหน้าอื่นในแอป
   useEffect(() => {
@@ -73,20 +80,24 @@ function Settings() {
     <>
       <PageHead icon={<Cog />} title="ตั้งค่าระบบ" desc="การซิงก์ สิทธิ์การมองเห็น การแสดงผล และกติกาการใช้งาน" />
       <nav className="ls-set-tabs" role="tablist" aria-label="หมวดการตั้งค่า">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`ls-set-tab${tab === t.id ? " is-active" : ""}`} onClick={() => go(t.id)}>
             {t.icon}<span>{t.label}</span>
             {dirty && tab === t.id && <span className="ls-set-dot" title="ยังไม่ได้บันทึก" aria-label="ยังไม่ได้บันทึก" />}
           </button>
         ))}
       </nav>
-      {tab === "sync" && <SyncTab onDirty={onDirty} />}
-      {tab === "visibility" && <VisibilityTab />}
-      {tab === "display" && <DisplayTab onDirty={onDirty} />}
-      {tab === "rules" && <RulesTab onDirty={onDirty} />}
-      {tab === "holidays" && <HolidaysTab />}
-      {tab === "commission" && <CommissionTab onDirty={onDirty} />}
-      <AuditLog />
+      {tab !== "history" && !can(SETTINGS_TAB_MODULE[tab], "manage") && <ViewOnlyNote module={SETTINGS_TAB_MODULE[tab]} />}
+      <fieldset className="ls-perm-scope" disabled={tab !== "history" && !can(SETTINGS_TAB_MODULE[tab], "manage")}>
+        {tab === "sync" && <SyncTab onDirty={onDirty} />}
+        {tab === "visibility" && <VisibilityTab />}
+        {tab === "display" && <DisplayTab onDirty={onDirty} />}
+        {tab === "rules" && <RulesTab onDirty={onDirty} />}
+        {tab === "holidays" && <HolidaysTab />}
+        {tab === "commission" && <CommissionTab onDirty={onDirty} />}
+      </fieldset>
+      {tab === "history" && <AuditTab />}
+      {tab !== "history" && <AuditLog />}
     </>
   );
 }

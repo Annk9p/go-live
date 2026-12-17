@@ -13,7 +13,9 @@ import { Avatar, Button, EmptyState, Modal, PageHead, Segment, useToast } from "
 type Filter = "OPEN" | FeedbackStatus | "ALL";
 
 export default function FeedbackPage() {
-  const { isAdmin, membersById } = useStore();
+  const { isAdmin: isAdminMode, membersById, can } = useStore();
+  // supabase/034: ไม่มีสิทธิ์หมวดแจ้งปัญหา = เห็นเฉพาะของตัวเองเหมือนพนักงาน · ดูได้อย่างเดียว = ตอบ/เปลี่ยนสถานะไม่ได้
+  const isAdmin = isAdminMode && can("feedback");
   const { open, sentAt, reloadCount } = useFeedback();
   const [items, setItems] = useState<FeedbackItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export default function FeedbackPage() {
       )}
       <div className="ls-fb-list">
         {shown.map((x) => (
-          <FeedbackCard key={x.id} item={x} admin={isAdmin} color={(x.host_id && membersById.get(x.host_id)?.color) || "#8e8e93"}
+          <FeedbackCard key={x.id} item={x} admin={isAdmin} canReply={can("feedback", "manage")} color={(x.host_id && membersById.get(x.host_id)?.color) || "#8e8e93"}
             onChanged={(n) => { setItems((cur) => cur?.map((y) => (y.id === n.id ? n : y)) ?? null); reloadCount(); }} />
         ))}
       </div>
@@ -69,7 +71,7 @@ export default function FeedbackPage() {
   );
 }
 
-function FeedbackCard({ item: x, admin, color, onChanged }: { item: FeedbackItem; admin: boolean; color: string; onChanged: (x: FeedbackItem) => void }) {
+function FeedbackCard({ item: x, admin, canReply = admin, color, onChanged }: { item: FeedbackItem; admin: boolean; canReply?: boolean; color: string; onChanged: (x: FeedbackItem) => void }) {
   const toast = useToast();
   const [reply, setReply] = useState(x.reply);
   const [busy, setBusy] = useState(false);
@@ -115,7 +117,10 @@ function FeedbackCard({ item: x, admin, color, onChanged }: { item: FeedbackItem
       {!admin && x.reply && (
         <div className="ls-fb-reply"><div className="ox-xs ox-muted">คำตอบจากผู้ดูแลระบบ{x.replied_at ? ` · ${fmtTs(x.replied_at)}` : ""}</div><p>{x.reply}</p></div>
       )}
-      {admin && (
+      {admin && !canReply && x.reply && (
+        <div className="ls-fb-reply"><div className="ox-xs ox-muted">คำตอบจากผู้ดูแลระบบ{x.replied_at ? ` · ${fmtTs(x.replied_at)}` : ""}</div><p>{x.reply}</p></div>
+      )}
+      {admin && canReply && (
         <div className="ls-fb-admin">
           <textarea className="ox-control" rows={2} maxLength={2000} placeholder="ตอบกลับผู้ส่ง (ผู้ส่งเห็นข้อความนี้)" value={reply} onChange={(e) => setReply(e.target.value)} aria-label="ตอบกลับ" />
           <div className="ls-fb-admin__actions">

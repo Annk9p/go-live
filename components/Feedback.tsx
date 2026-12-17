@@ -102,7 +102,8 @@ const FeedbackCtx = createContext<Ctx>({ open: () => {}, newCount: 0, reloadCoun
 export const useFeedback = () => useContext(FeedbackCtx);
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
-  const { isAdmin } = useStore();
+  const { isAdmin: isAdminMode, can } = useStore();
+  const isAdmin = isAdminMode && can("feedback");
   const [kind, setKind] = useState<FeedbackKind | null>(null);
   const [newCount, setNewCount] = useState(0);
   const [sentAt, setSentAt] = useState(0);

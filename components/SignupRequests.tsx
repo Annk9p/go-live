@@ -15,6 +15,7 @@ const norm = (s: string) => s.trim().toLowerCase();
 
 /** ส่วน "คำขอสร้างบัญชี" ในหน้าจัดการพนักงาน · freeHosts = MC ที่ยังไม่มีบัญชี */
 export function SignupRequestsPanel({ freeHosts, onChanged }: { freeHosts: Member[]; onChanged: () => void }) {
+  const canManage = useStore().can("users", "manage");   // supabase/034: ดูได้อย่างเดียว = ไม่มีปุ่มอนุมัติ/ปฏิเสธ
   const [list, setList] = useState<SignupRequest[] | null>(null);
   const [state, setState] = useState<"ok" | "not-ready" | "error">("ok");
   const [approve, setApprove] = useState<SignupRequest | null>(null);
@@ -50,10 +51,10 @@ export function SignupRequestsPanel({ freeHosts, onChanged }: { freeHosts: Membe
               {r.note && <p className="ls-signup__note">“{r.note}”</p>}
               <small className="ox-muted ox-num">ขอเมื่อ {fmtTs(r.created_at)}{r.username_taken ? " · ชื่อผู้ใช้นี้มีบัญชีแล้ว" : ""}</small>
             </div>
-            <div className="ls-signup__act">
+            {canManage && <div className="ls-signup__act">
               <Button size="sm" variant="primary" disabled={r.username_taken} onClick={() => setApprove(r)}>อนุมัติ</Button>
               <Button size="sm" onClick={() => setReject(r)}>ปฏิเสธ</Button>
-            </div>
+            </div>}
           </li>
         ))}
       </ul>
@@ -79,6 +80,7 @@ export function SignupRequestsPanel({ freeHosts, onChanged }: { freeHosts: Membe
 
 function ApproveModal({ r, freeHosts, onClose, onDone }: { r: SignupRequest; freeHosts: Member[]; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
+  const { isMaster } = useStore();   // supabase/034: อนุมัติเป็นแอดมินได้เฉพาะแอดมินหลัก
   // เดา MC จากชื่อที่กรอก (ชื่อเล่น/ชื่อจริงตรงกัน) — แอดมินเปลี่ยนได้
   const guess = useMemo(() => {
     const words = [r.display_name, r.username, r.note].join(" ").toLowerCase();
@@ -107,7 +109,7 @@ function ApproveModal({ r, freeHosts, onClose, onDone }: { r: SignupRequest; fre
       <Field label="สิทธิ์" htmlFor="su-role">
         <select id="su-role" className="ox-control" value={role} onChange={(e) => { setRole(e.target.value as "EMPLOYEE" | "ADMIN"); setErr(null); }}>
           <option value="EMPLOYEE">MC (พนักงาน)</option>
-          <option value="ADMIN">Admin</option>
+          <option value="ADMIN" disabled={!isMaster}>Admin{isMaster ? "" : " (เฉพาะแอดมินหลัก)"}</option>
         </select>
       </Field>
       <Field label={role === "EMPLOYEE" ? "ผูกกับ MC ในตาราง" : "ผูกกับ MC ในตาราง (ไม่บังคับ)"} required={role === "EMPLOYEE"} htmlFor="su-host"
@@ -150,7 +152,8 @@ function RejectModal({ r, onClose, onDone }: { r: SignupRequest; onClose: () => 
 const NOTICE_KEY = "live-schedule:signup-notice";
 /** แจ้งแอดมินเมื่อเปิดแอปแล้วมีคำขอรออนุมัติ (ครั้งเดียวต่อแท็บ ต่อจำนวนที่ค้าง) */
 export function SignupNotice() {
-  const { isAdmin } = useStore();
+  const { isAdmin: isAdminMode, can } = useStore();
+  const isAdmin = isAdminMode && can("users", "manage");   // แจ้งเฉพาะคนที่อนุมัติได้
   const onMembers = (usePathname() ?? "").replace(/\/$/, "").endsWith("/admin/members");   // หน้าที่มีรายการคำขออยู่แล้ว
   const [n, setN] = useState(0);
   useEffect(() => {
