@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyReports, canRecord, countedMinutes, fromRow, needsReport, requiredMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRow } from "../lib/live-report.ts";
+import { applyReports, canRecord, liveHostOf, countedMinutes, fromRow, needsReport, requiredMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRow } from "../lib/live-report.ts";
 import { detectConflicts } from "../lib/conflicts.ts";
 import { dayIndex } from "../lib/time.ts";
 
@@ -32,6 +32,19 @@ test("report: สิทธิ์บันทึก = แอดมิน / เจ
   assert.equal(canRecord({ id: "h2", role: "EMPLOYEE" }, "h1"), false);
   assert.equal(canRecord({ id: "h2", role: "EMPLOYEE" }, "h1", { liveHostId: "h2" }), true);
   assert.equal(canRecord({ id: "x", role: "ADMIN" }, "h1"), true);
+  // รับไลฟ์แทน (กดรับคำขอ / จอง Slot ว่าง) ก่อนมีบันทึก
+  assert.equal(canRecord({ id: "h3", role: "EMPLOYEE" }, "h1", null, "h3"), true);
+  assert.equal(canRecord({ id: "h4", role: "EMPLOYEE" }, "h1", null, "h3"), false);
+});
+
+test("report: คนไลฟ์จริง = คนรับไลฟ์แทน → ตามบันทึก → เจ้าของรอบ", () => {
+  const base = { hostId: "h3", origHostId: "h1" };
+  const accepted = { cancelKind: "HANDOVER", handoverStatus: "ACCEPTED", handoverTo: "h3", handoverToName: "C" } as never;
+  assert.equal(liveHostOf({ ...base, action: accepted }), "h3");
+  // บันทึกเก่าที่ลงชื่อเจ้าของเดิมผิด → บันทึกใหม่เป็นคนรับแทน
+  assert.equal(liveHostOf({ ...base, action: accepted, report: { liveHostId: "h1" } as never }), "h3");
+  assert.equal(liveHostOf({ hostId: "h1", report: { liveHostId: "h2" } as never }), "h2");
+  assert.equal(liveHostOf({ hostId: "h1" }), "h1");
 });
 
 test("report: ตรวจฟอร์ม", () => {

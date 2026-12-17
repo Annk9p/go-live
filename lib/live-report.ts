@@ -2,6 +2,7 @@
 // 1 รอบไลฟ์ (Schedule ID) = 1 บันทึก · MC เจ้าของรอบ / คนที่รับไลฟ์แทน / แอดมิน แก้ได้
 import type { Member, PlatformCode, Schedule } from "./types.ts";
 import { absInterval, dayIndex, toMinutes } from "./time.ts";
+import { coverOf } from "./slot-actions.ts";
 
 export type ReportStatus = "DONE" | "PARTIAL" | "RELIVE" | "CANCELLED" | "HANDOVER";
 
@@ -164,10 +165,14 @@ const hhmm = (abs: number) => { const m = ((abs % 1440) + 1440) % 1440; return `
 /** นาที → "1 ชม. 50 นาที" */
 export const fmtMin = (min: number) => { const h = Math.floor(min / 60), m = min % 60; return h && m ? `${h} ชม. ${m} นาที` : h ? `${h} ชม.` : `${m} นาที`; };
 
-/** สิทธิ์บันทึก: แอดมิน · MC เจ้าของรอบ · คนที่รับไลฟ์แทน (ตามบันทึกล่าสุด) — ฝั่งเซิร์ฟเวอร์ตรวจซ้ำพร้อม PIN */
-export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, report?: Pick<LiveReport, "liveHostId"> | null) {
-  return me.role === "ADMIN" || me.id === ownerHostId || (!!report && me.id === report.liveHostId);
+/** สิทธิ์บันทึก: แอดมิน · MC เจ้าของรอบ · คนที่รับไลฟ์แทน (กดรับคำขอ/จอง Slot ว่าง หรือตามบันทึกล่าสุด) — ไม่จำกัดวันย้อนหลัง · ฐานข้อมูลตรวจซ้ำ */
+export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, report?: Pick<LiveReport, "liveHostId"> | null, coverId?: string | null) {
+  return me.role === "ADMIN" || me.id === ownerHostId || (!!report && me.id === report.liveHostId) || (!!coverId && me.id === coverId);
 }
+
+/** คนที่ไลฟ์รอบนี้จริง: คนที่รับไลฟ์แทน/จอง Slot (ตามการกระทำล่าสุด) → ตามบันทึก → เจ้าของรอบ */
+export const liveHostOf = (s: Pick<Schedule, "action" | "report" | "hostId" | "origHostId">) =>
+  coverOf(s.action)?.id ?? s.report?.liveHostId ?? ownerOf(s);
 
 /** รอบที่จบแล้วแต่ยังไม่มีบันทึก (ไม่นับรอบก่อน MC เริ่มใช้แอป) */
 export const needsReport = (s: Schedule, nowAbs: number) => !s.report && !s.beforeStart && s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs;
@@ -213,7 +218,7 @@ export function applyReports(schedules: Schedule[], reports: Map<string, LiveRep
 }
 
 /** เจ้าของรอบตามชีต (ก่อนส่งต่อ) */
-export const ownerOf = (s: Schedule) => s.origHostId ?? s.hostId;
+export const ownerOf = (s: Pick<Schedule, "hostId" | "origHostId">) => s.origHostId ?? s.hostId;
 
 /* ---------- แปลงแถวจากฐานข้อมูล (snake_case) ---------- */
 export interface ReportRow {

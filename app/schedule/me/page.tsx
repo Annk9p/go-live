@@ -50,9 +50,8 @@ function MyPage() {
       return { date: d, count: l.length, minutes: l.reduce((a, s) => a + durationMinutes(s), 0) };
     });
     const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs).length;
-    // รอบที่จบแล้วใน 7 วันล่าสุดแต่ยังไม่บันทึกยอด (เรียงล่าสุดก่อน)
-    const weekAgo = addDays(now.today, -7);
-    const pending = reportsState === "ready" ? mine.filter((s) => s.date >= weekAgo && needsReport(s, nowAbs)).reverse() : [];
+    // รอบที่จบแล้วแต่ยังไม่บันทึกยอด ไม่จำกัดวันย้อนหลัง (เรียงล่าสุดก่อน)
+    const pending = reportsState === "ready" ? mine.filter((s) => needsReport(s, nowAbs)).reverse() : [];
     return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekMin, next, upcoming, pending };
   }, [mine, now, reportsState]);
 
@@ -135,7 +134,7 @@ function MyPage() {
 
           {view.pending.length > 0 && (
             <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
-              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย (7 วันล่าสุด)</span>
+              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย</span>
               <button type="button" className="ox-btn ox-btn--primary ox-btn--sm" onClick={() => { setEditFirst(true); setDetail(view.pending[0].id); }}>
                 บันทึกรอบ {fmtD(view.pending[0].date)} {view.pending[0].startTime}
               </button>

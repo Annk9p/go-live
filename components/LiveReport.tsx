@@ -7,7 +7,8 @@ import { storage } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
-import { canRecord, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
+import { coverOf } from "@/lib/slot-actions";
+import { canRecord, liveHostOf, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
 import { holidayDates, type Holiday } from "@/lib/holidays";
 import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, inWorkHoursFor, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
@@ -171,9 +172,12 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
     ? inWorkHoursFor(c.typeOf(liveHost), s.date, s.startTime, c.scheduleOf(liveHost))
     : r?.commissionInHours === true;
   // supabase/034: แอดมินบันทึกแทนได้เมื่อมีสิทธิ์จัดการผลไลฟ์ (รอบที่ตัวเองเป็น MC ยังบันทึกได้เสมอ)
-  const allowed = me.role === "ADMIN" && !can("live_reports", "manage") ? canRecord({ ...me, role: "EMPLOYEE" }, ownerOf(s), r) : canRecord(me, ownerOf(s), r);
+  // คนที่รับไลฟ์แทน (กดรับคำขอ / จอง Slot ว่าง) บันทึกได้ด้วย
+  const cover = coverOf(s.action)?.id;
+  const allowed = me.role === "ADMIN" && !can("live_reports", "manage") ? canRecord({ ...me, role: "EMPLOYEE" }, ownerOf(s), r, cover) : canRecord(me, ownerOf(s), r, cover);
   const nowAbs = nowAbsMin();
   const started = absInterval(s)[0] <= nowAbs;
+  const ended = absInterval(s)[1] <= nowAbs;
 
   if (reportsState === "off") return me.role === "ADMIN" ? <p className="ox-xs ox-muted">ยังไม่ได้เชื่อมต่อฐานข้อมูลสำหรับบันทึกยอดขาย</p> : null;
   // รอบของคนอื่น (ที่เราไม่มีสิทธิ์บันทึก) ไม่ต้องเห็นสถานะ/ผลการไลฟ์
@@ -187,7 +191,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       {reportsState === "error" && <p className="ox-xs ox-muted">โหลดบันทึกล่าสุดไม่ได้ — ข้อมูลอาจไม่ใช่ล่าสุด</p>}
       {!r ? (
         <p className="ox-muted ls-report__empty">
-          {needsReport(s, nowAbs) ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — บันทึกยอดได้เมื่อจบรอบ" : "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ"}
+          {ended ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — บันทึกยอดได้เมื่อจบรอบ" : "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ"}
         </p>
       ) : (
         <dl className="ls-report__kv">
@@ -243,8 +247,8 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const nowAbs = useMemo(nowAbsMin, []);
   const started = absInterval(s)[0] <= nowAbs;
   const owner = ownerOf(s);
-  // คนที่ไลฟ์ = MC ของรอบตามชีต (บันทึกเก่าที่เคยส่งต่อยังคงคนเดิมไว้)
-  const liveHostId = s.report?.liveHostId ?? owner;
+  // คนที่ไลฟ์ = คนที่รับไลฟ์แทน/จอง Slot ว่าง (ถ้ามี) → ตามบันทึกเดิม → MC ของรอบตามชีต
+  const liveHostId = liveHostOf(s);
   const [v, setV] = useState<ReportInput>(() => {
     const x = initialInput(s, nowAbs);
     return isLived(x.status) ? x : { ...x, status: "DONE" };
