@@ -13,6 +13,7 @@ import { MySalesCard } from "@/components/LiveReport";
 import { MCHomeMobile } from "@/components/MCHomeMobile";
 import { ScheduleHub } from "@/components/ScheduleHub";
 import { useMobileNavMode } from "@/components/MobileNavMode";
+import { DrillModal, drillProps, type Drill } from "@/components/Drill";
 import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -35,6 +36,7 @@ function MyPage() {
   useEffect(() => { const f = () => setNow({ today: todayBangkok(), min: nowBangkokMinutes() }); f(); const id = setInterval(f, 60_000); return () => clearInterval(id); }, []);
   const [detail, setDetail] = useState<string | null>(null);
   const [editFirst, setEditFirst] = useState(false);
+  const [drill, setDrill] = useState<Drill | null>(null);
 
   const mine = useMemo(() => db.schedules.filter((s) => s.hostId === me.id).sort((a, b) => absInterval(a)[0] - absInterval(b)[0]), [db.schedules, me.id]);
   const view = useMemo(() => {
@@ -43,7 +45,8 @@ function MyPage() {
     const nowAbs = dayIndex(now.today) * 1440 + now.min;
     const todayList = mine.filter((s) => s.date === now.today);
     const weekStart = startOfWeek(now.today), weekEnd = addDays(weekStart, 7);
-    const weekMin = live.filter((s) => s.date >= weekStart && s.date < weekEnd).reduce((a, s) => a + durationMinutes(s), 0);
+    const weekList = live.filter((s) => s.date >= weekStart && s.date < weekEnd);
+    const weekMin = weekList.reduce((a, s) => a + durationMinutes(s), 0);
     const next = live.find((s) => absInterval(s)[1] > nowAbs);
     const upcoming = Array.from({ length: 6 }, (_, i) => addDays(now.today, i + 1)).map((d) => {
       const l = live.filter((s) => s.date === d);
@@ -52,7 +55,7 @@ function MyPage() {
     const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs).length;
     // รอบที่จบแล้วแต่ยังไม่บันทึกยอด ไม่จำกัดวันย้อนหลัง (เรียงล่าสุดก่อน)
     const pending = reportsState === "ready" ? mine.filter((s) => needsReport(s, nowAbs)).reverse() : [];
-    return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekMin, next, upcoming, pending };
+    return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekList, weekStart, weekMin, next, upcoming, pending };
   }, [mine, now, reportsState]);
 
   const name = me.nickname || me.name;
@@ -73,7 +76,13 @@ function MyPage() {
       ) : (
         <>
           <div className="ls-hello-kpis">
-            <div className={`ox-kpi${view.todayLive ? " is-highlight" : ""}`}>
+            <div className={`ox-kpi${view.todayLive ? " is-highlight" : ""}`} {...drillProps(() => setDrill({
+              title: "ไลฟ์วันนี้", note: fmtLong(now!.today), empty: "ไม่มีไลฟ์วันนี้",
+              items: view.todayList.filter((s) => s.status !== "CANCELLED").map((s) => {
+                const [a, b] = absInterval(s);
+                return { s, chip: b <= view.nowAbs ? { label: "เสร็จแล้ว", color: "#16A34A" } : a <= view.nowAbs ? { label: "กำลังไลฟ์", color: "#E1122D" } : { label: "รอเริ่ม", color: "#64748B" } };
+              }),
+            }), "ไลฟ์วันนี้")}>
               <div className="ox-kpi__label"><Video size={18} className="ls-kpi-ico is-live" />ไลฟ์วันนี้</div>
               <div className="ox-kpi__value">{view.todayLive}</div>
               <div className="ox-kpi__delta">{view.todayLive
@@ -83,12 +92,15 @@ function MyPage() {
                   </span>
                 : "ไม่มีไลฟ์วันนี้"}</div>
             </div>
-            <div className="ox-kpi">
+            <div className="ox-kpi" {...drillProps(() => setDrill({
+              title: "ชั่วโมงไลฟ์สัปดาห์นี้", note: `${fmtD(view.weekStart)} – ${fmtD(addDays(view.weekStart, 6))} (จ.–อา.)`, empty: "ไม่มีไลฟ์สัปดาห์นี้",
+              items: view.weekList.map((s) => ({ s })),
+            }), "ชั่วโมงไลฟ์สัปดาห์นี้")}>
               <div className="ox-kpi__label"><Time size={18} className="ls-kpi-ico" />ชั่วโมงไลฟ์</div>
               <div className="ox-kpi__value ox-num" title={fmtHours(view.weekMin)}>{(view.weekMin / 60).toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}<small className="ls-unit"> ชม.</small></div>
               <div className="ox-kpi__delta">สัปดาห์นี้ (จ.–อา.)</div>
             </div>
-            <div className="ox-kpi">
+            <div className="ox-kpi" {...(view.next ? drillProps(() => setDetail(view.next!.id), "ไลฟ์ถัดไป") : {})}>
               <div className="ox-kpi__label"><CalendarIco size={18} className="ls-kpi-ico" />{view.next && absInterval(view.next)[0] <= view.nowAbs ? "กำลังไลฟ์" : "ไลฟ์ถัดไป"}</div>
               <div className="ox-kpi__value">{view.next ? view.next.startTime : "—"}</div>
               <div className="ox-kpi__delta ls-next-shop">
@@ -165,6 +177,7 @@ function MyPage() {
         </>
       )}
       </div>
+      {drill && <DrillModal key={drill.title} drill={drill} hidden={!!detail} onClose={() => setDrill(null)} onOpen={(id) => { setEditFirst(false); setDetail(id); }} />}
       {detail && <EventModal id={detail} startEditing={editFirst} onClose={() => { setDetail(null); setEditFirst(false); }} onOpen={(id) => { setEditFirst(false); setDetail(id); }} />}
     </div>
   );

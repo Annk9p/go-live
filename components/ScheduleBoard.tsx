@@ -13,6 +13,7 @@ import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
 import { Button, EmptyState, HostDot, KpiCard, Modal, PlatformBadge, PlatformMark, Segment } from "./ui";
 import { MonthOverview } from "./MonthOverview";
+import { DrillModal, drillProps, groupBy, type Drill, type DrillItem } from "./Drill";
 import { ReportBadge, ReportForm, ReportSection } from "./LiveReport";
 import { needsReport } from "@/lib/live-report";
 import { BarChart, Calendar, CalendarWeek, ChevronDown, ChevronLeft, ChevronRight, Download, Refresh, Error as ErrorIcon, Filter, Grid, Group, List, Store, Time, Video } from "./icons";
@@ -75,6 +76,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const [fromH, setFromH] = useState(0);
   const [toH, setToH] = useState(24);
   const [open, setOpen] = useState<string | null>(initialOpen ?? null);
+  const [drill, setDrill] = useState<Drill | null>(null);
   const isMobile = useIsMobile() || forceMobile;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // จอเล็ก: มุมมองที่หน้านี้ไม่มีบนมือถือ → Calendar (ถ้ามี) หรือรายการ
@@ -180,6 +182,23 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
     };
   }, [inRange]);
 
+  // กดการ์ดสรุป → รายการไลฟ์ในช่วงที่แสดง (ชุดเดียวกับที่การ์ดนับ · ไม่รวมรอบที่ยกเลิก)
+  const rangeLabel = mode === "day" ? fmtD(date) : mode === "week" ? `${fmtD(range.start)} – ${fmtD(addDays(range.start, 6))}` : fmtMonthName(date.slice(0, 7));
+  const liveItems = (): DrillItem[] => inRange.filter((s) => s.status !== "CANCELLED").map((s) => ({ s }));
+  const hostLabel = (id: string, s: Schedule) => { const m = membersById.get(id); return m ? m.nickname || m.name : s.hostName; };
+  const shopLabel = (id: string, s: Schedule) => shopsById.get(id)?.name ?? s.shopName;
+  const showDrill = (k: "live" | "hours" | "hosts" | "shops" | "conflicts") => {
+    const note = <>{rangeLabel}{filtered ? " · ตามตัวกรองที่เลือก" : ""} · ไม่รวมรอบที่ยกเลิก</>;
+    if (k === "live" || k === "hours") return setDrill({ title: k === "live" ? "ไลฟ์" : "ชั่วโมงไลฟ์", note, items: liveItems() });
+    if (k === "hosts") return setDrill({ title: "MC", note, groups: groupBy(liveItems(), "host", hostLabel) });
+    if (k === "shops") return setDrill({ title: "ร้าน", note, groups: groupBy(liveItems(), "shop", shopLabel) });
+    const items: DrillItem[] = conflictPairs.flatMap(([a, b]) => [a, b].map((s, i) => {
+      const o = i ? a : b;
+      return { s, chip: { label: "Conflict", color: "#DC2626" }, sub: `ซ้อนกับ ${o.startTime}–${o.endTime} · ${shopLabel(o.shopId, o)} (${hostLabel(o.hostId, o)})` };
+    }));
+    setDrill({ title: "Conflict", note: <>{rangeLabel} · ตารางซ้อนกัน ต้องแก้ในชีตต้นทาง</>, items, empty: "ไม่มีตารางซ้อน" });
+  };
+
   function step(dir: 1 | -1) {
     if (mode === "day") setDate(addDays(date, dir));
     else if (mode === "week") setDate(addDays(date, 7 * dir));
@@ -263,19 +282,19 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       {/* สรุปของช่วงที่แสดง — แยกระดับข้อมูลสรุปออกจากตาราง */}
       {!isMobile && (
         <div className={`ls-kpis${hideConflicts ? "" : " has-conflict"}${hideHostStat ? " no-host" : ""}`} aria-label="สรุปช่วงที่แสดง">
-          <KpiCard tone="primary" icon={<Video size={22} />} label="ไลฟ์" value={stats.sessions.toLocaleString("th-TH")} delta={pctChange(stats.sessions, prev.sessions)} deltaLabel={prevLabel} />
-          <KpiCard tone="blue" icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} />
-          {!hideHostStat && <KpiCard tone="violet" icon={<Group size={22} />} label="MC" value={String(stats.hosts)} />}
-          <KpiCard tone="amber" icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} />
-          {!hideConflicts && <KpiCard tone={conflictPairs.length ? "danger" : "ok"} icon={<ErrorIcon size={22} />} label="Conflict" value={String(conflictPairs.length)} />}
+          <KpiCard tone="primary" icon={<Video size={22} />} label="ไลฟ์" value={stats.sessions.toLocaleString("th-TH")} delta={pctChange(stats.sessions, prev.sessions)} deltaLabel={prevLabel} onClick={() => showDrill("live")} />
+          <KpiCard tone="blue" icon={<Time size={22} />} label="ชั่วโมงไลฟ์" value={`${(+(totalMin / 60).toFixed(1)).toLocaleString("th-TH")} ชม.`} delta={pctChange(totalMin, prev.minutes)} deltaLabel={prevLabel} onClick={() => showDrill("hours")} />
+          {!hideHostStat && <KpiCard tone="violet" icon={<Group size={22} />} label="MC" value={String(stats.hosts)} onClick={() => showDrill("hosts")} />}
+          <KpiCard tone="amber" icon={<Store size={22} />} label="ร้าน" value={String(stats.shops)} onClick={() => showDrill("shops")} />
+          {!hideConflicts && <KpiCard tone={conflictPairs.length ? "danger" : "ok"} icon={<ErrorIcon size={22} />} label="Conflict" value={String(conflictPairs.length)} onClick={() => showDrill("conflicts")} />}
         </div>
       )}
       {isMobile && <dl className="ls-summary" aria-label="สรุปช่วงที่แสดง">
-        <div><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
-        <div><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
-        {!hideHostStat && <div><dt><Group size={18} />MC</dt><dd className="ox-num">{stats.hosts}</dd></div>}
-        <div><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
-        {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
+        <div {...drillProps(() => showDrill("live"), "ไลฟ์")}><dt><Video size={18} />ไลฟ์</dt><dd className="ox-num">{stats.sessions.toLocaleString("th-TH")}</dd></div>
+        <div {...drillProps(() => showDrill("hours"), "ชั่วโมงไลฟ์")}><dt><Time size={18} />ชั่วโมง</dt><dd className="ox-num" title={fmtHours(totalMin)}>{+(totalMin / 60).toFixed(1)}</dd></div>
+        {!hideHostStat && <div {...drillProps(() => showDrill("hosts"), "MC")}><dt><Group size={18} />MC</dt><dd className="ox-num">{stats.hosts}</dd></div>}
+        <div {...drillProps(() => showDrill("shops"), "ร้าน")}><dt><Store size={18} />ร้าน</dt><dd className="ox-num">{stats.shops}</dd></div>
+        {!hideConflicts && <div className={conflictPairs.length ? "is-danger" : undefined} {...drillProps(() => showDrill("conflicts"), "Conflict")}><dt><ErrorIcon size={18} />Conflict</dt><dd className="ox-num">{conflictPairs.length}</dd></div>}
       </dl>}
 
       {!hideConflicts && conflictPairs.length > 0 && <ConflictAlert pairs={conflictPairs} onOpen={setOpen} />}
@@ -344,6 +363,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         />
       )}
 
+      {drill && <DrillModal key={drill.title} drill={drill} hidden={!!open} onClose={() => setDrill(null)} onOpen={setOpen} />}
       {open && <EventModal id={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
     </>
   );

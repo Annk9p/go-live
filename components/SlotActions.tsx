@@ -12,6 +12,7 @@ import { absInterval, dayIndex, fmtD, nowBangkokMinutes, todayBangkok } from "@/
 import type { Schedule } from "@/lib/types";
 import { Avatar, Button, Field, Modal, PlatformMark, useToast } from "./ui";
 import { CheckCircle, Time } from "./icons";
+import { drillProps } from "./Drill";
 
 type Act = Parameters<typeof backend.slotAction>[1];
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -240,6 +241,7 @@ export function AdminSlotCancellations({ month }: { month: string }) {
   const { t } = useLang();
   const { busy, run } = useSlotAction();
   const [nowAbs] = useState(() => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes());
+  const [lead, setLead] = useState<string | null>(null);   // กดการ์ด = กรองตารางตามประเภท (กดซ้ำ = ทั้งหมด)
   const rows = useMemo(() => db.schedules
     .filter((s) => s.date.startsWith(month) && s.action?.cancelKind)
     .sort((a, b) => absInterval(b)[0] - absInterval(a)[0]), [db.schedules, month]);
@@ -255,11 +257,14 @@ export function AdminSlotCancellations({ month }: { month: string }) {
   if (slotActionsState === "not_ready") return <div className="ox-alert ox-alert--warning">{t("ยังไม่ได้ติดตั้งการยกเลิก/คนแทน — รัน supabase/017-slot-actions.sql ใน Supabase", "Run supabase/017-slot-actions.sql in Supabase first")}</div>;
   return <div className="ls-cancel-admin">
     <div className="ls-cancel-admin__kpis">
-      {(["OVER_24H", "OVER_4H", "UNDER_4H", "NO_SHOW"] as const).map((k) => <div key={k} className={`is-${k.toLowerCase()}`}><span>{CANCEL_LEAD_LABEL[k]}</span><strong className="ox-num">{counts[k]}</strong></div>)}
+      {(["OVER_24H", "OVER_4H", "UNDER_4H", "NO_SHOW"] as const).map((k) => <div key={k} className={`is-${k.toLowerCase()}${lead === k ? " is-on" : ""}`} aria-pressed={lead === k}
+        {...drillProps(() => setLead(lead === k ? null : k), CANCEL_LEAD_LABEL[k])}><span>{CANCEL_LEAD_LABEL[k]}</span><strong className="ox-num">{counts[k]}</strong></div>)}
     </div>
-    {rows.length === 0 ? <p className="ox-muted ox-xs">{t("เดือนนี้ยังไม่มีการยกเลิก", "No cancellations this month")}</p> : <div className="ox-table-wrap"><table className="ox-table">
+    {lead && <p className="ox-xs ox-muted ls-cancel-admin__filter">{t("แสดงเฉพาะ", "Showing only")} “{CANCEL_LEAD_LABEL[lead as keyof typeof CANCEL_LEAD_LABEL]}” · <button type="button" className="ls-linkbtn" onClick={() => setLead(null)}>{t("ดูทั้งหมด", "Show all")}</button></p>}
+    {rows.length === 0 ? <p className="ox-muted ox-xs">{t("เดือนนี้ยังไม่มีการยกเลิก", "No cancellations this month")}</p>
+      : lead && !rows.some((s) => s.action?.cancelLead === lead) ? <p className="ox-muted ox-xs">{t("ไม่มีรายการประเภทนี้", "None of this type")}</p> : <div className="ox-table-wrap"><table className="ox-table">
       <thead><tr><th>{t("รอบ", "Slot")}</th><th>MC</th><th>{t("รายการ", "Type")}</th><th>{t("ประเภท", "Lead time")}</th><th>{t("เวลาที่แจ้ง", "Reported at")}</th><th /></tr></thead>
-      <tbody>{rows.map((s) => { const a = s.action!; return <tr key={s.id}>
+      <tbody>{(lead ? rows.filter((s) => s.action?.cancelLead === lead) : rows).map((s) => { const a = s.action!; return <tr key={s.id}>
         <td><span className="ox-num">{fmtD(s.date)} {s.startTime}–{s.endTime}</span><br /><small className="ox-muted">{pfName(s.platform)} · {shopsById.get(s.shopId)?.name ?? s.shopName}</small></td>
         <td>{owner(s)}{a.cancelKind === "HANDOVER" && <><br /><small className="ox-muted">→ {a.handoverToName}</small></>}
           {a.cancelKind === "CANCEL" && a.bookedBy && <><br /><small className="ox-muted">→ {t("จองโดย", "booked by")} {a.bookedByName ?? a.bookedBy}</small></>}</td>

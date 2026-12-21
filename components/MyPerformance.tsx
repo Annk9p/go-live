@@ -14,6 +14,7 @@ import { monthRange, performance, performanceCsv, rangeDays, type DateRange, typ
 import { addDays, addMonths, dayIndex, fmtD, fmtDY, fmtMonthName, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import type { PlatformCode, Schedule } from "@/lib/types";
 import { EventModal } from "./ScheduleBoard";
+import { DrillModal, drillProps, type Drill, type DrillItem } from "./Drill";
 import { EmptyState, PlatformMark } from "./ui";
 import { BarChart, Calendar, Check, ChevronDown, ChevronRight, Download, ErrorCircle, File, InfoCircle, Layers, List, Moon, Sun, Swap, Table, Time, Video, X } from "./icons";
 
@@ -70,6 +71,7 @@ export function MyPerformance() {
   const [workTime, setWorkTime] = useState<WorkTimeFilter>("ALL");
   const [showAll, setShowAll] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
+  const [drill, setDrill] = useState<Drill | null>(null);
   const [sched, setSched] = useState<{ s: WorkSchedule; type: McType; state: "loading" | "ready" | "fallback" }>({ s: DEFAULT_SCHEDULE, type: "INTERNAL", state: "loading" });
   const reportRef = useRef<HTMLDivElement>(null);
 
@@ -95,6 +97,22 @@ export function MyPerformance() {
   /** ข้อความเต็ม: เดือน → "ธันวาคม 2026" · อื่น ๆ → "7 วันล่าสุด (3 ธ.ค. – 9 ธ.ค. 2026)" */
   const rangeFull = range.key.startsWith("m:") ? label : label === rangeText(range) ? label : `${label} (${rangeText(range)})`;
   const fileBase = `ผลงาน-${me.nickname || me.name}-${range.key.startsWith("m:") ? range.key.slice(2) : range.from === range.to ? range.from : `${range.from}_${range.to}`}${platform !== "ALL" ? `-${PF_LABEL[platform]}` : ""}${workTime !== "ALL" ? `-${WT_LABEL[workTime]}` : ""}`;
+
+  // กดการ์ด → รายการรอบที่การ์ดนับ (ชุดเดียวกับตัวเลข · ของตัวเองเท่านั้น)
+  const sessItem = (x: Session): DrillItem => ({
+    s: x.s,
+    chip: !x.s.report ? { label: "ยังไม่บันทึก", color: "#7C3AED" } : x.s.report.status === "PARTIAL" ? { label: "ไม่ครบเวลา", color: "#F97316" }
+      : x.source !== "OWN" ? { label: x.source === "BOOKED" ? "จองเพิ่ม" : "ไลฟ์แทน", color: x.source === "BOOKED" ? "#E1122D" : "#2563EB" } : { label: "ไลฟ์แล้ว", color: "#16A34A" },
+    sub: [`${x.minutes} นาที · ${x.inHours ? "ในเวลางาน" : "นอกเวลางาน"}`, showSales ? `ยอดขาย ${x.sales == null ? "—" : baht0(x.sales)} · ค่าคอม ${x.commission == null ? "—" : baht2(x.commission)}` : ""].filter(Boolean).join(" · "),
+  });
+  const openSessions = (title: string, list: Session[], empty = "ไม่มีรอบในหมวดนี้") => setDrill({ title, note: <>{rangeFull} · ตามตัวกรองที่เลือก</>, empty, items: list.map(sessItem) });
+  const openCancelled = () => setDrill({
+    title: "ยกเลิกไลฟ์", note: <>{rangeFull} · รวมส่งต่อให้คนแทน/มีคนจองต่อ/ไม่ขึ้นไลฟ์</>, empty: "ไม่มีการยกเลิก",
+    items: p.cancelledSlots.map((s) => ({
+      s, chip: { label: s.action?.cancelKind === "NO_SHOW" ? "ไม่ขึ้นไลฟ์" : s.action?.cancelKind === "HANDOVER" ? "ส่งต่อ" : "ยกเลิก", color: "#DC2626" },
+      sub: s.action?.note ? `เหตุผล: ${s.action.note}` : undefined,
+    })),
+  });
 
   if (!me.isHost) return <EmptyState title="บัญชีนี้ไม่ได้เป็น MC">หน้าผลงานแสดงเฉพาะพนักงานที่เป็น MC</EmptyState>;
 
@@ -142,13 +160,13 @@ export function MyPerformance() {
 
       {/* 2. การ์ดหลัก: ยอดขาย + ค่าคอม */}
       {showSales && <div className="ls-perf-main">
-        <div className="ls-perf-main__card is-sales">
+        <div className="ls-perf-main__card is-sales" {...drillProps(() => openSessions("ยอดขายรวม", p.sessions), "ยอดขายรวม")}>
           <span className="ls-perf-main__label"><BarChart size={22} />ยอดขายรวม</span>
           <FitNum text={baht0(p.totals.sales)} />
           <Delta v={p.salesDelta} prev={p.prevRange} />
           <small>บันทึกแล้ว {p.totals.salesN} รอบ{p.unrecorded ? ` · ยังไม่บันทึก ${p.unrecorded}` : ""}</small>
         </div>
-        <div className="ls-perf-main__card is-comm">
+        <div className="ls-perf-main__card is-comm" {...drillProps(() => openSessions("ค่าคอมมิชชัน", p.sessions), "ค่าคอมมิชชัน")}>
           <span className="ls-perf-main__label"><CoinsIcon />ค่าคอมมิชชัน</span>
           <FitNum text={p.totals.commissionN ? baht2(p.totals.commission) : "—"} />
           <Delta v={p.commissionDelta} prev={p.prevRange} />
@@ -158,10 +176,10 @@ export function MyPerformance() {
 
       {/* 3. สถิติด่วน */}
       <div className="ls-perf-quick">
-        <div><Video size={24} className="is-red" /><strong className="ox-num">{p.totals.count}</strong><span>รอบไลฟ์</span>{p.upcoming > 0 && <em>+{p.upcoming} รอบที่ยังไม่ถึง</em>}</div>
-        <div><Time size={24} className="is-red" /><strong className="ox-num">{hours(p.totals.minutes)}</strong><span>เวลาไลฟ์รวม</span></div>
-        <div><ErrorCircle size={24} className="is-red" /><strong className="ox-num">{p.cancelled.n} ครั้ง</strong><span>ยกเลิกไลฟ์</span><em className="is-pct">({pctTxt(p.cancelled.pct)})</em></div>
-        <div><WarnIcon /><strong className="ox-num">{p.partial.n} ครั้ง</strong><span>ไลฟ์ไม่ครบเวลา</span><em className="is-pct">({pctTxt(p.partial.pct)})</em></div>
+        <div {...drillProps(() => openSessions("รอบไลฟ์", p.sessions), "รอบไลฟ์")}><Video size={24} className="is-red" /><strong className="ox-num">{p.totals.count}</strong><span>รอบไลฟ์</span>{p.upcoming > 0 && <em>+{p.upcoming} รอบที่ยังไม่ถึง</em>}</div>
+        <div {...drillProps(() => openSessions("เวลาไลฟ์รวม", p.sessions), "เวลาไลฟ์รวม")}><Time size={24} className="is-red" /><strong className="ox-num">{hours(p.totals.minutes)}</strong><span>เวลาไลฟ์รวม</span></div>
+        <div {...drillProps(openCancelled, "ยกเลิกไลฟ์")}><ErrorCircle size={24} className="is-red" /><strong className="ox-num">{p.cancelled.n} ครั้ง</strong><span>ยกเลิกไลฟ์</span><em className="is-pct">({pctTxt(p.cancelled.pct)})</em></div>
+        <div {...drillProps(() => openSessions("ไลฟ์ไม่ครบเวลา", p.sessions.filter((x) => x.s.report?.status === "PARTIAL")), "ไลฟ์ไม่ครบเวลา")}><WarnIcon /><strong className="ox-num">{p.partial.n} ครั้ง</strong><span>ไลฟ์ไม่ครบเวลา</span><em className="is-pct">({pctTxt(p.partial.pct)})</em></div>
       </div>
 
       {/* 4. สถิติการทำงาน */}
@@ -169,10 +187,10 @@ export function MyPerformance() {
         <h2><List size={20} />สถิติการทำงาน</h2>
         <p className="ls-perf-card__sub">คิด % จากรอบจองที่คอนเฟิร์มในตาราง{range.key.startsWith("m:") ? `ของ${fmtMonthName(range.key.slice(2))}` : `ช่วง ${rangeText(range)}`} <strong className="ox-num">{p.base}</strong> รอบ</p>
         <div className="ls-perf-work">
-          <WorkStat tone="red" icon={<ErrorCircle size={18} />} label="ยกเลิกไลฟ์" n={p.cancelled.n} pct={p.cancelled.pct} note={p.cancelled.noShow ? `รวมไม่ขึ้นไลฟ์ ${p.cancelled.noShow}` : "รวมส่งต่อให้คนแทน"} />
-          <WorkStat tone="amber" icon={<WarnIcon size={18} />} label="ไลฟ์ไม่ครบเวลา" n={p.partial.n} pct={p.partial.pct} />
-          <WorkStat tone="green" icon={<CalendarPlus />} label="จองไลฟ์เพิ่ม" n={p.booked.n} pct={p.booked.pct} note="จาก Slot ว่าง" />
-          <WorkStat tone="blue" icon={<Swap size={18} />} label="ไลฟ์แทน" n={p.covered.n} pct={p.covered.pct} />
+          <WorkStat tone="red" icon={<ErrorCircle size={18} />} label="ยกเลิกไลฟ์" n={p.cancelled.n} pct={p.cancelled.pct} note={p.cancelled.noShow ? `รวมไม่ขึ้นไลฟ์ ${p.cancelled.noShow}` : "รวมส่งต่อให้คนแทน"} onClick={openCancelled} />
+          <WorkStat tone="amber" icon={<WarnIcon size={18} />} label="ไลฟ์ไม่ครบเวลา" n={p.partial.n} pct={p.partial.pct} onClick={() => openSessions("ไลฟ์ไม่ครบเวลา", p.sessions.filter((x) => x.s.report?.status === "PARTIAL"))} />
+          <WorkStat tone="green" icon={<CalendarPlus />} label="จองไลฟ์เพิ่ม" n={p.booked.n} pct={p.booked.pct} note="จาก Slot ว่าง" onClick={() => openSessions("จองไลฟ์เพิ่ม", p.sessions.filter((x) => x.source === "BOOKED"))} />
+          <WorkStat tone="blue" icon={<Swap size={18} />} label="ไลฟ์แทน" n={p.covered.n} pct={p.covered.pct} onClick={() => openSessions("ไลฟ์แทน", p.sessions.filter((x) => x.source === "COVER"))} />
         </div>
       </section>
 
@@ -226,6 +244,7 @@ export function MyPerformance() {
         </ul>}
       </section>
     </div>
+    {drill && <DrillModal key={drill.title} drill={drill} hidden={!!detail} onClose={() => setDrill(null)} onOpen={setDetail} />}
     {detail && <EventModal id={detail} onClose={() => setDetail(null)} onOpen={(id) => setDetail(id)} />}
   </div>;
 }
@@ -241,8 +260,8 @@ function Delta({ v, prev }: { v: number | null; prev: PrevRange }) {
   </span>;
 }
 
-function WorkStat({ tone, icon, label, n, pct, note }: { tone: string; icon: React.ReactNode; label: string; n: number; pct: number | null; note?: string }) {
-  return <div className={`ls-perf-work__item is-${tone}`}>
+function WorkStat({ tone, icon, label, n, pct, note, onClick }: { tone: string; icon: React.ReactNode; label: string; n: number; pct: number | null; note?: string; onClick(): void }) {
+  return <div className={`ls-perf-work__item is-${tone}`} {...drillProps(onClick, label)}>
     <span className="ls-perf-work__label">{icon}{label}</span>
     <strong className="ox-num">{n} <small>ครั้ง</small></strong>
     <span className="ls-perf-work__pct ox-num">{pctTxt(pct)}</span>

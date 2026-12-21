@@ -2,6 +2,7 @@
 // กราฟมาตรฐาน OMNIX ด้วย Recharts — สีอ่านจาก token (สลับธีมได้) · ไม่มี gradient/เงา/animation · แกนเดียว
 import { useEffect, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { drillProps } from "./Drill";
 
 const TOKENS = ["--omnix-chart-1", "--omnix-chart-2", "--omnix-chart-3", "--omnix-chart-4", "--omnix-chart-5", "--omnix-chart-other", "--omnix-chart-grid", "--omnix-chart-axis", "--omnix-surface", "--omnix-border", "--omnix-fg", "--pf-shopee", "--pf-tiktok"] as const;
 type Tok = Record<(typeof TOKENS)[number], string>;
@@ -79,12 +80,12 @@ export const fmtH = (v: number) => `${new Intl.NumberFormat("th-TH", { maximumFr
 export const fmtBahtShort = (v: number) => `฿${new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v)}`;
 export const pct = (a: number, b: number) => (b ? ((a - b) / b) * 100 : null);
 
-export function Kpi({ label, value, delta, goodWhenDown, note, tone, deltaLabel = "เทียบเดือนก่อน" }: { label: string; value: string; delta?: number | null; goodWhenDown?: boolean; note?: string; tone?: "danger"; deltaLabel?: string }) {
+export function Kpi({ label, value, delta, goodWhenDown, note, tone, deltaLabel = "เทียบเดือนก่อน", onClick }: { label: string; value: string; delta?: number | null; goodWhenDown?: boolean; note?: string; tone?: "danger"; deltaLabel?: string; onClick?: () => void }) {
   const has = delta !== undefined && delta !== null && isFinite(delta);
   const up = has && delta! >= 0;
   const good = goodWhenDown ? !up : up;
   return (
-    <div className={`ox-kpi${tone ? ` ls-kpi--${tone}` : ""}`}>
+    <div className={`ox-kpi${tone ? ` ls-kpi--${tone}` : ""}`} {...(onClick ? drillProps(onClick, label) : {})}>
       <div className="ox-kpi__label">{label}</div>
       <div className="ox-kpi__value">{value}</div>
       {has && (

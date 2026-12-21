@@ -103,6 +103,39 @@ export function mcCounts(rows: SlotRow[], hostId: string): Counts {
   return c;
 }
 
+/** การ์ดตัวเลขที่กดดูรายการได้ */
+export type CountKey = "assigned" | "success" | "cancelled" | "partial" | "unrecorded" | "booked" | "covered";
+
+/**
+ * รายการรอบที่การ์ดแต่ละใบนับอยู่ — กติกาเดียวกับ teamCounts (hostId ว่าง) / mcCounts (มี hostId) ทุกข้อ
+ * ใช้แสดงรายการเมื่อกดการ์ด ไม่ได้ใช้คำนวณตัวเลข (เทสต์ยืนยันว่าจำนวนตรงกับการ์ด)
+ */
+export function rowsOf(rows: SlotRow[], key: CountKey, hostId?: string | null): SlotRow[] {
+  if (!hostId) {
+    switch (key) {
+      case "assigned": return rows;
+      case "success": return rows.filter((r) => r.outcome === "SUCCESS");
+      case "cancelled": return rows.filter((r) => r.outcome === "CANCELLED");
+      case "partial": return rows.filter((r) => r.outcome === "PARTIAL");
+      case "unrecorded": return rows.filter((r) => r.outcome === "UNRECORDED");
+      case "booked": return rows.filter((r) => r.outcome !== "CANCELLED" && r.source === "BOOKED");
+      case "covered": return rows.filter((r) => r.outcome !== "CANCELLED" && r.source === "COVER");
+    }
+  }
+  const own = (r: SlotRow) => r.owner === hostId;
+  const kept = (r: SlotRow) => own(r) && r.liveHost === hostId;
+  const taken = (r: SlotRow) => !own(r) && r.liveHost === hostId && r.outcome !== "CANCELLED";
+  switch (key) {
+    case "assigned": return rows.filter(own);
+    case "success": return rows.filter((r) => kept(r) && r.outcome === "SUCCESS");
+    case "cancelled": return rows.filter((r) => own(r) && (r.liveHost !== hostId || r.outcome === "CANCELLED"));
+    case "partial": return rows.filter((r) => kept(r) && r.outcome === "PARTIAL");
+    case "unrecorded": return rows.filter((r) => (kept(r) || taken(r)) && r.outcome === "UNRECORDED");
+    case "booked": return rows.filter((r) => taken(r) && r.source === "BOOKED");
+    case "covered": return rows.filter((r) => taken(r) && r.source !== "BOOKED");
+  }
+}
+
 export interface RankRow { hostId: string; c: Counts; rate: number | null }
 /** อันดับ MC: อัตราสำเร็จมากสุด → รอบมากสุด → ยังไม่บันทึกน้อยสุด · MC ที่ไม่มีรอบเลยไม่แสดง */
 export function ranking(rows: SlotRow[]): RankRow[] {

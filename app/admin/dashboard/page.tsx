@@ -8,6 +8,8 @@ import { monthStats } from "@/lib/stats";
 import { AdminOnly } from "@/components/AdminOnly";
 import { BarH, ChartCard, Kpi, LineSeries, fmtH, fmtN, pct, useTokens } from "@/components/charts";
 import { EventModal } from "@/components/ScheduleBoard";
+import { DrillModal, groupBy, type Drill, type DrillItem } from "@/components/Drill";
+import type { Schedule } from "@/lib/types";
 import { PageHead, PlatformBadge } from "@/components/ui";
 
 export default function DashboardPage() {
@@ -20,6 +22,7 @@ function Dashboard() {
   const today = todayBangkok();
   const [month, setMonth] = useState(today.slice(0, 7));
   const [open, setOpen] = useState<string | null>(null);
+  const [drill, setDrill] = useState<Drill | null>(null);
 
   const cur = useMemo(() => monthStats(db.schedules, month), [db.schedules, month]);
   const prev = useMemo(() => monthStats(db.schedules, addMonths(month, -1)), [db.schedules, month]);
@@ -46,6 +49,26 @@ function Dashboard() {
   const activeHosts = cur.byHost.size;
   const totalHosts = db.members.filter((m) => m.isHost && m.active).length;
 
+  // กดการ์ด → รายการที่การ์ดนับ (ชุดเดียวกับ monthStats: รอบในเดือนที่ไม่ยกเลิก)
+  const monthItems = (): DrillItem[] => db.schedules.filter((s) => s.date.startsWith(month) && s.status !== "CANCELLED")
+    .sort((a, b) => absInterval(a)[0] - absInterval(b)[0]).map((s) => ({ s }));
+  const hostLabel = (id: string, s: Schedule) => { const m = membersById.get(id); return m ? m.nickname || m.name : s.hostName; };
+  const note = <>{fmtMonthName(month)} · ไม่รวมรอบที่ยกเลิก</>;
+  const drillShops = () => {
+    const items = monthItems();
+    const groups = db.shops.filter((x) => x.active).map((x) => ({
+      key: x.id, label: x.name, shopPlatform: x.platform, sub: x.platform === "SHOPEE" ? "Shopee" : "TikTok", items: items.filter((i) => i.s.shopId === x.id),
+    })).sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label, "th"));
+    setDrill({ title: "ร้านค้าที่ใช้งาน", note: <>ร้านที่เปิดใช้งานอยู่ · จำนวนรอบใน{fmtMonthName(month)}</>, groups });
+  };
+  const drillConflicts = () => setDrill({
+    title: "Conflict ที่ยังไม่ถึงเวลา", note: "ตารางซ้อนกันที่ยังไม่จบ · ต้องแก้ในชีตต้นทาง", empty: "ไม่มี Conflict",
+    items: upcomingConflicts.flatMap(([a, b]) => [a, b].map((s, i) => {
+      const o = i ? a : b;
+      return { s, chip: { label: "Conflict", color: "#DC2626" }, sub: `ซ้อนกับ ${fmtD(o.date)} ${o.startTime}–${o.endTime} · ${shopsById.get(o.shopId)?.name ?? o.shopName} (${hostLabel(o.hostId, o)})` };
+    })),
+  });
+
   return (
     <>
       <PageHead icon={<Grid />} title="ภาพรวมระบบ" desc="สรุปตารางไลฟ์ Conflict และสถานะการนำเข้าข้อมูล">
@@ -60,11 +83,11 @@ function Dashboard() {
       </div>
 
       <div className="ox-kpi-grid ls-kpi-5">
-        <Kpi label="ไลฟ์ทั้งหมด" value={fmtN.format(cur.count)} delta={pct(cur.count, prev.count)} note={`วันนี้ ${fmtN.format(todayCount)} ไลฟ์`} />
-        <Kpi label="ชั่วโมงไลฟ์รวม" value={fmtH(cur.minutes / 60)} delta={pct(cur.minutes, prev.minutes)} />
-        <Kpi label="MC ที่มีไลฟ์" value={fmtN.format(activeHosts)} note={`จาก MC ทั้งหมด ${fmtN.format(totalHosts)} คน`} />
-        <Kpi label="ร้านค้าที่ใช้งาน" value={fmtN.format(shopee + tiktok)} note={`Shopee ${shopee} · TikTok ${tiktok}`} />
-        <Kpi label="Conflict ที่ยังไม่ถึงเวลา" value={fmtN.format(upcomingConflicts.length)} note={upcomingConflicts.length ? "ต้องแก้ในชีตต้นทาง" : "ไม่มี"} tone={upcomingConflicts.length ? "danger" : undefined} />
+        <Kpi label="ไลฟ์ทั้งหมด" value={fmtN.format(cur.count)} delta={pct(cur.count, prev.count)} note={`วันนี้ ${fmtN.format(todayCount)} ไลฟ์`} onClick={() => setDrill({ title: "ไลฟ์ทั้งหมด", note, items: monthItems() })} />
+        <Kpi label="ชั่วโมงไลฟ์รวม" value={fmtH(cur.minutes / 60)} delta={pct(cur.minutes, prev.minutes)} onClick={() => setDrill({ title: "ชั่วโมงไลฟ์รวม", note, items: monthItems() })} />
+        <Kpi label="MC ที่มีไลฟ์" value={fmtN.format(activeHosts)} note={`จาก MC ทั้งหมด ${fmtN.format(totalHosts)} คน`} onClick={() => setDrill({ title: "MC ที่มีไลฟ์", note, groups: groupBy(monthItems(), "host", hostLabel) })} />
+        <Kpi label="ร้านค้าที่ใช้งาน" value={fmtN.format(shopee + tiktok)} note={`Shopee ${shopee} · TikTok ${tiktok}`} onClick={drillShops} />
+        <Kpi label="Conflict ที่ยังไม่ถึงเวลา" value={fmtN.format(upcomingConflicts.length)} note={upcomingConflicts.length ? "ต้องแก้ในชีตต้นทาง" : "ไม่มี"} tone={upcomingConflicts.length ? "danger" : undefined} onClick={drillConflicts} />
       </div>
 
       <ChartCard wide title="ชั่วโมงไลฟ์รายวันตาม Platform" sub={fmtMonthName(month)} legend={t ? [["Shopee", t["--pf-shopee"]], ["TikTok", t["--pf-tiktok"]]] : undefined} empty={cur.minutes ? null : `ไม่มีข้อมูลใน ${fmtMonthName(month)}`}>
@@ -99,6 +122,7 @@ function Dashboard() {
           </table>
         </div>
       </div>
+      {drill && <DrillModal key={drill.title} drill={drill} hidden={!!open} onClose={() => setDrill(null)} onOpen={setOpen} />}
       {open && <EventModal id={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
     </>
   );

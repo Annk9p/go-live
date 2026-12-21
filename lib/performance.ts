@@ -60,6 +60,8 @@ export interface Performance {
   commissionDelta: number | null;
   base: number;
   cancelled: StatCount & { noShow: number };
+  /** รอบที่นับเป็น "ยกเลิก" (ชุดเดียวกับ cancelled.n) — ใช้แสดงรายการเมื่อกดการ์ด */
+  cancelledSlots: Schedule[];
   partial: StatCount;
   booked: StatCount;
   covered: StatCount;
@@ -153,6 +155,7 @@ export function performance(all: Schedule[], o: { meId: string; range?: DateRang
     commissionDelta: prev.commissionN && totals.commissionN ? deltaPct(totals.commission, prev.commission) : null,
     base: base.length,
     cancelled: { n: cancelledList.length, pct: pctOf(cancelledList.length, base.length), noShow },
+    cancelledSlots: cancelledList,
     partial: { n: partial, pct: pctOf(partial, base.length) },
     booked: { n: booked, pct: pctOf(booked, base.length) },
     covered: { n: covered, pct: pctOf(covered, base.length) },

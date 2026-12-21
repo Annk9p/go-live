@@ -8,13 +8,14 @@ import { useStore } from "@/lib/store";
 import { addMonths, dayIndex, fmtD, fmtMonthName, fmtWd, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { PlatformCode } from "@/lib/types";
 import {
-  OUTCOME_LABEL, cancelReason, pendingOf, countsCells, countsHead, mcCounts, pctOf, pendingReview, ranking, successRate, teamCounts, teamSlots, toCsv, weeklyCounts,
-  type Counts, type SlotOutcome, type SlotRow,
+  OUTCOME_LABEL, cancelReason, pendingOf, countsCells, countsHead, mcCounts, pctOf, pendingReview, ranking, rowsOf, successRate, teamCounts, teamSlots, toCsv, weeklyCounts,
+  type CountKey, type Counts, type SlotOutcome, type SlotRow,
 } from "@/lib/team-performance";
 import { BarChart as BarIco, Calendar, Check, ChevronLeft, ChevronRight, Layers, Search, User } from "./icons";
 import { Avatar, EmptyState, PlatformMark, Segment } from "./ui";
 import { EventModal } from "./ScheduleBoard";
 import { ExportMenu } from "./MyPerformance";
+import { DrillModal, drillProps, type Drill } from "./Drill";
 
 type View = "team" | "mc";
 type PF = "ALL" | PlatformCode;
@@ -37,6 +38,7 @@ export function TeamSummary() {
   const [mcId, setMcId] = useState<string>("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [drill, setDrill] = useState<Drill | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
 
   const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
@@ -125,17 +127,39 @@ export function TeamSummary() {
         </div>
 
         {view === "team"
-          ? <TeamView rows={rows} month={month} nameOf={nameOf} shopName={shopName} showAll={showAll} setShowAll={setShowAll} onOpen={setOpenId} onMc={openMc} filterLabel={filterLabel} />
-          : selMc ? <McView rows={rows} hostId={selMc} nameOf={nameOf} shopName={shopName} showAll={showAll} setShowAll={setShowAll} onOpen={setOpenId} filterLabel={filterLabel} />
+          ? <TeamView rows={rows} month={month} nameOf={nameOf} shopName={shopName} showAll={showAll} setShowAll={setShowAll} onOpen={setOpenId} onMc={openMc} filterLabel={filterLabel}
+              onPick={(k) => setDrill(slotDrill(rows, k, null, nameOf, filterLabel))} />
+          : selMc ? <McView rows={rows} hostId={selMc} nameOf={nameOf} shopName={shopName} showAll={showAll} setShowAll={setShowAll} onOpen={setOpenId} filterLabel={filterLabel}
+              onPick={(k) => setDrill(slotDrill(rows, k, selMc, nameOf, `${nameOf(selMc)} · ${filterLabel}`))} />
           : <EmptyState title="ยังไม่มี MC ในระบบ" />}
         <p className="ls-tp__note">
           ฐาน “รอบที่ได้รับมอบหมาย” = รอบในตารางที่เผยแพร่ (ไม่รวมรอบที่ชีตยกเลิกเอง) · 1 Slot นับครั้งเดียว · % = จำนวน ÷ รอบที่ได้รับมอบหมาย ·
           ยังไม่บันทึก = จบเวลาแล้วแต่ MC ยังไม่บันทึกผล ค้างไว้จนกว่าจะบันทึก (ไม่เปลี่ยนสถานะเอง) · รอบที่จบก่อน MC เริ่มใช้แอปไม่นับเป็นยังไม่บันทึก · ไม่แสดงยอดขายและค่าคอมมิชชัน
         </p>
       </div>
+      {drill && <DrillModal key={drill.title} drill={drill} hidden={!!openId} onClose={() => setDrill(null)} onOpen={setOpenId} />}
       {openId && <EventModal id={openId} onClose={() => setOpenId(null)} onOpen={setOpenId} />}
     </div>
   );
+}
+
+/* ---------- กดการ์ด → รายการรอบที่การ์ดนั้นนับ (lib/team-performance rowsOf · กติกาเดียวกับตัวเลข) ---------- */
+const KPI_LABEL: Record<CountKey, string> = { assigned: "รอบที่ได้รับมอบหมาย", success: "ไลฟ์สำเร็จ", cancelled: "ยกเลิก", partial: "ไลฟ์ไม่ครบเวลา", unrecorded: "ยังไม่บันทึก", booked: "จองเพิ่ม", covered: "ไลฟ์แทน" };
+function slotDrill(rows: SlotRow[], key: CountKey, hostId: string | null, nameOf: (id: string) => string, scope: string): Drill {
+  const list = rowsOf(rows, key, hostId).slice().reverse();
+  return {
+    title: hostId && key === "covered" ? "รับไลฟ์แทน" : KPI_LABEL[key],
+    note: <>{scope} · กดรายการเพื่อเปิดรายละเอียดรอบ</>,
+    empty: "ไม่มีรอบในหมวดนี้",
+    items: list.map((r) => {
+      const movedAway = hostId != null && r.owner === hostId && r.liveHost !== hostId;
+      const chip = movedAway ? { label: r.source === "BOOKED" ? "ยกเลิก · มีคนจองต่อ" : "ส่งต่อให้คนอื่น", color: C.cancelled } : { label: OUTCOME_LABEL[r.outcome], color: OUT_COLOR[r.outcome] };
+      const reason = cancelReason(r.s);
+      const from = r.owner !== r.liveHost ? `${r.source === "BOOKED" ? "จองต่อจาก" : "ไลฟ์แทน"} ${nameOf(r.owner)}` : "";
+      const sub = [from, reason && (r.outcome === "CANCELLED" || movedAway) ? `เหตุผล: ${reason}` : ""].filter(Boolean).join(" · ");
+      return { s: r.s, chip, sub: sub || undefined };
+    }),
+  };
 }
 
 /* ---------- เลือกเดือน: ‹ ธันวาคม 2026 › + เลือกเองได้ ---------- */
@@ -150,9 +174,9 @@ function MonthPicker({ value, max, onChange }: { value: string; max: string; onC
 }
 
 /* ---------- การ์ดตัวเลข ---------- */
-function Kpis({ c, mc }: { c: Counts; mc?: boolean }) {
+function Kpis({ c, mc, onPick }: { c: Counts; mc?: boolean; onPick(k: CountKey): void }) {
   const p = (n: number) => pctTxt(pctOf(n, c.assigned));
-  const items: { k: string; label: string; n: number; sub?: string; color: string }[] = [
+  const items: { k: CountKey; label: string; n: number; sub?: string; color: string }[] = [
     { k: "assigned", label: "รอบที่ได้รับมอบหมาย", n: c.assigned, sub: c.upcoming ? `ยังไม่ถึงเวลา ${fmtN.format(c.upcoming)}` : undefined, color: "#1D1D1F" },
     { k: "success", label: "ไลฟ์สำเร็จ", n: c.success, sub: p(c.success), color: C.success },
     { k: "cancelled", label: "ยกเลิก", n: c.cancelled, sub: p(c.cancelled), color: C.cancelled },
@@ -163,13 +187,13 @@ function Kpis({ c, mc }: { c: Counts; mc?: boolean }) {
   ];
   return <div className="ls-tp-kpis">
     {items.map((x) => (
-      <div key={x.k} className={`ls-tp-kpi is-${x.k}`} style={{ "--c": x.color } as React.CSSProperties}>
+      <div key={x.k} className={`ls-tp-kpi is-${x.k}`} style={{ "--c": x.color } as React.CSSProperties} {...drillProps(() => onPick(x.k), x.label)}>
         <span className="ls-tp-kpi__label">{x.label}</span>
         <strong className="ls-tp-kpi__value ox-num">{fmtN.format(x.n)}</strong>
         {x.sub && <span className="ls-tp-kpi__sub ox-num">{x.sub}</span>}
       </div>
     ))}
-    <div className="ls-tp-kpi is-rate" style={{ "--c": C.success } as React.CSSProperties}>
+    <div className="ls-tp-kpi is-rate" style={{ "--c": C.success } as React.CSSProperties} {...drillProps(() => onPick("success"), "อัตราสำเร็จ")}>
       <span className="ls-tp-kpi__label">อัตราสำเร็จ</span>
       <strong className="ls-tp-kpi__value ox-num">{pctTxt(successRate(c))}</strong>
       <span className="ls-tp-kpi__bar" aria-hidden><i style={{ width: `${successRate(c) ?? 0}%` }} /></span>
@@ -185,7 +209,7 @@ function Card({ title, sub, children, className = "", aside }: { title: string; 
 }
 
 /* ---------- ภาพรวมทีม ---------- */
-function TeamView({ rows, month, nameOf, shopName, showAll, setShowAll, onOpen, onMc, filterLabel }: { rows: SlotRow[]; month: string; nameOf(id: string): string; shopName(r: SlotRow): string; showAll: boolean; setShowAll(v: boolean): void; onOpen(id: string): void; onMc(id: string): void; filterLabel: string }) {
+function TeamView({ rows, month, nameOf, shopName, showAll, setShowAll, onOpen, onMc, filterLabel, onPick }: { rows: SlotRow[]; month: string; nameOf(id: string): string; shopName(r: SlotRow): string; showAll: boolean; setShowAll(v: boolean): void; onOpen(id: string): void; onMc(id: string): void; filterLabel: string; onPick(k: CountKey): void }) {
   const { membersById } = useStore();
   const c = useMemo(() => teamCounts(rows), [rows]);
   const weeks = useMemo(() => weeklyCounts(rows, month).map((w, i) => ({
@@ -199,7 +223,7 @@ function TeamView({ rows, month, nameOf, shopName, showAll, setShowAll, onOpen, 
 
   if (!rows.length) return <EmptyState title={`ไม่มีรอบไลฟ์ใน ${filterLabel}`}>ลองเปลี่ยนเดือน Platform หรือร้าน</EmptyState>;
   return <>
-    <Kpis c={c} />
+    <Kpis c={c} onPick={onPick} />
     <div className="ls-tp-grid">
       <div className="ls-tp-main">
         <Card title="แนวโน้มผลงานรายสัปดาห์" sub={`${fmtMonthName(month)} · จำนวนรอบตามสถานะ`} className="is-trend"
@@ -313,7 +337,7 @@ function WeekTip({ active, payload }: { active?: boolean; payload?: { payload: {
 }
 
 /* ---------- รายบุคคล ---------- */
-function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, filterLabel }: { rows: SlotRow[]; hostId: string; nameOf(id: string): string; shopName(r: SlotRow): string; showAll: boolean; setShowAll(v: boolean): void; onOpen(id: string): void; filterLabel: string }) {
+function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, filterLabel, onPick }: { rows: SlotRow[]; hostId: string; nameOf(id: string): string; shopName(r: SlotRow): string; showAll: boolean; setShowAll(v: boolean): void; onOpen(id: string): void; filterLabel: string; onPick(k: CountKey): void }) {
   const { membersById } = useStore();
   const m = membersById.get(hostId);
   const c = useMemo(() => mcCounts(rows, hostId), [rows, hostId]);
@@ -328,7 +352,7 @@ function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, f
       {m && <Avatar member={m} large />}
       <div><strong>{nameOf(hostId)}</strong><span>{m?.name && m.nickname ? m.name : "MC"} · {filterLabel}</span></div>
     </div>
-    <Kpis c={c} mc />
+    <Kpis c={c} mc onPick={onPick} />
     <Card title="ประวัติ Slot" sub={`${fmtN.format(history.length)} รอบ · แยกรอบของตัวเอง กับรอบที่รับมาจากคนอื่น · กดเพื่อเปิดรายละเอียด`} className="is-history">
       {history.length === 0 ? <p className="ls-tp-empty">ไม่มีรอบในเงื่อนไขนี้</p> : <>
         <ul className="ls-tp-hist">

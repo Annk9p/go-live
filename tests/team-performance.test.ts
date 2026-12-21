@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pendingOf, teamSlots, teamCounts, mcCounts, ranking, monthWeeks, weeklyCounts, pendingReview, outcomeOf, successRate, toCsv, countsHead, countsCells } from "../lib/team-performance.ts";
+import { pendingOf, rowsOf, teamSlots, teamCounts, mcCounts, ranking, monthWeeks, weeklyCounts, pendingReview, outcomeOf, successRate, toCsv, countsHead, countsCells } from "../lib/team-performance.ts";
 import { applySlotActions, type SlotAction } from "../lib/slot-actions.ts";
 import { applyReports, type LiveReport } from "../lib/live-report.ts";
 import { dayIndex } from "../lib/time.ts";
@@ -116,4 +116,21 @@ test("รอบก่อน MC เริ่มใช้แอป ไม่นั
 test("ไฟล์ CSV ไม่มียอดขาย/ค่าคอม", () => {
   const csv = toCsv([countsHead, countsCells(teamCounts(rows()))]);
   assert.ok(!/99999|ยอดขาย|ค่าคอม/.test(csv));
+});
+
+test("กดการ์ดดูรายการ: จำนวนรายการ = ตัวเลขบนการ์ด ทั้งทีมและราย MC", () => {
+  for (const w of [world(), world([["i", {}]])]) {
+    const r = rows(w);
+    const c = teamCounts(r);
+    const n = (k: Parameters<typeof rowsOf>[1], h?: string) => rowsOf(h ? rows(w).filter((x) => x.owner === h || x.liveHost === h) : r, k, h).length;
+    assert.deepEqual([n("assigned"), n("success"), n("cancelled"), n("partial"), n("unrecorded"), n("booked"), n("covered")],
+      [c.assigned, c.success, c.cancelled, c.partial, c.unrecorded, c.booked, c.covered]);
+    for (const h of ["me", "other"]) {
+      const m = mcCounts(r, h);
+      assert.deepEqual([n("assigned", h), n("success", h), n("cancelled", h), n("partial", h), n("unrecorded", h), n("booked", h), n("covered", h)],
+        [m.assigned, m.success, m.cancelled, m.partial, pendingOf(m), m.booked, m.covered], h);
+    }
+  }
+  assert.deepEqual(rowsOf(rows(), "cancelled", "me").map((x) => x.s.id).sort(), ["c", "d"]);
+  assert.deepEqual(rowsOf(rows(), "unrecorded", "other").map((x) => x.s.id), ["d"]);
 });
