@@ -10,7 +10,7 @@ import { ADMIN_MODULES, PERM_LABEL, type AdminModule, type PermLevel } from "@/l
 import { fmtTs, todayBangkok } from "@/lib/time";
 
 const ACTION_LABEL: Record<string, string> = {
-  "users:save_user": "บันทึกบัญชีพนักงาน", "users:permissions": "ตั้งสิทธิ์แอดมินรอง", "users:mc_color": "เปลี่ยนสีประจำ MC",
+  "users:save_user": "บันทึกบัญชีพนักงาน", "users:permissions": "ตั้งสิทธิ์แอดมินรอง", "users:mc_color": "เปลี่ยนสีประจำ MC", "users:delete_user": "ลบบัญชี",
   "users:platforms": "ตั้งแพลตฟอร์มของ MC", "users:signup_approved": "อนุมัติคำขอบัญชี", "users:signup_rejected": "ปฏิเสธคำขอบัญชี",
   "schedule:sync_sheet": "ซิงก์ชีต (ตารางเปลี่ยน)", "schedule:publish_plan": "เผยแพร่ตารางที่จัดในแอป", "schedule:discard_draft": "ทิ้งฉบับร่างตาราง",
   "schedule:set_app_month": "ตั้งเดือนแรกที่จัดตารางในแอป", "schedule:note_save": "บันทึกหมายเหตุบนตาราง", "schedule:note_delete": "ลบหมายเหตุบนตาราง",
@@ -38,6 +38,8 @@ function detailText(e: AuditEntry): string {
   }
   if (e.module === "users" && e.action === "save_user")
     return [d.new ? "สร้างบัญชีใหม่" : null, d.role === "ADMIN" ? "สิทธิ์ Admin" : "สิทธิ์ MC", d.active === false ? "ปิดใช้งาน" : null, d.password_reset ? "ตั้งรหัสผ่านใหม่" : null].filter(Boolean).join(" · ");
+  if (e.module === "users" && e.action === "delete_user")
+    return [d.display_name ? `${d.display_name}` : null, d.role === "ADMIN" ? "บัญชี Admin" : "บัญชี MC", d.host_id ? `MC ${d.host_id}` : null].filter(Boolean).join(" · ");
   if (e.action === "set") return `${d.value ?? ""}`;
   const skip = new Set(["schedule_id", "updated_at", "created_at", "data", "recorded_by", "recorded_by_name"]);
   return Object.entries(d).filter(([k, v]) => !skip.has(k) && v !== null && v !== "" && typeof v !== "object").slice(0, 6).map(([k, v]) => `${k}: ${v}`).join(" · ");

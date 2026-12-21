@@ -27,7 +27,8 @@ export type ApiError =
   | "BAD_USERNAME" | "BAD_ROLE" | "SELF_LOCKOUT" | "HOST_TAKEN" | "NEED_PASSWORD"
   | "BAD_STATUS" | "TOO_LATE" | "TAKEN" | "CLASH" | "NO_SALES" | "NO_NOTE" | "BAD_DATA" | "BAD_IMAGE" | "TOO_MANY" | "NETWORK" | "OFF" | "NOT_FOUND" | "NOT_READY"
   | "NOT_APP_MONTH" | "LOCKED_ROUNDS" | "PAST_ROUNDS" | "HOST_CLASH"
-  | "USERNAME_TAKEN" | "PENDING_EXISTS" | "BAD_NAME" | "NO_DEVICE";
+  | "USERNAME_TAKEN" | "PENDING_EXISTS" | "BAD_NAME" | "NO_DEVICE"
+  | "SELF_DELETE" | "STILL_ACTIVE" | "HAS_HISTORY";
 /** การเตือน MC ให้บันทึกผลไลฟ์ (supabase/033) — ประวัติแก้/ลบไม่ได้ */
 export interface ReportNudge { id: number; scheduleId: string; slotDate: string; hostId: string; hostName: string; sentBy: string; sentByName: string; createdAt: string }
 type NudgeRow = { id: number; schedule_id: string; slot_date: string; host_id: string; host_name: string; sent_by: string; sent_by_name: string; created_at: string };
@@ -84,6 +85,9 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   USERNAME_TAKEN: "ชื่อผู้ใช้นี้มีคนใช้แล้ว ลองชื่ออื่น",
   PENDING_EXISTS: "ชื่อผู้ใช้นี้มีคำขอรออนุมัติอยู่แล้ว",
   BAD_NAME: "กรอกชื่อ (ไม่เกิน 60 ตัว) และหมายเหตุไม่เกิน 200 ตัว",
+  SELF_DELETE: "ลบบัญชีของตัวเองไม่ได้",
+  STILL_ACTIVE: "ปิดใช้งานบัญชีนี้ก่อน จึงจะลบได้",
+  HAS_HISTORY: "บัญชีนี้เคยสร้างประกาศหรือแจ้งเรื่องถึงแอดมิน ลบไม่ได้ — ปิดใช้งานไว้แทน",
 };
 export const errorText = (r: { error: ApiError }) => ERROR_TEXT[r.error] ?? String(r.error);
 
@@ -343,6 +347,23 @@ export const backend = {
       return { ok: true, user: all[u.username] };
     }
     return rpc("gl_save_user", { p_token: token, p_username: u.username, p_display_name: u.display_name, p_host_id: u.host_id, p_role: u.role, p_active: u.active, p_password: u.password ?? null });
+  },
+
+  /** ลบบัญชีที่ปิดใช้งานแล้ว (supabase/036) · บัญชีแอดมินลบได้เฉพาะ Master · NOT_READY = ยังไม่ได้รัน 036 */
+  async deleteUser(username: string): Promise<Result> {
+    if (backendMode === "local-dev") {
+      const all = devUsers(), me = devMe(), ex = all[username];
+      if (!me || !canDo(me, "users", "manage")) return { ok: false, error: "FORBIDDEN" };
+      if (!ex) return { ok: false, error: "NOT_FOUND" };
+      if (ex.username === me.username) return { ok: false, error: "SELF_DELETE" };
+      if (ex.admin_level === "MASTER" || (ex.role === "ADMIN" && !isMasterUser(me))) return { ok: false, error: "FORBIDDEN" };
+      if (ex.active) return { ok: false, error: "STILL_ACTIVE" };
+      delete all[username];
+      storage.set(DEV_USERS, all);
+      devAudit("users", "delete_user", username, { display_name: ex.display_name, host_id: ex.host_id, role: ex.role, admin_level: ex.admin_level ?? null });
+      return { ok: true };
+    }
+    return rpc("gl_delete_user", { p_token: token, p_username: username });
   },
 
   /** ตั้งแพลตฟอร์มที่ไลฟ์ (supabase/023) · username ว่าง = ของตัวเอง · แอดมินตั้งให้คนอื่นได้ · ทั้ง 2 = เก็บเป็น null */

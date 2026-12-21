@@ -3665,3 +3665,9 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-audit td { display: block; border: 0; padding: 2px 0; max-width: none; min-width: 0; }
   .ls-audit td:last-child { max-width: none; }
 }
+
+/* ลบบัญชีที่ปิดใช้งาน (supabase/036) */
+.ls-acc-delete { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--omnix-border); }
+.ls-acc-delete .ox-alert { display: flex; flex-direction: column; gap: 6px; }
+.ls-acc-delete .ox-alert .ox-row { gap: 8px; margin-top: 2px; }
+.ls-acc-delete__btn { color: var(--omnix-danger-fg); }

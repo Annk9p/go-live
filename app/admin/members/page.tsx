@@ -41,6 +41,9 @@ function MembersInner() {
   const [accErr, setAccErr] = useState<string | null>(null);
   const [accFor, setAccFor] = useState<Member | null>(null);
   const [creds, setCreds] = useState<Credential[] | null>(null);
+  // สร้างบัญชีแอดมินรอง (ไม่ผูก MC · เฉพาะแอดมินหลัก) → แสดงรหัส → เปิดตั้งสิทธิ์ต่อ
+  const [newSub, setNewSub] = useState(false);
+  const [permAfterCreds, setPermAfterCreds] = useState<Account | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
   const loadAccounts = useCallback(async () => {
     const r = await backend.listUsers();
@@ -122,6 +125,7 @@ function MembersInner() {
     <>
       <PageHead icon={<Shield />} title="จัดการพนักงาน" desc="บัญชีเข้าสู่ระบบ สิทธิ์ Admin / MC และสีประจำตัว MC">
         {canManage && accounts && missing.length > 0 && <Button variant="primary" disabled={batchBusy} onClick={() => void createAll()}>{batchBusy ? "กำลังสร้างบัญชี…" : `สร้างบัญชีให้ MC ที่ยังไม่มี (${missing.length})`}</Button>}
+        {isMaster && accounts && <Button variant="secondary" onClick={() => setNewSub(true)}><Shield size={16} />สร้างบัญชีแอดมินรอง</Button>}
         {canManage && <Button variant="secondary" onClick={() => setEdit({ name: "", nickname: "", email: "", role: "EMPLOYEE", isHost: true, color: nextColor, active: true })}><Plus size={16} />เพิ่มพนักงาน</Button>}
       </PageHead>
       <SignupRequestsPanel freeHosts={missing} onChanged={() => void loadAccounts()} />
@@ -178,6 +182,7 @@ function MembersInner() {
               {canOpenAcc(a)
                 ? <button type="button" className="ls-acc" onClick={() => setAccFor({ id: `acc:${a.username}`, name: a.display_name, nickname: a.display_name, email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true })}><span className="ls-mono">@{a.username}</span></button>
                 : <span className="ls-acc is-static"><span className="ls-mono">@{a.username}</span></span>}
+              {!a.active && <span className="ox-badge">ปิดใช้งาน</span>}
               {roleCell(a)}
             </span>
           ))}</div>
@@ -187,10 +192,16 @@ function MembersInner() {
         <AccountModal member={accFor.id.startsWith("acc:") ? { ...accFor, id: "mem_admin" } : accFor}
           account={accFor.id.startsWith("acc:") ? otherAdmins.find((a) => `acc:${a.username}` === accFor.id) ?? null : accOf.get(accFor.id) ?? null}
           taken={taken} selfUsername={user.username} onClose={() => setAccFor(null)}
-          onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }} />
+          onSaved={(c) => { setAccFor(null); void loadAccounts(); if (c) setCreds([c]); }}
+          onDeleted={() => { setAccFor(null); void loadAccounts(); }} />
+      )}
+      {newSub && (
+        <AccountModal subAdmin member={{ id: "mem_admin", name: "แอดมินรอง", nickname: "", email: "", role: "ADMIN", isHost: false, color: "#5b5bd6", active: true }}
+          account={null} taken={taken} selfUsername={user.username} onClose={() => setNewSub(false)}
+          onSaved={(c, u) => { setNewSub(false); void loadAccounts(); if (c) setCreds([c]); setPermAfterCreds({ ...u, locked: false, last_seen: null }); }} />
       )}
       {permFor && <PermissionsModal account={permFor} onClose={() => setPermFor(null)} onSaved={() => { setPermFor(null); void loadAccounts(); }} />}
-      {creds && <CredentialsModal items={creds} onClose={() => setCreds(null)} />}
+      {creds && <CredentialsModal items={creds} onClose={() => { setCreds(null); if (permAfterCreds) { setPermFor(permAfterCreds); setPermAfterCreds(null); } }} />}
       {colorFor && <ColorModal m={colorFor} custom={!!customColors[colorFor.id]} others={db.members.filter((x) => x.isHost && x.id !== colorFor.id)} onClose={() => setColorFor(null)} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }}
         account={edit.id && (edit.isHost || edit.id === "mem_admin") ? (accounts ? accOf.get(edit.id) ?? null : undefined) : undefined}
