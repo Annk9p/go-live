@@ -4,7 +4,7 @@ import { useStore } from "@/lib/store";
 import type { Member, Role } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction, useToast } from "@/components/ui";
-import { Edit, Plus, Search, Shield } from "@/components/icons";
+import { Edit, Plus, Search, Shield, Trash } from "@/components/icons";
 import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
 import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
@@ -26,7 +26,7 @@ export default function MembersPage() {
 }
 
 function MembersInner() {
-  const { db, saveMember, me, customColors, customColorsState } = useStore();
+  const { db, saveMember, deleteMember, me, customColors, customColorsState } = useStore();
   const [colorFor, setColorFor] = useState<Member | null>(null);
   const act = useAction();
   const [edit, setEdit] = useState<Partial<Member> | null>(null);
@@ -204,6 +204,8 @@ function MembersInner() {
       {creds && <CredentialsModal items={creds} onClose={() => { setCreds(null); if (permAfterCreds) { setPermFor(permAfterCreds); setPermAfterCreds(null); } }} />}
       {colorFor && <ColorModal m={colorFor} custom={!!customColors[colorFor.id]} others={db.members.filter((x) => x.isHost && x.id !== colorFor.id)} onClose={() => setColorFor(null)} />}
       {edit && <MemberModal m={edit} onClose={() => setEdit(null)} onSave={(v) => { if (act(() => saveMember(v), `บันทึก ${v.name} แล้ว`)) setEdit(null); }}
+        onDelete={edit.id && edit.id.startsWith("mem_") && edit.id !== me.id && accounts && !accOf.has(edit.id) && !db.schedules.some((s) => s.hostId === edit.id)
+          ? () => { const id = edit.id!, name = edit.name ?? ""; if (act(() => { deleteMember(id); return true; }, `ลบ ${name} แล้ว`)) setEdit(null); } : undefined}
         account={edit.id && (edit.isHost || edit.id === "mem_admin") ? (accounts ? accOf.get(edit.id) ?? null : undefined) : undefined}
         onAccount={() => { const m = db.members.find((x) => x.id === edit.id); if (m) { setEdit(null); setAccFor(m); } }} />}
     </>
@@ -211,7 +213,9 @@ function MembersInner() {
 }
 
 // account: บัญชีที่ผูกกับพนักงานคนนี้ (null = ยังไม่มีบัญชี · undefined = ไม่แสดงส่วนนี้) — สิทธิ์ Admin/MC ตั้งที่หน้าต่างบัญชี ไม่ได้เก็บกับพนักงาน
-function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Member>; onClose: () => void; onSave: (v: Omit<Member, "id"> & { id?: string }) => void; account?: Account | null; onAccount?: () => void }) {
+// onDelete: ส่งมาเฉพาะแถวที่เพิ่มเองในแอป ไม่มีบัญชีเข้าสู่ระบบ และไม่มีตารางไลฟ์
+function MemberModal({ m, onClose, onSave, account, onAccount, onDelete }: { m: Partial<Member>; onClose: () => void; onSave: (v: Omit<Member, "id"> & { id?: string }) => void; account?: Account | null; onAccount?: () => void; onDelete?: () => void }) {
+  const [confirmDel, setConfirmDel] = useState(false);
   const [v, setV] = useState({ name: "", nickname: "", email: "", role: "EMPLOYEE" as Role, isHost: true, color: HOST_COLORS[0], active: true, ...m });
   const [touched, setTouched] = useState(false);
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((x) => ({ ...x, [k]: val }));
@@ -248,6 +252,22 @@ function MemberModal({ m, onClose, onSave, account, onAccount }: { m: Partial<Me
             <span className="ox-xs ox-muted">ตั้งเป็น Admin ได้ที่หน้าต่างบัญชี · MC ที่เป็น Admin สลับมุมมอง MC / Admin ได้ในหน้าโปรไฟล์</span>
           </div>
           <Button size="sm" variant="secondary" onClick={openAccount}>{account ? <><Shield size={14} />เปลี่ยนสิทธิ์ / จัดการบัญชี</> : <><Plus size={14} />สร้างบัญชี</>}</Button>
+        </div>
+      )}
+      {onDelete && (
+        <div className="ls-acc-delete">
+          {confirmDel ? (
+            <div className="ox-alert ox-alert--danger" role="alert">
+              <strong>ลบ {m.name} ออกจากรายชื่อพนักงาน?</strong>
+              <span>แถวนี้ไม่มีบัญชีเข้าสู่ระบบและไม่มีตารางไลฟ์ · ลบแล้วกู้คืนไม่ได้</span>
+              <div className="ox-row">
+                <Button variant="danger" size="sm" onClick={onDelete}>ยืนยันลบพนักงาน</Button>
+                <Button variant="secondary" size="sm" onClick={() => setConfirmDel(false)}>ไม่ลบ</Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="ghost" size="sm" className="ls-acc-delete__btn" onClick={() => setConfirmDel(true)}><Trash size={14} />ลบพนักงานนี้</Button>
+          )}
         </div>
       )}
     </Modal>

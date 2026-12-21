@@ -93,6 +93,8 @@ export interface Store {
   saveShop(shop: Pick<Shop, "platform" | "name"> & Partial<Shop>): Shop;
   deleteShop(id: string): void;
   saveMember(m: Omit<Member, "id"> & { id?: string }): Member;
+  /** ลบพนักงานที่เพิ่มเองในแอป (ไม่ได้มาจากชีต) และไม่มีตารางไลฟ์ · การมีบัญชีเข้าสู่ระบบตรวจที่หน้าจอ (บัญชีอยู่ที่เซิร์ฟเวอร์) */
+  deleteMember(id: string): void;
   applyImport(input: ImportInput, actor?: string): ImportBatch;
   rejectImport(input: Omit<ImportInput, "rows"> & { errors: RowError[] }, actor?: string): ImportBatch;
   skipImport(input: Omit<ImportInput, "rows">, actor?: string): ImportBatch;
@@ -286,6 +288,16 @@ export function StoreProvider({ children, user }: { children: ReactNode; user: A
       const schedules = existing && existing.name !== m.name ? d.schedules.map((s) => (s.hostId === m.id ? { ...s, hostName: m.name } : s)) : d.schedules;
       commit({ ...d, members, schedules, audit: audit(d, actor, existing ? "member.update" : "member.create", m.name) });
       return m;
+    },
+    deleteMember(id: string) {
+      const d = cur();
+      const actor = requireAdmin(d);
+      const m = d.members.find((x) => x.id === id);
+      if (!m) throw new Error("ไม่พบพนักงานคนนี้ อาจถูกลบไปแล้ว");
+      if (id === "mem_admin" || id === d.currentUserId) throw new Error("ลบแถวผู้ดูแลระบบ/ของตัวเองไม่ได้");
+      if (!id.startsWith("mem_")) throw new Error("พนักงานคนนี้มาจากชีต — ลบในชีตแล้วซิงก์ใหม่แทน");
+      if (d.schedules.some((s) => s.hostId === id)) throw new Error("ลบไม่ได้ เพราะพนักงานคนนี้มีตารางไลฟ์ — ใช้ปิดใช้งานแทน");
+      commit({ ...d, members: d.members.filter((x) => x.id !== id), audit: audit(d, actor, "member.delete", m.name) });
     },
     applyImport(input: ImportInput, actorIn?: string) {
       const d = cur();
