@@ -12,6 +12,7 @@ import { PushSettings } from "./PushSettings";
 import { createPortal } from "react-dom";
 import { PLATFORMS, platformByCode, platformBySlug, type PlatformCode } from "@/lib/types";
 import { storage } from "@/lib/storage";
+import { applyTheme, savedDark, setTheme } from "@/lib/theme";
 import { todayBangkok } from "@/lib/time";
 import { Avatar, AvatarSourceCtx, Button, Modal, PlatformMark, ToastProvider, useToast } from "./ui";
 import { AvatarEditor } from "./AvatarEditor";
@@ -536,15 +537,7 @@ function ProfileMenu() {
   const [pushOpen, setPushOpen] = useState(false);   // แจ้งเตือนเข้าเครื่องนี้ (บนคอมไม่มีหน้าโปรไฟล์ในเมนู)
   const feedback = useFeedback();
   const { t } = useLang();
-  useEffect(() => {
-    const saved = storage.get<"light" | "dark">("live-schedule:theme");
-    apply(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
-  }, []);
-  function apply(isDark: boolean) {
-    document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
-    document.documentElement.classList.toggle("dark", isDark);
-    setDark(isDark);
-  }
+  useEffect(() => { const d = savedDark(); applyTheme(d); setDark(d); }, []);   // ค่าเริ่มต้นสว่าง
   return (
     <div className="ls-pop" ref={ref}>
       <button type="button" className="ls-profile-btn ls-profile-pill" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t(`เมนูโปรไฟล์: ${me.name}`, `Profile menu: ${me.name}`)}>
@@ -570,7 +563,7 @@ function ProfileMenu() {
           <div className="ls-menu__sep" />
           {!isAdmin && <Link role="menuitem" className="ls-menu__item" href="/schedule/me"><User size={16} />{t("ตารางไลฟ์ของฉัน", "My schedule")}</Link>}
           <Link role="menuitem" className="ls-menu__item" href="/team/summary"><BarChart size={16} />{isAdmin ? t("สรุปผลงานทีม", "Team performance") : t("สรุปผลงานของฉัน", "My performance")}</Link>
-          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; storage.set("live-schedule:theme", n ? "dark" : "light"); apply(n); }}>
+          <button role="menuitem" type="button" className="ls-menu__item" onClick={() => { const n = !dark; setTheme(n); setDark(n); }}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}{dark ? t("ใช้ธีมสว่าง", "Light theme") : t("ใช้ธีมมืด", "Dark theme")}
           </button>
           <div className="ls-menu__sep" />

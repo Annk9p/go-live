@@ -11,7 +11,7 @@ import { ModeSwitch } from "@/components/AppShell";
 import { UserRoundOutline } from "@/components/MobileNavIcons";
 import { useStore } from "@/lib/store";
 import { LangToggle, useLang } from "@/lib/i18n";
-import { storage } from "@/lib/storage";
+import { savedDark, setTheme } from "@/lib/theme";
 
 export default function ProfilePage() {
   const { me, isAdmin, canSwitchMode, myPlatforms, setMyPlatforms } = useStore();
@@ -23,14 +23,11 @@ export default function ProfilePage() {
   const [editingPhoto, setEditingPhoto] = useState(false);
   const [changing, setChanging] = useState(false);
   useEffect(() => {
-    const saved = storage.get<"light" | "dark">("live-schedule:theme");
-    setDark(saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches);
+    setDark(savedDark());   // ค่าเริ่มต้นสว่าง
   }, []);
   function toggleTheme() {
     const next = !dark;
-    storage.set("live-schedule:theme", next ? "dark" : "light");
-    document.documentElement.setAttribute("data-theme", next ? "dark" : "light");
-    document.documentElement.classList.toggle("dark", next);
+    setTheme(next);
     setDark(next);
   }
   async function flipPlatform(p: PlatformCode) {

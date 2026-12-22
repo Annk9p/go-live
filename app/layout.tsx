@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AppShell } from "@/components/AppShell";
+import { THEME_BOOT } from "@/lib/theme";
 import "./omnix-ds.css";
 import "./app.css";
 
@@ -19,17 +20,20 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#ffffff" }, { media: "(prefers-color-scheme: dark)", color: "#161b22" }],
+  // ค่าเริ่มต้นโหมดสว่าง (ไม่ตามโหมดมืดของเครื่อง) — ถ้าเลือกโหมดมืดไว้ lib/theme เปลี่ยนสีแถบบนให้
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="th" suppressHydrationWarning>
+    <html lang="th" data-theme="light" suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* eslint-disable-next-line @next/next/no-page-custom-font */}
         <link rel="stylesheet" href={FONTS} />
+        {/* โหมดสี: เริ่มต้นสว่าง · ใช้โหมดมืดเฉพาะเมื่อผู้ใช้เลือกไว้ (รันก่อนแสดงหน้า) */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
       </head>
       <body>
         <AppShell>{children}</AppShell>
