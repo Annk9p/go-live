@@ -8,7 +8,7 @@ import { ScheduleBoard, EventModal } from "@/components/ScheduleBoard";
 import { EmptyState, PageHead, PlatformBadge, PlatformMark } from "@/components/ui";
 import { Calendar as CalendarIco, CheckCircle, ChevronRight, Error as ErrorIcon, Time, Video } from "@/components/icons";
 import { STATUS_LABEL, type Schedule } from "@/lib/types";
-import { needsReport } from "@/lib/live-report";
+import { isFinished, needsReport } from "@/lib/live-report";
 import { MySalesCard } from "@/components/LiveReport";
 import { MCHomeMobile } from "@/components/MCHomeMobile";
 import { ScheduleHub } from "@/components/ScheduleHub";
@@ -47,12 +47,12 @@ function MyPage() {
     const weekStart = startOfWeek(now.today), weekEnd = addDays(weekStart, 7);
     const weekList = live.filter((s) => s.date >= weekStart && s.date < weekEnd);
     const weekMin = weekList.reduce((a, s) => a + durationMinutes(s), 0);
-    const next = live.find((s) => absInterval(s)[1] > nowAbs);
+    const next = live.find((s) => !isFinished(s, nowAbs));   // กดจบไลฟ์/บันทึกผลแล้ว = ข้ามไปรอบถัดไป
     const upcoming = Array.from({ length: 6 }, (_, i) => addDays(now.today, i + 1)).map((d) => {
       const l = live.filter((s) => s.date === d);
       return { date: d, count: l.length, minutes: l.reduce((a, s) => a + durationMinutes(s), 0) };
     });
-    const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs).length;
+    const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && isFinished(s, nowAbs)).length;
     // รอบที่จบแล้วแต่ยังไม่บันทึกยอด ไม่จำกัดวันย้อนหลัง (เรียงล่าสุดก่อน)
     const pending = reportsState === "ready" ? mine.filter((s) => needsReport(s, nowAbs)).reverse() : [];
     return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekList, weekStart, weekMin, next, upcoming, pending };
@@ -79,8 +79,8 @@ function MyPage() {
             <div className={`ox-kpi${view.todayLive ? " is-highlight" : ""}`} {...drillProps(() => setDrill({
               title: "ไลฟ์วันนี้", note: fmtLong(now!.today), empty: "ไม่มีไลฟ์วันนี้",
               items: view.todayList.filter((s) => s.status !== "CANCELLED").map((s) => {
-                const [a, b] = absInterval(s);
-                return { s, chip: b <= view.nowAbs ? { label: "เสร็จแล้ว", color: "#16A34A" } : a <= view.nowAbs ? { label: "กำลังไลฟ์", color: "#E1122D" } : { label: "รอเริ่ม", color: "#64748B" } };
+                const [a] = absInterval(s);
+                return { s, chip: isFinished(s, view.nowAbs) ? { label: "เสร็จแล้ว", color: "#16A34A" } : a <= view.nowAbs ? { label: "กำลังไลฟ์", color: "#E1122D" } : { label: "รอเริ่ม", color: "#64748B" } };
               }),
             }), "ไลฟ์วันนี้")}>
               <div className="ox-kpi__label"><Video size={18} className="ls-kpi-ico is-live" />ไลฟ์วันนี้</div>
@@ -116,8 +116,8 @@ function MyPage() {
             ) : (
               <ol className="ls-timeline">
                 {view.todayList.map((s) => {
-                  const [a, b] = absInterval(s);
-                  const state = s.status === "CANCELLED" ? "cancelled" : b <= view.nowAbs ? "past" : a <= view.nowAbs ? "now" : "next";
+                  const [a] = absInterval(s);
+                  const state = s.status === "CANCELLED" ? "cancelled" : isFinished(s, view.nowAbs) ? "past" : a <= view.nowAbs ? "now" : "next";
                   const shop = shopsById.get(s.shopId)?.name ?? s.shopName;
                   const conflict = conflicts.byId.has(s.id);
                   return (

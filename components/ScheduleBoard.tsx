@@ -764,18 +764,20 @@ function ConflictAlert({ pairs, onOpen }: { pairs: [Schedule, Schedule][]; onOpe
 export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; onClose: () => void; onOpen: (id: string) => void; startEditing?: boolean }) {
   const { schedulesById, shopsById, membersById, conflicts, isAdmin } = useStore();
   const [editing, setEditing] = useState(!!startEditing);
-  useEffect(() => setEditing(!!startEditing), [id, startEditing]);
+  const [endNow, setEndNow] = useState(false);   // กด "จบไลฟ์" → ฟอร์มตั้งเวลาจบ = ตอนนี้
+  useEffect(() => { setEditing(!!startEditing); setEndNow(false); }, [id, startEditing]);
+  const stopEditing = () => { setEditing(false); setEndNow(false); };
   const s = schedulesById.get(id);
   if (!s) return null;
   const host = membersById.get(s.hostId);
   const shop = shopsById.get(s.shopId);
   const others = (conflicts.byId.get(s.id) ?? []).map((x) => schedulesById.get(x)!).filter(Boolean);
   return (
-    <Modal title={editing ? "บันทึกผลการไลฟ์" : "รายละเอียดการไลฟ์"} onClose={onClose} foot={editing ? undefined : <Button variant="secondary" onClick={onClose}>ปิด</Button>}>
+    <Modal title={editing ? (endNow ? "จบไลฟ์" : "บันทึกผลการไลฟ์") : "รายละเอียดการไลฟ์"} onClose={onClose} foot={editing ? undefined : <Button variant="secondary" onClick={onClose}>ปิด</Button>}>
       {editing ? (
         <>
           <div className="ls-rform__ctx"><PlatformBadge platform={s.platform} /><strong>{shopsById.get(s.shopId)?.name ?? s.shopName}</strong><span className="ox-muted ox-num">{fmtD(s.date)} · {s.startTime}–{s.endTime}</span></div>
-          <ReportForm s={s} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+          <ReportForm s={s} endNow={endNow} onDone={stopEditing} onCancel={stopEditing} />
         </>
       ) : <>
       <div className="ox-row"><PlatformBadge platform={s.platform} /><span className="ox-badge">{STATUS_LABEL[s.status]}</span>{s.isDemo && <span className="ox-badge ox-badge--warning">ข้อมูลตัวอย่าง</span>}</div>
@@ -795,7 +797,7 @@ export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; 
           ))}
         </div>
       )}
-      <ReportSection s={s} onEdit={() => setEditing(true)} />
+      <ReportSection s={s} onEdit={() => setEditing(true)} onEndNow={() => { setEndNow(true); setEditing(true); }} />
       {isAdmin && <p className="ox-xs ox-muted">แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”</p>}
       </>}
     </Modal>

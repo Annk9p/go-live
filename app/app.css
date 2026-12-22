@@ -3710,3 +3710,74 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
   .ls-drill__group { grid-column: 1 / 2; }
   .ls-drill button:has(.ls-drill__group) { grid-template-columns: minmax(0, 1fr) auto 16px; }
 }
+
+/* ---------- กำลังไลฟ์ (หน้าแรก MC) + ปุ่มจบไลฟ์ ---------- */
+.ls-mc-home__live { border-color: #f7b8c0; background: linear-gradient(180deg, #fff5f6, #fff); }
+.ls-mc-home__live-dot { width: 10px; height: 10px; border-radius: 999px; background: #e1122d; box-shadow: 0 0 0 0 rgb(225 18 45 / .5); animation: ls-live-pulse 1.6s ease-out infinite; }
+@keyframes ls-live-pulse { 0% { box-shadow: 0 0 0 0 rgb(225 18 45 / .45); } 80%, 100% { box-shadow: 0 0 0 8px rgb(225 18 45 / 0); } }
+@media (prefers-reduced-motion: reduce) { .ls-mc-home__live-dot { animation: none; } }
+.ls-mc-live { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ls-mc-live li { display: grid; gap: 8px; }
+.ls-mc-live__info { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid #f1d3d7; border-radius: 16px; background: #fff; color: #0f2545; font: inherit; text-align: left; cursor: pointer; }
+.ls-mc-live__info > * { flex: 0 0 auto; }
+.ls-mc-live__info > .ls-mc-live__text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ls-mc-live__info strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.ls-mc-live__info small { color: #6e6e73; font-size: 12px; }
+.ls-mc-live__info .ls-mc-live__left { color: #c40f27; font-weight: 600; }
+.ls-mc-live__info > svg:last-child { flex: 0 0 auto; color: #86868b; }
+.ls-mc-live__end { justify-content: center; gap: 6px; min-height: 44px; border: 0 !important; border-radius: 999px !important; background: linear-gradient(180deg, #ef2a44, #e1122d) !important; color: #fff !important; font-weight: 700; box-shadow: 0 6px 14px -6px rgb(225 18 45 / .5); }
+.ls-mc-home__live .ls-mc-home__sub { margin: 10px 0 0; }
+.ls-report__btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls-report__btns .ls-report__btn { align-self: auto; }
+@media (max-width: 767px) { .ls-report__btns { flex-direction: column; } }
+
+/* ---------- โหมดมืด: ข้อความอ่านง่าย ----------
+   หน้าแรก MC กำหนดสีตัวอักษรกรมท่า (#0f2545) ทั้งหน้า → ข้อความที่อยู่บนพื้นมืด (ทักทาย · วันที่ · การ์ดยอดขาย · ช่องที่ปรับเป็นพื้นมืดแล้ว
+   และหน้าต่างประกาศ/รายละเอียดที่เปิดจากหน้าแรก) จึงกลืนกับพื้น — ให้ตัวอักษรบนพื้นมืดเป็นสีสว่าง ส่วนการ์ดพื้นขาวคงสีกรมท่า */
+:root.dark .ls-mc-home, :root[data-theme="dark"] .ls-mc-home { color: var(--omnix-fg); }
+:root.dark .ls-mc-home__identity .ls-mc-home__date, :root[data-theme="dark"] .ls-mc-home__identity .ls-mc-home__date { color: var(--omnix-fg); }
+:root.dark .ls-mc-home__identity p, :root[data-theme="dark"] .ls-mc-home__identity p { color: var(--omnix-fg-muted); }
+:root.dark .ls-mc-card, :root[data-theme="dark"] .ls-mc-card { color: #0f2545; }
+:root.dark .ls-mc-card.ls-home-sales, :root[data-theme="dark"] .ls-mc-card.ls-home-sales,
+:root.dark .ls-mc-card.ls-open-slots, :root[data-theme="dark"] .ls-mc-card.ls-open-slots { color: var(--omnix-fg); }
+/* หน้าต่าง (Modal) พื้นมืดเสมอ → ตัวอักษรสว่าง ไม่รับสีจากการ์ดที่เปิดมัน */
+:root.dark .ox-modal, :root[data-theme="dark"] .ox-modal { color: var(--omnix-fg); }
+/* กล่องค่าคอมในฟอร์มบันทึกผล: พื้นชมพูอ่อนเดิม → ในโหมดมืดใช้พื้นมืดโทนแดง ตัวอักษรสว่าง */
+:root.dark .ls-commission, :root[data-theme="dark"] .ls-commission { background: linear-gradient(135deg, #2a1018 0%, #261a0c 100%); border-color: #5a1f2a; }
+:root.dark .ls-commission__main strong, :root[data-theme="dark"] .ls-commission__main strong { color: #ff7a8a; }
+:root.dark .ls-commission__claim, :root[data-theme="dark"] .ls-commission__claim { background: rgb(255 255 255 / .05); border-color: #6b2a36; }
+:root.dark .ls-commission__tag, :root[data-theme="dark"] .ls-commission__tag { background: #064e3b; color: #6ee7b7; }
+:root.dark .ls-commission.is-out .ls-commission__tag, :root[data-theme="dark"] .ls-commission.is-out .ls-commission__tag { background: #2e1f4d; color: #c4b5fd; }
+:root.dark .ls-commission__tag.is-bonus, :root[data-theme="dark"] .ls-commission__tag.is-bonus { background: #451a03; color: #fcd34d; }
+:root.dark .ls-commission__tier.is-hit, :root[data-theme="dark"] .ls-commission__tier.is-hit { color: #34d399; }
+:root.dark .ls-commission__pending, :root[data-theme="dark"] .ls-commission__pending { background: #451a03; color: #fcd34d; }
+:root.dark .ls-commission__pending.is-rejected, :root[data-theme="dark"] .ls-commission__pending.is-rejected { background: #450a0a; color: #fca5a5; }
+
+/* หน้าผลงาน (ของฉัน) และหน้าตารางไลฟ์ MC: การ์ดที่เป็นพื้นมืดแล้วแต่ตัวอักษรยังเป็นสีดำ (#111827) → ใช้สีตัวอักษรของธีม (การ์ดสีพาสเทลคงเดิม) */
+:root.dark .ls-perf__title h1, :root[data-theme="dark"] .ls-perf__title h1,
+:root.dark .ls-sch__head h1, :root[data-theme="dark"] .ls-sch__head h1,
+:root.dark .ls-sch-cal__day, :root[data-theme="dark"] .ls-sch-cal__day,
+:root.dark .ls-perf-quick strong, :root[data-theme="dark"] .ls-perf-quick strong,
+:root.dark .ls-perf-card h2, :root[data-theme="dark"] .ls-perf-card h2,
+:root.dark .ls-perf-hist__val strong, :root[data-theme="dark"] .ls-perf-hist__val strong,
+:root.dark .ls-sch-list__date, :root[data-theme="dark"] .ls-sch-list__date,
+:root.dark .ls-sch-slots__empty strong, :root[data-theme="dark"] .ls-sch-slots__empty strong { color: var(--omnix-fg); }
+:root.dark .ls-perf__who, :root[data-theme="dark"] .ls-perf__who,
+:root.dark .ls-sch__head p, :root[data-theme="dark"] .ls-sch__head p,
+:root.dark .ls-perf-quick span, :root[data-theme="dark"] .ls-perf-quick span,
+:root.dark .ls-perf-card__sub, :root[data-theme="dark"] .ls-perf-card__sub,
+:root.dark .ls-perf-hist__main > small, :root[data-theme="dark"] .ls-perf-hist__main > small,
+:root.dark .ls-sch-list__past, :root[data-theme="dark"] .ls-sch-list__past,
+:root.dark .ls-sch-cal__legend, :root[data-theme="dark"] .ls-sch-cal__legend,
+:root.dark .ls-sch-empty, :root[data-theme="dark"] .ls-sch-empty,
+:root.dark .ls-sch-slots__empty, :root[data-theme="dark"] .ls-sch-slots__empty { color: var(--omnix-fg-muted); }
+:root.dark .ls-sales__eye, :root[data-theme="dark"] .ls-sales__eye { background: var(--omnix-surface-2); border-color: var(--omnix-border); color: var(--omnix-fg); }
+:root.dark .ls-ann-acked, :root[data-theme="dark"] .ls-ann-acked { color: #34d399; }
+/* สรุปผลงานทีม: การ์ดเป็นพื้นขาวในทุกโหมด → ในโหมดมืดให้ส่วนประกอบในการ์ด (ตาราง · ช่องย่อย) ใช้โทนสว่างชุดเดียวกับการ์ด
+   ไม่ให้ตารางกลายเป็นพื้นมืดแต่ตัวอักษรยังดำ · หัวหน้าที่อยู่บนพื้นมืดใช้ตัวอักษรสว่าง */
+:root.dark .ls-tp-card, :root[data-theme="dark"] .ls-tp-card,
+:root.dark .ls-tp-tip, :root[data-theme="dark"] .ls-tp-tip { --omnix-surface: #fff; --omnix-surface-2: #f5f5f7; --omnix-border: #e8e8ed; --omnix-fg: #1d1d1f; --omnix-fg-muted: #6e6e73; --g-card: linear-gradient(#fff, #fff); color: #1d1d1f; }
+:root.dark .ls-tp__title h1, :root[data-theme="dark"] .ls-tp__title h1 { color: var(--omnix-fg); }
+:root.dark .ls-tp__title p, :root[data-theme="dark"] .ls-tp__title p { color: var(--omnix-fg-muted); }
+/* ป้าย MC สีประจำตัว: ในโหมดมืดผสมสีขาวให้อ่านออกบนพื้นมืด */
+:root.dark .ox-badge[style*="--c"], :root[data-theme="dark"] .ox-badge[style*="--c"] { background: color-mix(in srgb, var(--c) 24%, transparent); color: color-mix(in srgb, var(--c) 55%, #fff); }

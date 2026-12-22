@@ -9,6 +9,7 @@ import { storage } from "./storage";
 import { conflictKey, REASON_LABEL } from "./conflicts";
 import { CANCEL_KIND_LABEL, CANCEL_LEAD_SHORT } from "./slot-actions";
 import { adminTasks, mcTasks, type LiveTask } from "./live-tasks";
+import { isFinished } from "./live-report";
 import type { Schedule } from "./types";
 
 export type NotiTone = "info" | "danger" | "warning" | "success";
@@ -67,7 +68,7 @@ export function useNotifications() {
 
     if (me.isHost) {
       const next = schedules
-        .filter((s) => s.hostId === me.id && s.status !== "CANCELLED" && absInterval(s)[1] > nowAbs)
+        .filter((s) => s.hostId === me.id && s.status !== "CANCELLED" && !isFinished(s, nowAbs))
         .sort((a, b) => absInterval(a)[0] - absInterval(b)[0])[0];
       if (next) {
         const live = absInterval(next)[0] <= nowAbs;

@@ -5,6 +5,7 @@
 import type { PlatformCode, Schedule } from "./types.ts";
 import { coverOf, isMissed } from "./slot-actions.ts";
 import { absInterval, addDays, daysInMonth, startOfWeek } from "./time.ts";
+import { endedByReport } from "./live-report.ts";
 
 export type HubMode = "mine" | "team";
 export type HubPlatform = "ALL" | PlatformCode;
@@ -63,11 +64,11 @@ export function chipsOf(s: Schedule, nowAbs: number, meId: string, actionsOn: bo
   if (s.status === "CANCELLED") return [{ label: "ยกเลิก", tone: "cancel" }];
   // คนอื่นไลฟ์แทนรอบของฉัน
   if (cover && s.origHostId === meId && cover.id !== meId) return [{ label: cover.booked ? `${cover.name} จองแล้ว` : `ส่งต่อให้ ${cover.name}`, tone: "moved" }];
-  if (st <= nowAbs && en > nowAbs) {
+  if (st <= nowAbs && en > nowAbs && !endedByReport(s)) {
     out.push({ label: "กำลังไลฟ์", tone: "live" });
     // supabase/024: ยังไม่ยืนยัน → สถานะค้าง "รอยืนยัน" จนจบรอบ
     if (actionsOn && !a?.confirmedAt && !s.report) out.push({ label: "รอยืนยัน", tone: "wait" });
-  } else if (en <= nowAbs) out.push(actionsOn && isMissed(s, nowAbs) ? { label: "ขาดไลฟ์", tone: "cancel" } : { label: s.report ? "บันทึกผลแล้ว" : "จบแล้ว", tone: "done" });
+  } else if (en <= nowAbs || st <= nowAbs) out.push(actionsOn && isMissed(s, nowAbs) ? { label: "ขาดไลฟ์", tone: "cancel" } : { label: s.report ? "บันทึกผลแล้ว" : "จบแล้ว", tone: "done" });
   else if (actionsOn) {
     if (a?.handoverStatus === "PENDING") out.push({ label: "รอคนแทนตอบรับ", tone: "wait" });
     else out.push(a?.confirmedAt ? { label: "ยืนยันแล้ว", tone: "ok" } : { label: "รอยืนยัน", tone: "wait" });

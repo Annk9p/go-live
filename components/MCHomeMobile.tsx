@@ -17,7 +17,8 @@ import { pendingAcks, type Announcement } from "@/lib/announcements";
 import { AnnouncementCard, AnnouncementModal, useAnnouncements } from "./Announcements";
 import { HandoverInbox, NextLiveActions, OpenSlotBoard, SlotStatusChip } from "./SlotActions";
 import { isMissed } from "@/lib/slot-actions";
-import { HomeSalesCard } from "./LiveReport";
+import { EndLiveModal, HomeSalesCard } from "./LiveReport";
+import { isFinished } from "@/lib/live-report";
 import { Modal } from "./ui";
 import { absInterval, dayIndex, fmtD, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
@@ -27,7 +28,7 @@ const ANN_LIMIT = 3;
 type StatKey = "total" | "done" | "waiting";
 
 export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: string): void }) {
-  const { me, isAdmin, shopsById } = useStore();
+  const { me, isAdmin, shopsById, reportsState } = useStore();
   const { t } = useLang();
   const { setMode } = useMobileNavMode();
   const router = useRouter();
@@ -36,6 +37,7 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
   const pending = useMemo(() => pendingAcks(ann.items), [ann.items]);
   const [openAnn, setOpenAnn] = useState<Announcement | null>(null);
   const [statList, setStatList] = useState<StatKey | null>(null);
+  const [ending, setEnding] = useState<Schedule | null>(null);
   useEffect(() => {
     const tick = () => setClock(new Date());
     tick();
@@ -84,6 +86,31 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
 
       {/* คำขอให้ไลฟ์แทน (มีเมื่อมีคนส่งคำขอมา) */}
       <HandoverInbox nowAbs={nowAbs} />
+
+      {/* กำลังไลฟ์: รอบของฉันที่อยู่ในช่วงเวลา · กด "จบไลฟ์" เมื่อลงไลฟ์ก่อนเวลา (บันทึกผลแล้วรอบจะหายจากส่วนนี้) */}
+      {view.live.length > 0 && <section className="ls-mc-card ls-mc-home__live" aria-labelledby="mc-live-h">
+        <div className="ls-mc-home__section-head">
+          <h2 id="mc-live-h"><span className="ls-mc-home__live-dot" aria-hidden />{t("กำลังไลฟ์", "Live now")}</h2>
+        </div>
+        <ul className="ls-mc-live">
+          {view.live.map((slot) => {
+            return <li key={slot.id}>
+              <button type="button" className="ls-mc-live__info" onClick={() => onOpen(slot.id)} aria-label={t(`ดูรายละเอียด ${shopName(slot)}`, `Open ${shopName(slot)}`)}>
+                <PlatformMark platform={slot.platform} size={36} />
+                <span className="ls-mc-live__text">
+                  <strong>{shopName(slot)}</strong>
+                  <small className="ox-num">{pfName(slot.platform)} · {slot.startTime}–{slot.endTime}</small>
+                </span>
+                <ChevronRight size={18} />
+              </button>
+              {reportsState !== "off" && <button type="button" className="ox-btn ox-btn--danger ls-mc-live__end" onClick={() => setEnding(slot)}>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2" /></svg>{t("จบไลฟ์", "End live")}
+              </button>}
+            </li>;
+          })}
+        </ul>
+        <p className="ls-mc-home__sub">{t("ลงไลฟ์ก่อนเวลา กด “จบไลฟ์” แล้วบันทึกยอดขาย", "Ending early? Tap “End live” and record your sales")}</p>
+      </section>}
 
       {/* 3. ไลฟ์ถัดไป */}
       <section className="ls-mc-home__next" aria-labelledby="mc-next-h">
@@ -172,6 +199,7 @@ export function MCHomeMobile({ mine, onOpen }: { mine: Schedule[]; onOpen(id: st
       </div>
       {openAnn && <AnnouncementModal a={openAnn} onClose={() => setOpenAnn(null)} onChanged={() => void ann.reload()} />}
 
+      {ending && <EndLiveModal s={ending} onClose={() => setEnding(null)} />}
       {statList && <TodayListModal kind={statList} slots={view.today} nowAbs={nowAbs} shopName={shopName} onClose={() => setStatList(null)} onOpen={(id) => { setStatList(null); onOpen(id); }} />}
     </>}
   </div>;
@@ -183,12 +211,12 @@ function TodayListModal({ kind, slots, nowAbs, shopName, onClose, onOpen }: {
 }) {
   const { t } = useLang();
   const active = slots.filter((s) => s.status !== "CANCELLED");
-  const list = kind === "done" ? active.filter((s) => absInterval(s)[1] <= nowAbs) : kind === "waiting" ? active.filter((s) => absInterval(s)[0] > nowAbs) : active;
+  const list = kind === "done" ? active.filter((s) => isFinished(s, nowAbs)) : kind === "waiting" ? active.filter((s) => absInterval(s)[0] > nowAbs) : active;
   const title = kind === "done" ? t("เสร็จแล้ววันนี้", "Done today") : kind === "waiting" ? t("รอเริ่มวันนี้", "Upcoming today") : t("ไลฟ์วันนี้", "Today's lives");
   const stateOf = (s: Schedule) => {
-    const [a, b] = absInterval(s);
+    const [a] = absInterval(s);
     if (isMissed(s, nowAbs)) return { cls: "is-missed", text: t("ขาดไลฟ์", "Missed") };
-    return b <= nowAbs ? { cls: "is-done", text: t("เสร็จแล้ว", "Done") } : a <= nowAbs ? { cls: "is-live", text: t("กำลังไลฟ์", "Live now") } : { cls: "is-wait", text: t("รอเริ่ม", "Upcoming") };
+    return isFinished(s, nowAbs) ? { cls: "is-done", text: t("เสร็จแล้ว", "Done") } : a <= nowAbs ? { cls: "is-live", text: t("กำลังไลฟ์", "Live now") } : { cls: "is-wait", text: t("รอเริ่ม", "Upcoming") };
   };
   return <Modal title={<>{title} <span className="ox-muted ox-num">({list.length})</span></>} onClose={onClose}>
     {list.length === 0 ? <p className="ox-muted">{t("ไม่มีรายการ", "Nothing here")}</p> : <ul className="ls-today-list">

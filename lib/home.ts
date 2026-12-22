@@ -3,6 +3,7 @@
 import type { PlatformCode, Schedule, Shop } from "./types.ts";
 import { addDays, absInterval } from "./time.ts";
 import { PLATFORMS } from "./types.ts";
+import { endedByReport, isFinished } from "./live-report.ts";
 
 export interface PlatformToday { platform: PlatformCode; planned: number; live: number; done: number }
 
@@ -47,7 +48,7 @@ export function homeOverview(all: Schedule[], allShops: Shop[], pairs: Array<[st
     if (s.date === yesterday) yesterdayCount++; else todays.push(s);
     if (s.report?.status === "CANCELLED") continue;
     const [a, b] = absInterval(s);
-    if (a <= nowAbs && nowAbs < b) live.push(s);
+    if (a <= nowAbs && nowAbs < b && !endedByReport(s)) live.push(s);   // กดจบไลฟ์/บันทึกผลแล้ว = ไม่นับกำลังไลฟ์
   }
   const byStart = (x: Schedule, y: Schedule) => absInterval(x)[0] - absInterval(y)[0] || x.shopName.localeCompare(y.shopName);
   live.sort(byStart);
@@ -59,7 +60,7 @@ export function homeOverview(all: Schedule[], allShops: Shop[], pairs: Array<[st
       platform: code,
       planned: list.length,
       live: live.filter((s) => s.platform === code).length,
-      done: list.filter((s) => !cancelled(s) && absInterval(s)[1] <= nowAbs).length,
+      done: list.filter((s) => !cancelled(s) && isFinished(s, nowAbs)).length,
     };
   });
 

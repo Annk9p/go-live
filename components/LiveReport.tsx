@@ -8,16 +8,15 @@ import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
 import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import { coverOf } from "@/lib/slot-actions";
-import { canRecord, liveHostOf, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
+import { canRecord, endNowInput, liveHostOf, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
 import { holidayDates, type Holiday } from "@/lib/holidays";
 import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, inWorkHoursFor, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
 import { PLATFORMS } from "@/lib/types";
-import { Button, Field, PlatformMark, useToast } from "./ui";
+import { Button, Field, Modal, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
 
 const nowAbsMin = () => dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
-const hhmmOf = (abs: number) => { const m = ((abs % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
 /** กติกาเวลาบันทึกไลฟ์ (โหลดครั้งเดียวต่อการเปิดแอป) · installed = ฐานข้อมูลมี supabase/013 แล้ว (ใช้รีไลฟ์ได้) */
 type RulesState = { rules: ReportRules; installed: boolean; loaded: boolean; split: boolean };
@@ -162,7 +161,15 @@ export function ReportBadge({ s, pending }: { s: Schedule; pending?: boolean }) 
 }
 
 /** ส่วน "ผลการไลฟ์" ในหน้ารายละเอียดรอบ */
-export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }) {
+/** ปุ่ม "จบไลฟ์" ใช้ได้เฉพาะระหว่างรอบ (ก่อนเวลาจบตามตาราง) และยังไม่มีบันทึก */
+export const canEndEarly = (s: Schedule, nowAbs: number) => { const [a, b] = absInterval(s); return !s.report && s.status !== "CANCELLED" && a <= nowAbs && nowAbs < b; };
+
+/** หน้าต่าง "จบไลฟ์" (หน้าแรก MC) — ฟอร์มบันทึกผลที่ตั้งเวลาจบ = ตอนนี้ */
+export function EndLiveModal({ s, onClose }: { s: Schedule; onClose(): void }) {
+  return <Modal title="จบไลฟ์" onClose={onClose}><ReportForm s={s} endNow onDone={onClose} onCancel={onClose} /></Modal>;
+}
+
+export function ReportSection({ s, onEdit, onEndNow }: { s: Schedule; onEdit: () => void; onEndNow?: () => void }) {
   const { me, reportsState, can } = useStore();
   const c = useCommission();
   const r = s.report;
@@ -191,7 +198,7 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
       {reportsState === "error" && <p className="ox-xs ox-muted">โหลดบันทึกล่าสุดไม่ได้ — ข้อมูลอาจไม่ใช่ล่าสุด</p>}
       {!r ? (
         <p className="ox-muted ls-report__empty">
-          {ended ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — บันทึกยอดได้เมื่อจบรอบ" : "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ"}
+          {ended ? "รอบนี้จบแล้ว ยังไม่ได้บันทึกยอดขาย" : started ? "กำลังไลฟ์ — ลงไลฟ์ก่อนเวลา กด “จบไลฟ์” แล้วบันทึกยอด" : "ยังไม่ถึงเวลาไลฟ์ — บันทึกยอดได้หลังเริ่มรอบ"}
         </p>
       ) : (
         <dl className="ls-report__kv">
@@ -223,7 +230,12 @@ export function ReportSection({ s, onEdit }: { s: Schedule; onEdit: () => void }
           <dt>บันทึกโดย</dt><dd className="ox-xs ox-muted">{r.recordedByName}{r.recordedByAdmin && <span className="ls-admin-tag">แอดมินบันทึกแทน</span>} · {fmtTs(r.updatedAt)}</dd>
         </dl>
       )}
-      {allowed && (r || started) && (
+      {allowed && onEndNow && canEndEarly(s, nowAbs) ? (
+        <div className="ls-report__btns">
+          <Button variant="danger" className="ls-report__btn ls-report__end" onClick={onEndNow}><StopIcon />จบไลฟ์</Button>
+          <Button variant="secondary" className="ls-report__btn" onClick={onEdit}><Edit size={16} />บันทึกผลการไลฟ์</Button>
+        </div>
+      ) : allowed && (r || started) && (
         <Button variant={r ? "secondary" : "primary"} className="ls-report__btn" onClick={onEdit}>
           <Edit size={16} />{r ? "แก้ไขผลการไลฟ์" : "บันทึกผลการไลฟ์"}
         </Button>
@@ -240,7 +252,9 @@ const STATUS_OPTIONS: { value: ReportStatus; label: string; hint: string; icon: 
 ];
 
 /** ฟอร์มบันทึกผลรอบไลฟ์ */
-export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () => void; onCancel: () => void }) {
+const StopIcon = () => <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2" /></svg>;
+
+export function ReportForm({ s, onDone, onCancel, endNow }: { s: Schedule; onDone: () => void; onCancel: () => void; endNow?: boolean }) {
   const { me, membersById, putReport, dropReport } = useStore();
   const toast = useToast();
   const { rules, installed, loaded } = useReportRules();
@@ -249,15 +263,20 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
   const owner = ownerOf(s);
   // คนที่ไลฟ์ = คนที่รับไลฟ์แทน/จอง Slot ว่าง (ถ้ามี) → ตามบันทึกเดิม → MC ของรอบตามชีต
   const liveHostId = liveHostOf(s);
+  // จบไลฟ์ก่อนเวลา: เวลาจบ = ตอนนี้ · สถานะตามเวลาขั้นต่ำ (ถึง = ครบเวลา · ไม่ถึง = ไม่ครบเวลา)
+  const endMode = !!endNow && canEndEarly(s, nowAbs);
   const [v, setV] = useState<ReportInput>(() => {
+    if (endMode) return endNowInput(s, nowAbs, rules);
     const x = initialInput(s, nowAbs);
     return isLived(x.status) ? x : { ...x, status: "DONE" };
   });
   const [touched, setTouched] = useState(false);
+  // กติกาเวลาโหลดจากฐานข้อมูลทีหลัง → คิดสถานะใหม่ (ถ้ายังไม่ได้แก้อะไร)
+  useEffect(() => { if (endMode && loaded && !touched) setV((x) => ({ ...endNowInput(s, nowAbs, rules), sales: x.sales, note: x.note })); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
   const [busy, setBusy] = useState(false);
 
   const set = <K extends keyof ReportInput>(k: K, val: ReportInput[K]) => setV((x) => ({ ...x, [k]: val }));
-  const [slotStart, slotEnd] = absInterval(s);
   const need = requiredMinutes(slotMinutes(s), rules);
   // รีไลฟ์ต้องใช้ฐานข้อมูลที่รัน supabase/013 แล้ว (ยังไม่รัน = ซ่อนตัวเลือก · บันทึกเดิมที่เป็นรีไลฟ์ยังแสดง)
   const options = STATUS_OPTIONS.filter((o) => o.value !== "RELIVE" || installed || !loaded || s.report?.status === "RELIVE");
@@ -317,7 +336,7 @@ export function ReportForm({ s, onDone, onCancel }: { s: Schedule; onDone: () =>
           })}
         </div>
         {errs.status && <span className="ox-error">{errs.status}</span>}
-        <p className="ls-rform__rule ox-xs">เวลาขั้นต่ำรอบนี้ <strong>{fmtMin(need)}</strong> · ขึ้นไลฟ์ก่อนเวลาได้ไม่เกิน <strong>{rules.graceStart} นาที</strong> · ลงช้ากว่าเวลาได้ไม่เกิน <strong>{rules.graceEnd} นาที</strong> ({hhmmOf(slotStart - rules.graceStart)}–{hhmmOf(slotEnd + rules.graceEnd)})</p>
+        <p className="ls-rform__rule ox-xs">เวลาขั้นต่ำรอบนี้ <strong>{fmtMin(need)}</strong></p>
       </fieldset>
 
 

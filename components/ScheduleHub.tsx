@@ -13,6 +13,7 @@ import { clashWith, openSlotsFor } from "@/lib/slot-actions";
 import { byPlatform, bySlotDate, chipsOf, dayMarks, groupByHost, monthCells, scopeOf, slotMonths, sortByTime, type HubMode, type HubPlatform, type SlotDateFilter } from "@/lib/schedule-hub";
 import { absInterval, addDays, addMonths, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
+import { isFinished } from "@/lib/live-report";
 import { Avatar, Button, Modal, PlatformMark } from "./ui";
 import { Calendar, Check, ChevronLeft, ChevronRight, Layers, List, Time } from "./icons";
 import { EventModal } from "./ScheduleBoard";
@@ -208,8 +209,8 @@ function MonthNav({ month, today, onMonth, onToday }: { month: string; today: st
 
 function Item({ s, nowAbs, meId, actionsOn, shop, onOpen, showHost }: { s: Schedule; nowAbs: number; meId: string; actionsOn: boolean; shop: string; onOpen(id: string): void; showHost?: string }) {
   const chips = chipsOf(s, nowAbs, meId, actionsOn);
-  const [a, b] = absInterval(s);
-  const state = s.status === "CANCELLED" ? "cancelled" : b <= nowAbs ? "past" : a <= nowAbs ? "now" : "next";
+  const [a] = absInterval(s);
+  const state = s.status === "CANCELLED" ? "cancelled" : isFinished(s, nowAbs) ? "past" : a <= nowAbs ? "now" : "next";
   return <li>
     <button type="button" className={`ls-sch-item pf-${s.platform} is-${state}`} onClick={() => onOpen(s.id)}>
       <span className="ls-sch-item__time ox-num"><strong>{s.startTime}</strong><small>{s.endTime}</small></span>

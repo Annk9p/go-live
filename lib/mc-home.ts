@@ -1,5 +1,6 @@
 import type { Schedule } from "./types.ts";
 import { absInterval } from "./time.ts";
+import { isFinished, isLiveNow } from "./live-report.ts";
 
 const cancelled = (slot: Schedule) => slot.status === "CANCELLED" || slot.report?.status === "CANCELLED";
 const byStart = (a: Schedule, b: Schedule) => absInterval(a)[0] - absInterval(b)[0] || a.id.localeCompare(b.id);
@@ -12,13 +13,16 @@ export function mcHomeOverview(mine: Schedule[], today: string, nowAbs: number) 
   const scheduled = todayList.filter((slot) => !cancelled(slot));
   const next = mine.filter((slot) => !cancelled(slot) && absInterval(slot)[0] > nowAbs).sort(byStart)[0] ?? null;
   // ไลฟ์ล่าสุด: รอบของฉันที่จบตามเวลาแล้ว ไม่รวมที่ยกเลิก เรียงจากล่าสุดไปเก่าสุด เอา 3 รอบ
-  const recent = mine.filter((slot) => !cancelled(slot) && absInterval(slot)[1] <= nowAbs).sort((a, b) => byStart(b, a)).slice(0, RECENT_LIMIT);
+  const recent = mine.filter((slot) => !cancelled(slot) && isFinished(slot, nowAbs)).sort((a, b) => byStart(b, a)).slice(0, RECENT_LIMIT);
+  // กำลังไลฟ์ (รอบของฉัน · รวมรอบข้ามเที่ยงคืนจากเมื่อวาน) — หายไปเมื่อกดจบไลฟ์/บันทึกผล
+  const live = mine.filter((slot) => isLiveNow(slot, nowAbs)).sort(byStart);
   return {
     today: todayList,
     total: scheduled.length,
-    completed: scheduled.filter((slot) => absInterval(slot)[1] <= nowAbs).length,
+    completed: scheduled.filter((slot) => isFinished(slot, nowAbs)).length,
     waiting: scheduled.filter((slot) => absInterval(slot)[0] > nowAbs).length,
     next,
+    live,
     recent,
   };
 }

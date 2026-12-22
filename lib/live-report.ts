@@ -174,6 +174,32 @@ export function canRecord(me: Pick<Member, "id" | "role">, ownerHostId: string, 
 export const liveHostOf = (s: Pick<Schedule, "action" | "report" | "hostId" | "origHostId">) =>
   coverOf(s.action)?.id ?? s.report?.liveHostId ?? ownerOf(s);
 
+/**
+ * จบไลฟ์แล้วตามบันทึก: กด "จบไลฟ์" / บันทึกผลว่าไลฟ์แล้ว (ครบ · ไม่ครบ · รีไลฟ์) → ไม่ถือว่า "กำลังไลฟ์" แม้ยังไม่ถึงเวลาจบตามตาราง
+ * ยกเลิก/ส่งต่อ ใช้กติกาเดิมของแต่ละหน้า
+ */
+export const endedByReport = (s: Pick<Schedule, "report">) => !!s.report && isLived(s.report.status);
+
+/** กำลังไลฟ์: อยู่ในช่วงเวลาของรอบ ไม่ถูกยกเลิก และยังไม่ได้จบไลฟ์/บันทึกผล */
+export function isLiveNow(s: Pick<Schedule, "date" | "startTime" | "endTime" | "status" | "report">, nowAbs: number) {
+  if (s.status === "CANCELLED" || s.report?.status === "CANCELLED" || endedByReport(s)) return false;
+  const [a, b] = absInterval(s);
+  return a <= nowAbs && nowAbs < b;
+}
+
+/** จบแล้ว (ตามเวลา หรือจบก่อนเวลาตามบันทึก) */
+export const isFinished = (s: Pick<Schedule, "date" | "startTime" | "endTime" | "report">, nowAbs: number) => {
+  const [a, b] = absInterval(s);
+  return b <= nowAbs || (a <= nowAbs && endedByReport(s));
+};
+
+/** ฟอร์ม "จบไลฟ์ก่อนเวลา": เวลาจริง = เริ่มตามตาราง → ตอนนี้ · ถึงเวลาขั้นต่ำแล้ว = ครบเวลา · ไม่ถึง = ไม่ครบเวลา */
+export function endNowInput(s: Schedule, nowAbs: number, rules: ReportRules = DEFAULT_RULES): ReportInput {
+  const [a] = absInterval(s);
+  const done = nowAbs - a >= requiredMinutes(slotMinutes(s), rules);
+  return { ...initialInput(s, nowAbs), status: done ? "DONE" : "PARTIAL", actualStart: s.startTime, actualEnd: hhmm(nowAbs) };
+}
+
 /** รอบที่จบแล้วแต่ยังไม่มีบันทึก (ไม่นับรอบก่อน MC เริ่มใช้แอป) */
 export const needsReport = (s: Schedule, nowAbs: number) => !s.report && !s.beforeStart && s.status !== "CANCELLED" && absInterval(s)[1] <= nowAbs;
 
