@@ -21,9 +21,7 @@ import { exportFontCss } from "./MyPerformance";
 import { Button, Field, Modal, PageHead, PlatformMark, useToast } from "./ui";
 import { MonthPicker } from "./MonthPicker";
 import { Calendar, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Edit, File, Plus, Sheet, Table, Trash, Undo, Upload, X } from "./icons";
-import { readXlsx, type ReadSheet } from "@/lib/xlsx-read";
-import { importCells, pickSheet } from "@/lib/schedule-import";
-import { parseCSV } from "@/lib/import";
+import { ScheduleImport, type ImportSave, type ScopeNow } from "./ScheduleImport";
 import { storage } from "@/lib/storage";
 
 const ERASE = "__erase__";
@@ -88,7 +86,7 @@ export function SchedulePlanner() {
   const [brush, setBrush] = useState<string | null>(null);
   const [sel, setSel] = useState<Sel | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [modal, setModal] = useState<null | "publish" | "week" | "host" | "shop" | "from">(null);
+  const [modal, setModal] = useState<null | "publish" | "week" | "host" | "shop" | "from" | "import">(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [hostQuery, setHostQuery] = useState("");
   const [loadKey, setLoadKey] = useState(0);
@@ -101,7 +99,6 @@ export function SchedulePlanner() {
   const [holidaysState, setHolidaysState] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
   const [noteEdit, setNoteEdit] = useState<{ note?: ScheduleNote; date: string } | null>(null);
   const [dayOffEdit, setDayOffEdit] = useState<DayOffInit | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const [zoom, setZoomState] = useState(1);
   const blocksRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const z = storage.get<number>(ZOOM_KEY); if (typeof z === "number" && z >= ZOOM_MIN && z <= ZOOM_MAX) setZoomState(z); }, []);
@@ -581,60 +578,47 @@ export function SchedulePlanner() {
     if (ok) setCells(clearCells(cells, lockedSet, shopId));
   };
 
-  /** นำเข้าไฟล์ตาราง (.xlsx / .csv แบบชีตของทีม หรือไฟล์ที่ดาวน์โหลดจากหน้านี้) → ฉบับร่าง (ยังไม่เผยแพร่) */
-  async function importFile(file: globalThis.File) {
-    if (!editable || !month) return;
-    const ext = file.name.toLowerCase().split(".").pop();
-    if (ext !== "xlsx" && ext !== "csv") { toast("danger", "รองรับไฟล์ .xlsx หรือ .csv เท่านั้น (Excel รุ่นเก่า .xls ให้บันทึกเป็น .xlsx ก่อน)"); return; }
-    if (file.size > 10 * 1024 * 1024) { toast("danger", "ไฟล์ใหญ่เกิน 10 MB"); return; }
-    setBusy("import");
-    let sheets: ReadSheet[];
-    try {
-      sheets = ext === "csv"
-        ? [{ name: file.name.replace(/\.csv$/i, ""), rows: parseCSV((await file.text()).replace(/^\uFEFF/, "")) }]
-        : await readXlsx(new Uint8Array(await file.arrayBuffer()));
-    } catch { setBusy(null); toast("danger", "อ่านไฟล์ไม่ได้ — ไฟล์เสียหรือไม่ใช่ Excel/CSV"); return; }
-    setBusy(null);
-    const pick = pickSheet(sheets, platform, month);
-    if (!pick.ok) { toast("danger", pick.error); return; }
-    const res = pick.result;
-    // ร้าน: จับคู่ตามชื่อ (ไม่สนตัวพิมพ์) · ร้านใหม่ถามก่อนเพิ่ม
-    const shopByName = new Map(shopList.map((s) => [s.name.trim().toLowerCase(), s.id]));
-    const shopOf = (n: string) => shopByName.get(n.trim().toLowerCase()) ?? shopIdOf(platform, n);
-    const newShops = res.shops.filter((n) => !shopByName.has(n.trim().toLowerCase()) && !shopIds.has(shopIdOf(platform, n)));
-    // MC: จับคู่แบบเดียวกับการวาง · ชื่อใหม่ถามก่อนเพิ่ม
-    const byName = new Map<string, string>();
-    for (const h of hostList) { byName.set(h.name.trim().toLowerCase(), h.id); byName.set(h.id.replace(/^host_/, ""), h.id); }
-    const look = (v: string) => byName.get(v.trim().toLowerCase()) ?? byName.get(hostIdOf(v).replace(/^host_/, "")) ?? null;
-    const newHosts = [...new Set(res.slots.map((s) => s.host).filter((v) => !look(v)).map((n) => titleCase(n)))];
-    if (newHosts.some((n) => n.length > 40)) { toast("danger", "พบข้อความยาวในช่องตาราง — ไม่ใช่ชื่อ MC ตรวจไฟล์อีกครั้ง"); return; }
-    if (newShops.length || newHosts.length) {
-      const ok = await confirmAsk("พบชื่อที่ยังไม่มีในระบบ", <>
-        {newShops.length > 0 && <p>เพิ่มร้านใหม่ ({pfName}): <b>{newShops.join(", ")}</b></p>}
-        {newHosts.length > 0 && <p>เพิ่ม MC ใหม่: <b>{newHosts.slice(0, 20).join(", ")}{newHosts.length > 20 ? ` และอีก ${newHosts.length - 20} คน` : ""}</b></p>}
-        <p className="ox-xs ox-muted">ถ้าชื่อสะกดต่างจากเดิม ให้ยกเลิกแล้วแก้ชื่อในไฟล์ก่อน</p>
-      </>, "เพิ่มแล้วนำเข้า");
-      if (!ok) return;
-      if (newShops.length) setExtraShops((x) => [...x, ...newShops.map((n) => ({ id: shopIdOf(platform, n), name: n, extra: true })).filter((a) => !x.some((y) => y.id === a.id))]);
-      if (newHosts.length) {
-        const cs = assignHostColors([...hostList.map((h) => h.name), ...newHosts]);
-        const added = newHosts.map((n) => ({ id: hostIdOf(n), name: n, color: cs.get(n) ?? "#E1122D" }));
-        setExtraHosts((x) => [...x, ...added.filter((a) => !x.some((y) => y.id === a.id))]);
-        for (const a of added) byName.set(a.name.toLowerCase(), a.id);
-      }
+  /** ข้อมูลปัจจุบันของ Platform + เดือน (หน้าที่เปิดอยู่ใช้ตามจอ รวมที่ยังไม่บันทึก · ที่อื่นใช้ฉบับร่าง ไม่มีร่าง = ที่เผยแพร่) */
+  async function scopeNow(p: PlatformCode, m: string): Promise<ScopeNow | null> {
+    const list = db.schedules.filter((s) => s.platform === p && s.date.startsWith(m)), now = nowAbsOf();
+    const fixed = list.filter((s) => lockReason(s, now)).map(planRowOf);
+    const pub = rowsToCells(list.map(planRowOf)), locked = new Set(Object.keys(rowsToCells(fixed)));
+    if (p === platform && m === month) return { cells, locked, fixed, shops: extraShops, hosts: extraHosts };
+    const r = await backend.planGet(p, m);
+    if (!r.ok) return null;
+    const start = r.draft ? rowsToCells(r.draft.rows) : { ...pub };
+    for (const k of locked) { if (pub[k]) start[k] = pub[k]; else delete start[k]; }
+    return { cells: start, locked, fixed, shops: r.draft?.shops ?? [], hosts: r.draft?.members ?? [] };
+  }
+  /** บันทึกผลจากไฟล์เป็นฉบับร่างของแต่ละ Platform + เดือน (ยังไม่เผยแพร่) */
+  async function saveImport(list: ImportSave[]): Promise<boolean> {
+    const done: ImportSave[] = [];
+    let fail: string | null = null;
+    for (const x of list) {
+      const shops = new Map<string, string>(), hosts = new Map<string, Host>(hostList.map((h) => [h.id, h]));
+      for (const s of db.schedules) if (s.platform === x.platform) shops.set(s.shopId, s.shopName);
+      for (const s of [...x.now.shops, ...x.newShops]) if (!shops.has(s.id)) shops.set(s.id, s.name);
+      for (const s of db.shops) if (s.platform === x.platform) shops.set(s.id, s.name);
+      for (const h of [...x.now.hosts, ...x.newHosts]) if (!hosts.has(h.id)) hosts.set(h.id, h);
+      const out = cellsToRows(x.platform, x.month, x.cells, shops, new Map([...hosts].map(([id, h]) => [id, h.name])), x.now.fixed);
+      const usedS = new Set(out.map((r) => r.shopId)), usedH = new Set(out.map((r) => r.hostId));
+      const r = await backend.planSaveDraft(x.platform, x.month, {
+        rows: out,
+        shops: [...shops].filter(([id]) => usedS.has(id) && !db.shops.some((s) => s.id === id)).map(([id, name]) => ({ id, platform: x.platform, name })),
+        members: [...hosts.values()].filter((h) => usedH.has(h.id) && !db.members.some((m) => m.id === h.id)).map((h) => ({ id: h.id, name: h.name, color: h.color })),
+      });
+      if (!r.ok) { fail = `${platformByCode(x.platform).name} ${fmtMonthName(x.month)}: ${errorText(r)}`; break; }
+      done.push(x);
+      if (dirty && x.platform === otherPf(platform) && x.month === month) setOtherDraft(out);
     }
-    const r = importCells(cells, res, month, shopOf, look, lockedSet);
-    const ch = describeChanges(cells, r.cells);
-    if (!ch.count) { toast("warning", `ไฟล์ "${pick.sheet}" ตรงกับตารางปัจจุบันแล้ว — ไม่มีอะไรเปลี่ยน`); return; }
-    const ok = await confirmAsk(`นำเข้าตาราง ${pfName} ${fmtMonthName(month)}?`, <>
-      <p>จากไฟล์ <b>{file.name}</b>{pick.sheet !== file.name.replace(/\.csv$/i, "") ? <> · แท็บ <b>{pick.sheet}</b></> : null} · {res.shops.length} ร้าน · {r.filled} ช่อง</p>
-      <p className="ox-xs ox-muted">ช่องของร้านที่อยู่ในไฟล์ถูกแทนที่ทั้งเดือน · ร้านอื่นไม่เปลี่ยน · ช่องที่ล็อกไม่เปลี่ยน{r.skippedLocked ? ` (ข้าม ${r.skippedLocked} ช่อง)` : ""} · ยังไม่กระทบ MC จนกว่าจะเผยแพร่</p>
-      {res.errors.length > 0 && <p className="ox-xs" style={{ color: "var(--omnix-danger-fg, #dc2626)" }}>ข้าม {res.errors.length} แถวที่อ่านไม่ได้ เช่น แถว {res.errors[0].row}: {res.errors[0].message}</p>}
-      {ch.body}
-    </>, "นำเข้าลงฉบับร่าง", true);
-    if (!ok) return;
-    setCells(r.cells); setStrokeTick((t) => t + 1);
-    toast("success", `นำเข้าแล้ว ${r.filled} ช่อง — ตรวจแล้วกดบันทึกร่าง / เผยแพร่`);
+    if (done.length) {
+      const here = done.some((x) => x.platform === platform && x.month === month);
+      // แสดงตารางที่เพิ่งนำเข้า · ถ้าหน้าที่เปิดอยู่มีงานค้างที่ไม่เกี่ยวกับไฟล์ ให้อยู่ที่เดิม
+      if (here || !dirty) { if (!here) { setPlatform(done[0].platform); setMonth(done[0].month); } setLoadKey((k) => k + 1); }
+      toast("success", `ลงฉบับร่างแล้ว ${done.map((x) => `${platformByCode(x.platform).name} ${fmtMonthName(x.month)}`).join(" · ")} — ตรวจแล้วกดเผยแพร่`);
+    }
+    if (fail) toast("danger", `บันทึกไม่สำเร็จ ${fail}`);
+    return !fail;
   }
 
   const appMonthNote = ready === "not_ready"
@@ -653,11 +637,12 @@ export function SchedulePlanner() {
   const pfName = platformByCode(platform).name;
   const selCount = sel ? (rectOf(sel).c1 - rectOf(sel).c0 + 1) * (rectOf(sel).r1 - rectOf(sel).r0 + 1) : 0;
   const selHost = sel ? cells[cellKey(sel.shopId, dates[sel.a[0]] ?? "", sel.a[1])] : undefined;
-  const pfCount = (p: PlatformCode) => (p === platform ? rows.length : otherDraft ? otherDraft.length : db.schedules.filter((s) => s.platform === p && s.date.startsWith(month)).length);
+  const pfCount = (p: PlatformCode) => sumRounds(p === platform ? rows : otherDraft ?? db.schedules.filter((s) => s.platform === p && s.date.startsWith(month)));
 
   return (
     <div className={`ls-plan is-${platform.toLowerCase()}`}>
       <PageHead icon={<Calendar />} title="จัดตารางไลฟ์" desc="ทำตารางไลฟ์รายเดือนแบบเดียวกับชีต · บันทึกร่างไว้ก่อน แล้วกดเผยแพร่ให้ MC เห็น">
+        {canManage && ready === "ok" && <Button disabled={!!busy} onClick={() => setModal("import")}><Upload size={16} />อัปโหลดไฟล์ตาราง</Button>}
         <PlannerDownload month={month} platform={platform} rows={rows} shops={shopList} hosts={hostsById} notes={notes} holidays={holidays} />
       </PageHead>
 
@@ -698,9 +683,6 @@ export function SchedulePlanner() {
           <Button size="sm" onClick={() => void copyPrev()}><Undo size={14} />คัดลอกจาก{fmtMonthName(prev)}</Button>
           <Button size="sm" onClick={() => setModal("week")}><Table size={14} />คัดลอกสัปดาห์</Button>
           <Button size="sm" onClick={() => setModal("shop")}><Plus size={14} />เพิ่มร้าน</Button>
-          <Button size="sm" disabled={!!busy} onClick={() => fileRef.current?.click()}><Upload size={14} />{busy === "import" ? "กำลังอ่านไฟล์…" : "นำเข้าไฟล์ตาราง"}</Button>
-          <input ref={fileRef} type="file" hidden accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void importFile(f); }} />
           <Button size="sm" variant="ghost" onClick={() => void clearAll()}><Trash size={14} />ล้างทั้งเดือน</Button>
           <span className="ls-plan-bar__spacer" />
           {(dirty || draft) && <Button size="sm" variant="ghost" onClick={() => void discard()}>{draft ? "ทิ้งฉบับร่าง" : "ยกเลิกการแก้ไข"}</Button>}
@@ -781,6 +763,8 @@ export function SchedulePlanner() {
         if (shopIds.has(id)) { setModal(null); toast("warning", `มีร้าน ${name} อยู่แล้ว`); return; }
         setExtraShops((x) => [...x, { id, name, extra: true }]); setModal(null);
       }} />}
+      {modal === "import" && <ScheduleImport open={{ platform, month }} appFrom={appFrom} hosts={hostList} loadScope={scopeNow} onSave={saveImport} onClose={() => setModal(null)}
+        shops={[...db.shops.filter((s) => s.platform !== platform && !s.isDemo), ...shopList.map((s) => ({ ...s, platform }))]} />}
       {modal === "from" && appFrom && <FromModal current={appFrom} thisMonth={thisMonth} onClose={() => setModal(null)} onSave={async (m) => {
         const r = await backend.planSetFrom(m);
         if (!r.ok) { toast("danger", errorText(r)); return; }

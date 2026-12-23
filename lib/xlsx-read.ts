@@ -2,7 +2,7 @@
 // .xlsx = ZIP ของ XML · แตกไฟล์ด้วย DecompressionStream("deflate-raw") ที่มีในเบราว์เซอร์และ Node 18+
 // อ่านเฉพาะค่าที่แสดงในช่อง (ข้อความ / ตัวเลข) — ไม่อ่านสูตร สี หรือรูปแบบ
 
-export interface ReadSheet { name: string; rows: string[][] }
+export interface ReadSheet { name: string; rows: string[][]; merges?: [number, number, number, number][] } // merges = ช่องที่ผสาน [แถวแรก, คอลัมน์แรก, แถวสุดท้าย, คอลัมน์สุดท้าย]
 
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -51,6 +51,12 @@ function colIndex(ref: string): number {
   return n - 1;
 }
 
+function sheetMerges(xml: string): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const m of xml.matchAll(/<mergeCell\b[^>]*\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) out.push([Number(m[2]) - 1, colIndex(m[1]), Number(m[4]) - 1, colIndex(m[3])]);
+  return out;
+}
+
 function sheetRows(xml: string, shared: string[]): string[][] {
   const rows: string[][] = [];
   let auto = 0;
@@ -78,7 +84,8 @@ function sheetRows(xml: string, shared: string[]): string[][] {
 export async function readXlsx(buf: Uint8Array): Promise<ReadSheet[]> {
   const files = await unzip(buf);
   const dec = new TextDecoder();
-  const read = (n: string) => { const f = files.get(n); return f ? dec.decode(f) : null; };
+  // บางโปรแกรมใส่ชื่อย่อหน้าแท็ก (<x:row>) → ตัดออกให้เหมือน Excel ปกติ
+  const read = (n: string) => { const f = files.get(n); return f ? dec.decode(f).replace(/<(\/?)x:/g, "<$1") : null; };
   const wb = read("xl/workbook.xml");
   if (!wb) throw new Error("NOT_XLSX");
   const shared = [...(read("xl/sharedStrings.xml") ?? "").matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]));
@@ -92,7 +99,9 @@ export async function readXlsx(buf: Uint8Array): Promise<ReadSheet[]> {
     const name = unescapeXml(attr(m[0], "name") ?? "");
     const path = rels.get(attr(m[0], "r:id") ?? "");
     const xml = path ? read(path) : null;
-    if (xml) out.push({ name, rows: sheetRows(xml, shared) });
+    if (!xml) continue;
+    const merges = sheetMerges(xml);
+    out.push({ name, rows: sheetRows(xml, shared), ...(merges.length ? { merges } : {}) });
   }
   return out;
 }

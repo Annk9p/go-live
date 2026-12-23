@@ -5,7 +5,7 @@ import { detectConflicts } from "./conflicts.ts";
 import { toMinutes } from "./time.ts";
 
 /* ---------- CSV ---------- */
-export function parseCSV(text: string): string[][] {
+export function parseCSV(text: string, delimiter = ",", keepBlank = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [], field = "", q = false;
   const s = text.replace(/^﻿/, "");
@@ -16,11 +16,11 @@ export function parseCSV(text: string): string[][] {
       else if (c === '"') q = false;
       else field += c;
     } else if (c === '"') q = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === delimiter) { row.push(field); field = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && s[i + 1] === "\n") i++;
       row.push(field); field = "";
-      if (row.some((v) => v.trim() !== "")) rows.push(row);
+      if (keepBlank || row.some((v) => v.trim() !== "")) rows.push(row);
       row = [];
     } else field += c;
   }
