@@ -5,7 +5,7 @@ import type { Member, Role } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Avatar, Button, Field, Modal, PageHead, Toggle, useAction, useToast } from "@/components/ui";
 import { Edit, Plus, Search, Shield, Trash } from "@/components/icons";
-import { durationMinutes, fmtHours, fmtMonthName, todayBangkok } from "@/lib/time";
+import { durationMinutes, fmtHours, fmtMonthName, roundsOf, todayBangkok } from "@/lib/time";
 import { backend, errorText, type Account } from "@/lib/backend";
 import { AccountModal, CredentialsModal, genPassword, suggestUsername, type Credential } from "@/components/Accounts";
 import { useCommission } from "@/components/LiveReport";
@@ -112,7 +112,7 @@ function MembersInner() {
     const m = new Map<string, { total: number; minutes: number }>();
     for (const s of db.schedules) {
       const x = m.get(s.hostId) ?? { total: 0, minutes: 0 };
-      x.total++;
+      x.total += roundsOf(s);
       if (s.date.startsWith(month) && s.status !== "CANCELLED") x.minutes += durationMinutes(s);
       m.set(s.hostId, x);
     }

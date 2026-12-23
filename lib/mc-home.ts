@@ -1,5 +1,5 @@
 import type { Schedule } from "./types.ts";
-import { absInterval } from "./time.ts";
+import { absInterval, sumRounds } from "./time.ts";
 import { isFinished, isLiveNow } from "./live-report.ts";
 
 const cancelled = (slot: Schedule) => slot.status === "CANCELLED" || slot.report?.status === "CANCELLED";
@@ -18,9 +18,9 @@ export function mcHomeOverview(mine: Schedule[], today: string, nowAbs: number) 
   const live = mine.filter((slot) => isLiveNow(slot, nowAbs)).sort(byStart);
   return {
     today: todayList,
-    total: scheduled.length,
-    completed: scheduled.filter((slot) => isFinished(slot, nowAbs)).length,
-    waiting: scheduled.filter((slot) => absInterval(slot)[0] > nowAbs).length,
+    total: sumRounds(scheduled),
+    completed: sumRounds(scheduled.filter((slot) => isFinished(slot, nowAbs))),
+    waiting: sumRounds(scheduled.filter((slot) => absInterval(slot)[0] > nowAbs)),
     next,
     live,
     recent,

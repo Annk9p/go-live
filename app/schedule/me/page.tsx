@@ -14,7 +14,7 @@ import { MCHomeMobile } from "@/components/MCHomeMobile";
 import { ScheduleHub } from "@/components/ScheduleHub";
 import { useMobileNavMode } from "@/components/MobileNavMode";
 import { DrillModal, drillProps, type Drill } from "@/components/Drill";
-import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
+import { absInterval, addDays, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, nowBangkokMinutes, startOfWeek, sumRounds, todayBangkok } from "@/lib/time";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
 
@@ -50,12 +50,12 @@ function MyPage() {
     const next = live.find((s) => !isFinished(s, nowAbs));   // กดจบไลฟ์/บันทึกผลแล้ว = ข้ามไปรอบถัดไป
     const upcoming = Array.from({ length: 6 }, (_, i) => addDays(now.today, i + 1)).map((d) => {
       const l = live.filter((s) => s.date === d);
-      return { date: d, count: l.length, minutes: l.reduce((a, s) => a + durationMinutes(s), 0) };
+      return { date: d, count: sumRounds(l), minutes: l.reduce((a, s) => a + durationMinutes(s), 0) };
     });
-    const doneToday = todayList.filter((s) => s.status !== "CANCELLED" && isFinished(s, nowAbs)).length;
+    const doneToday = sumRounds(todayList.filter((s) => s.status !== "CANCELLED" && isFinished(s, nowAbs)));
     // รอบที่จบแล้วแต่ยังไม่บันทึกยอด ไม่จำกัดวันย้อนหลัง (เรียงล่าสุดก่อน)
     const pending = reportsState === "ready" ? mine.filter((s) => needsReport(s, nowAbs)).reverse() : [];
-    return { nowAbs, todayList, todayLive: todayList.filter((s) => s.status !== "CANCELLED").length, doneToday, weekList, weekStart, weekMin, next, upcoming, pending };
+    return { nowAbs, todayList, todayLive: sumRounds(todayList.filter((s) => s.status !== "CANCELLED")), doneToday, weekList, weekStart, weekMin, next, upcoming, pending };
   }, [mine, now, reportsState]);
 
   const name = me.nickname || me.name;
@@ -146,7 +146,7 @@ function MyPage() {
 
           {view.pending.length > 0 && (
             <div className="ox-alert ox-alert--warning ls-me-pending" role="status">
-              <span>มี <strong className="ox-num">{view.pending.length}</strong> รอบที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย</span>
+              <span>มี <strong className="ox-num">{view.pending.length}</strong> รายการที่ไลฟ์จบแล้วแต่ยังไม่บันทึกยอดขาย</span>
               <button type="button" className="ox-btn ox-btn--primary ox-btn--sm" onClick={() => { setEditFirst(true); setDetail(view.pending[0].id); }}>
                 บันทึกรอบ {fmtD(view.pending[0].date)} {view.pending[0].startTime}
               </button>

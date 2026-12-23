@@ -178,8 +178,8 @@ export function MyPerformance() {
       <div className="ls-perf-quick">
         <div {...drillProps(() => openSessions("รอบไลฟ์", p.sessions), "รอบไลฟ์")}><Video size={24} className="is-red" /><strong className="ox-num">{p.totals.count}</strong><span>รอบไลฟ์</span>{p.upcoming > 0 && <em>+{p.upcoming} รอบที่ยังไม่ถึง</em>}</div>
         <div {...drillProps(() => openSessions("เวลาไลฟ์รวม", p.sessions), "เวลาไลฟ์รวม")}><Time size={24} className="is-red" /><strong className="ox-num">{hours(p.totals.minutes)}</strong><span>เวลาไลฟ์รวม</span></div>
-        <div {...drillProps(openCancelled, "ยกเลิกไลฟ์")}><ErrorCircle size={24} className="is-red" /><strong className="ox-num">{p.cancelled.n} ครั้ง</strong><span>ยกเลิกไลฟ์</span><em className="is-pct">({pctTxt(p.cancelled.pct)})</em></div>
-        <div {...drillProps(() => openSessions("ไลฟ์ไม่ครบเวลา", p.sessions.filter((x) => x.s.report?.status === "PARTIAL")), "ไลฟ์ไม่ครบเวลา")}><WarnIcon /><strong className="ox-num">{p.partial.n} ครั้ง</strong><span>ไลฟ์ไม่ครบเวลา</span><em className="is-pct">({pctTxt(p.partial.pct)})</em></div>
+        <div {...drillProps(openCancelled, "ยกเลิกไลฟ์")}><ErrorCircle size={24} className="is-red" /><strong className="ox-num">{p.cancelled.n} รอบ</strong><span>ยกเลิกไลฟ์</span><em className="is-pct">({pctTxt(p.cancelled.pct)})</em></div>
+        <div {...drillProps(() => openSessions("ไลฟ์ไม่ครบเวลา", p.sessions.filter((x) => x.s.report?.status === "PARTIAL")), "ไลฟ์ไม่ครบเวลา")}><WarnIcon /><strong className="ox-num">{p.partial.n} รอบ</strong><span>ไลฟ์ไม่ครบเวลา</span><em className="is-pct">({pctTxt(p.partial.pct)})</em></div>
       </div>
 
       {/* 4. สถิติการทำงาน */}
@@ -236,7 +236,7 @@ export function MyPerformance() {
       {/* 7. รายละเอียดผลการไลฟ์ */}
       <section className="ls-perf-card">
         <div className="ls-perf-card__head">
-          <h2><List size={20} />รายละเอียดผลการไลฟ์ <span className="ox-muted ox-num">({p.sessions.length})</span></h2>
+          <h2><List size={20} />รายละเอียดผลการไลฟ์ <span className="ox-muted ox-num">({p.totals.count} รอบ)</span></h2>
           {p.sessions.length > HISTORY_LIMIT && <button type="button" className="ls-perf__link" data-export-hide onClick={() => setShowAll((v) => !v)}>{showAll ? "ย่อ" : "ดูทั้งหมด"}<ChevronRight size={16} /></button>}
         </div>
         {p.sessions.length === 0 ? <p className="ls-perf__empty">ไม่มีรอบไลฟ์ใน{range.key.startsWith("m:") ? fmtMonthName(range.key.slice(2)) : `ช่วง ${rangeText(range)}`} ตามตัวกรองนี้</p> : <ul className="ls-perf-hist">
@@ -263,7 +263,7 @@ function Delta({ v, prev }: { v: number | null; prev: PrevRange }) {
 function WorkStat({ tone, icon, label, n, pct, note, onClick }: { tone: string; icon: React.ReactNode; label: string; n: number; pct: number | null; note?: string; onClick(): void }) {
   return <div className={`ls-perf-work__item is-${tone}`} {...drillProps(onClick, label)}>
     <span className="ls-perf-work__label">{icon}{label}</span>
-    <strong className="ox-num">{n} <small>ครั้ง</small></strong>
+    <strong className="ox-num">{n} <small>รอบ</small></strong>
     <span className="ls-perf-work__pct ox-num">{pctTxt(pct)}</span>
     {note && <em>{note}</em>}
   </div>;

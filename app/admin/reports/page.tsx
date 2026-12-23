@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
-import { durationMinutes, fmtMonthName, todayBangkok } from "@/lib/time";
+import { durationMinutes, fmtMonthName, roundsOf, todayBangkok } from "@/lib/time";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/ui";
 import { Download, BarChart } from "@/components/icons";
@@ -30,9 +30,10 @@ function Reports() {
     for (const s of rows) {
       const k = dim === "host" ? s.hostId : dim === "shop" ? s.shopId : s.date;
       const x = m.get(k) ?? { key: k, count: 0, minutes: 0, cancelled: 0, shopee: 0, tiktok: 0, sales: 0, salesN: 0 };
-      if (s.report?.sales != null) { x.sales += s.report.sales; x.salesN++; }
-      if (s.status === "CANCELLED") x.cancelled++;
-      else { const d = durationMinutes(s); x.count++; x.minutes += d; if (s.platform === "SHOPEE") x.shopee += d; else x.tiktok += d; }
+      const n = roundsOf(s);
+      if (s.report?.sales != null) { x.sales += s.report.sales; x.salesN += n; }
+      if (s.status === "CANCELLED") x.cancelled += n;
+      else { const d = durationMinutes(s); x.count += n; x.minutes += d; if (s.platform === "SHOPEE") x.shopee += d; else x.tiktok += d; }
       m.set(k, x);
     }
     const list = [...m.values()];

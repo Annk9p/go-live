@@ -6,7 +6,7 @@
 //   รอบในตารางที่แอดมินเผยแพร่ซึ่ง MC เป็นเจ้าของ (ไม่รวมรอบที่ชีตยกเลิกเอง) · รอบที่ได้จากจองเพิ่ม/รับแทนไม่นับในฐาน (กันนับซ้ำ)
 //   ภายหลังเมื่อแอดมินลงตารางจองในแอป ให้เปลี่ยนที่ confirmedBase() ที่เดียว
 import type { PlatformCode, Schedule } from "./types.ts";
-import { absInterval, addDays, addMonths, dayIndex, daysInMonth } from "./time.ts";
+import { absInterval, addDays, addMonths, dayIndex, daysInMonth, roundsOf, sumRounds } from "./time.ts";
 import { countedMinutes, ownerOf, slotMinutes } from "./live-report.ts";
 import { inWorkHoursFor, type McType, type WorkSchedule } from "./commission.ts";
 
@@ -94,9 +94,10 @@ const isCancelEvent = (s: Schedule, meId: string) =>
 
 const emptyTotals = (): Totals => ({ count: 0, minutes: 0, sales: 0, salesN: 0, commission: 0, commissionN: 0 });
 function add(t: Totals, x: Session) {
-  t.count++; t.minutes += x.minutes;
-  if (x.sales != null) { t.sales += x.sales; t.salesN++; }
-  if (x.commission != null) { t.commission += x.commission; t.commissionN++; }
+  const n = roundsOf(x.s);
+  t.count += n; t.minutes += x.minutes;
+  if (x.sales != null) { t.sales += x.sales; t.salesN += n; }
+  if (x.commission != null) { t.commission += x.commission; t.commissionN += n; }
 }
 const pctOf = (n: number, base: number): number | null => (base ? (n / base) * 100 : null);
 export const deltaPct = (cur: number, prev: number): number | null => (prev ? ((cur - prev) / prev) * 100 : null);
@@ -139,27 +140,31 @@ export function performance(all: Schedule[], o: { meId: string; range?: DateRang
   const prev = emptyTotals();
   for (const x of liveSessions(all, meId, prevRange, sched, nowAbs, type).done) if (pass(x.s, x.inHours)) add(prev, x);
 
-  const base = confirmedBase(all, meId, range).filter((s) => pass(s, inHoursOf(s, sched, type)));
-  const cancelledList = base.filter((s) => isCancelEvent(s, meId));
-  const noShow = cancelledList.filter((s) => s.action?.cancelKind === "NO_SHOW").length;
-  const partial = sessions.filter((x) => x.s.report?.status === "PARTIAL").length;
-  const booked = sessions.filter((x) => x.source === "BOOKED").length;
-  const covered = sessions.filter((x) => x.source === "COVER").length;
+  // จำนวนรอบทุกช่องนับด้วย roundsOf (lib/time): 1–3 ชม. = 1 · 4 ชม. = 2
+  const baseList = confirmedBase(all, meId, range).filter((s) => pass(s, inHoursOf(s, sched, type)));
+  const base = sumRounds(baseList);
+  const cancelledList = baseList.filter((s) => isCancelEvent(s, meId));
+  const cancelled = sumRounds(cancelledList);
+  const roundsWhere = (f: (x: Session) => boolean) => sumRounds(sessions.filter(f).map((x) => x.s));
+  const noShow = sumRounds(cancelledList.filter((s) => s.action?.cancelKind === "NO_SHOW"));
+  const partial = roundsWhere((x) => x.s.report?.status === "PARTIAL");
+  const booked = roundsWhere((x) => x.source === "BOOKED");
+  const covered = roundsWhere((x) => x.source === "COVER");
 
   return {
     range, prevRange, sessions,
-    upcoming: upcoming.filter((s) => pass(s, inHoursOf(s, sched, type))).length,
+    upcoming: sumRounds(upcoming.filter((s) => pass(s, inHoursOf(s, sched, type)))),
     totals,
     prev: { sales: prev.sales, salesN: prev.salesN, commission: prev.commission, commissionN: prev.commissionN },
     salesDelta: prev.salesN && totals.salesN ? deltaPct(totals.sales, prev.sales) : null,
     commissionDelta: prev.commissionN && totals.commissionN ? deltaPct(totals.commission, prev.commission) : null,
-    base: base.length,
-    cancelled: { n: cancelledList.length, pct: pctOf(cancelledList.length, base.length), noShow },
+    base,
+    cancelled: { n: cancelled, pct: pctOf(cancelled, base), noShow },
     cancelledSlots: cancelledList,
-    partial: { n: partial, pct: pctOf(partial, base.length) },
-    booked: { n: booked, pct: pctOf(booked, base.length) },
-    covered: { n: covered, pct: pctOf(covered, base.length) },
-    unrecorded: sessions.filter((x) => !x.s.report).length,
+    partial: { n: partial, pct: pctOf(partial, base) },
+    booked: { n: booked, pct: pctOf(booked, base) },
+    covered: { n: covered, pct: pctOf(covered, base) },
+    unrecorded: roundsWhere((x) => !x.s.report),
     inHours, outHours, byPlatform,
   };
 }

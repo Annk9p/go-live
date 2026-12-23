@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useStore } from "@/lib/store";
-import { addMonths, dayIndex, fmtD, fmtMonthName, fmtWd, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { addMonths, dayIndex, fmtD, fmtMonthName, fmtWd, nowBangkokMinutes, sumRounds, todayBangkok } from "@/lib/time";
 import type { PlatformCode } from "@/lib/types";
 import {
   OUTCOME_LABEL, cancelReason, pendingOf, countsCells, countsHead, mcCounts, pctOf, pendingReview, ranking, rowsOf, successRate, teamCounts, teamSlots, toCsv, weeklyCounts,
@@ -273,7 +273,7 @@ function TeamView({ rows, month, nameOf, shopName, showAll, setShowAll, onOpen, 
       </div>
 
       <Card title="รอตรวจสอบ — ยังไม่บันทึก" sub="จบเวลาแล้วแต่ MC ยังไม่บันทึกผล · กดเพื่อเปิดรายละเอียด" className="is-pending"
-        aside={<span className="ls-tp-count" style={{ "--c": C.unrecorded } as React.CSSProperties}>{fmtN.format(pending.length)}</span>}>
+        aside={<span className="ls-tp-count" style={{ "--c": C.unrecorded } as React.CSSProperties}>{fmtN.format(sumRounds(pending.map((r) => r.s)))} รอบ</span>}>
         {pending.length === 0 ? <p className="ls-tp-empty">บันทึกผลครบทุกรอบแล้ว</p> : <>
           <ul className="ls-tp-pending">
             {shownPending.map((r) => { const m = membersById.get(r.liveHost); return (
@@ -316,7 +316,7 @@ function TeamView({ rows, month, nameOf, shopName, showAll, setShowAll, onOpen, 
           ); })}</tbody>
         </table>
       </div>
-      <p className="ls-tp__note">ฐานราย MC = รอบที่เป็นเจ้าของ · รอบที่ส่งต่อหรือมีคนจองต่อนับเป็น “ยกเลิก” ของเจ้าของรอบ (เหมือนหน้าผลงานของ MC) · จองเพิ่ม/ไลฟ์แทนนับให้คนที่รับไป แยกจากฐาน จึงไม่นับ Slot ซ้ำ · ยังไม่บันทึก = รอบที่ MC คนนั้นต้องบันทึก (รวมรอบที่รับมา)</p>
+      <p className="ls-tp__note">การนับรอบ: ไลฟ์ต่อเนื่อง 1–3 ชม. = 1 รอบ · 4 ชม. = 2 รอบ · ฐานราย MC = รอบที่เป็นเจ้าของ · รอบที่ส่งต่อหรือมีคนจองต่อนับเป็น “ยกเลิก” ของเจ้าของรอบ (เหมือนหน้าผลงานของ MC) · จองเพิ่ม/ไลฟ์แทนนับให้คนที่รับไป แยกจากฐาน จึงไม่นับ Slot ซ้ำ · ยังไม่บันทึก = รอบที่ MC คนนั้นต้องบันทึก (รวมรอบที่รับมา)</p>
     </Card>
   </>;
 }
@@ -353,7 +353,7 @@ function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, f
       <div><strong>{nameOf(hostId)}</strong><span>{m?.name && m.nickname ? m.name : "MC"} · {filterLabel}</span></div>
     </div>
     <Kpis c={c} mc onPick={onPick} />
-    <Card title="ประวัติ Slot" sub={`${fmtN.format(history.length)} รอบ · แยกรอบของตัวเอง กับรอบที่รับมาจากคนอื่น · กดเพื่อเปิดรายละเอียด`} className="is-history">
+    <Card title="ประวัติ Slot" sub={`${fmtN.format(sumRounds(history.map((r) => r.s)))} รอบ · แยกรอบของตัวเอง กับรอบที่รับมาจากคนอื่น · กดเพื่อเปิดรายละเอียด`} className="is-history">
       {history.length === 0 ? <p className="ls-tp-empty">ไม่มีรอบในเงื่อนไขนี้</p> : <>
         <ul className="ls-tp-hist">
           {shown.map((r) => {
@@ -378,7 +378,7 @@ function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, f
             </button></li>;
           })}
         </ul>
-        {history.length > HISTORY_LIMIT && <button type="button" className="ls-tp-more" data-export-hide onClick={() => setShowAll(!showAll)}>{showAll ? "แสดงน้อยลง" : `ดูทั้งหมด ${fmtN.format(history.length)} รอบ`}</button>}
+        {history.length > HISTORY_LIMIT && <button type="button" className="ls-tp-more" data-export-hide onClick={() => setShowAll(!showAll)}>{showAll ? "แสดงน้อยลง" : `ดูทั้งหมด ${fmtN.format(history.length)} รายการ`}</button>}
       </>}
     </Card>
   </>;

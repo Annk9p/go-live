@@ -1,6 +1,6 @@
 // สรุปตัวเลขสำหรับ Dashboard / รายงาน / สรุปผลงาน
 import type { Schedule } from "./types.ts";
-import { absInterval, addDays, addMonths, dayIndex, daysInMonth, durationMinutes, fromDayIndex, startOfWeek } from "./time.ts";
+import { absInterval, addDays, addMonths, dayIndex, daysInMonth, durationMinutes, fromDayIndex, roundsOf, startOfWeek } from "./time.ts";
 
 export interface MonthStats {
   count: number; minutes: number; done: number; cancelled: number; shops: number;
@@ -13,14 +13,15 @@ export function monthStats(list: Schedule[], month: string): MonthStats {
   const st: MonthStats = { count: 0, minutes: 0, done: 0, cancelled: 0, shops: 0, byPlatform: new Map(), byShop: new Map(), byHost: new Map(), byDay: Array(daysInMonth(month)).fill(0) };
   const shops = new Set<string>();
   for (const s of rows) {
-    if (s.status === "CANCELLED") { st.cancelled++; continue; }
+    const n = roundsOf(s);
+    if (s.status === "CANCELLED") { st.cancelled += n; continue; }
     const m = durationMinutes(s);
-    st.count++; st.minutes += m;
-    if (s.status === "DONE") st.done++;
+    st.count += n; st.minutes += m;
+    if (s.status === "DONE") st.done += n;
     shops.add(s.shopId);
     st.byPlatform.set(s.platform, (st.byPlatform.get(s.platform) ?? 0) + m);
-    const sh = st.byShop.get(s.shopId) ?? { count: 0, minutes: 0 }; sh.count++; sh.minutes += m; st.byShop.set(s.shopId, sh);
-    const h = st.byHost.get(s.hostId) ?? { count: 0, minutes: 0 }; h.count++; h.minutes += m; st.byHost.set(s.hostId, h);
+    const sh = st.byShop.get(s.shopId) ?? { count: 0, minutes: 0 }; sh.count += n; sh.minutes += m; st.byShop.set(s.shopId, sh);
+    const h = st.byHost.get(s.hostId) ?? { count: 0, minutes: 0 }; h.count += n; h.minutes += m; st.byHost.set(s.hostId, h);
     st.byDay[Number(s.date.slice(8)) - 1] += m;
   }
   st.shops = shops.size;
@@ -63,17 +64,18 @@ export function rangeStats(list: Schedule[], from: string, to: string, nowAbs?: 
   for (const s of list) {
     const i = pos.get(s.date);
     if (i === undefined) continue;
-    if (s.status === "CANCELLED") { st.cancelled++; continue; }
+    const n = roundsOf(s);
+    if (s.status === "CANCELLED") { st.cancelled += n; continue; }
     const m = durationMinutes(s);
-    st.count++; st.minutes += m;
-    if (s.status === "DONE") st.done++;
+    st.count += n; st.minutes += m;
+    if (s.status === "DONE") st.done += n;
     st.byPlatform.set(s.platform, (st.byPlatform.get(s.platform) ?? 0) + m);
     const sh = st.byShop.get(s.shopId) ?? { count: 0, minutes: 0, sales: 0, salesN: 0 };
-    sh.count++; sh.minutes += m;
+    sh.count += n; sh.minutes += m;
     st.byDay[i] += m;
     const sales = s.report?.sales;
-    if (sales != null) { st.sales += sales; st.salesN++; sh.sales += sales; sh.salesN++; st.salesByDay[i] += sales; }
-    else if (!s.report && !s.beforeStart && nowAbs != null && absInterval(s)[1] <= nowAbs) st.unrecorded++;
+    if (sales != null) { st.sales += sales; st.salesN += n; sh.sales += sales; sh.salesN += n; st.salesByDay[i] += sales; }
+    else if (!s.report && !s.beforeStart && nowAbs != null && absInterval(s)[1] <= nowAbs) st.unrecorded += n;
     st.byShop.set(s.shopId, sh);
   }
   return st;
@@ -117,14 +119,14 @@ export function teamStats(list: Schedule[], from: string, to: string, nowAbs?: n
   for (const s of list) {
     const i = pos.get(s.date);
     if (i === undefined || s.status === "CANCELLED") continue;
-    const m = durationMinutes(s);
+    const m = durationMinutes(s), n = roundsOf(s);
     const h = st.byHost.get(s.hostId) ?? emptyHost();
     const ended = nowAbs == null || absInterval(s)[1] <= nowAbs;
     for (const x of [st, h]) {
-      x.count++; x.minutes += m;
-      if (ended) x.ended++;
-      if (s.report) { x.recorded++; if (s.report.status === "PARTIAL") x.partial++; }
-      else if (ended && nowAbs != null && !s.beforeStart) x.unrecorded++;
+      x.count += n; x.minutes += m;
+      if (ended) x.ended += n;
+      if (s.report) { x.recorded += n; if (s.report.status === "PARTIAL") x.partial += n; }
+      else if (ended && nowAbs != null && !s.beforeStart) x.unrecorded += n;
     }
     st.byHost.set(s.hostId, h);
     st.byDay[i] += m;

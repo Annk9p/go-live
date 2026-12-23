@@ -11,7 +11,7 @@ import { useVisibility } from "@/lib/visibility";
 import { holidayDates } from "@/lib/holidays";
 import { clashWith, openSlotsFor } from "@/lib/slot-actions";
 import { byPlatform, bySlotDate, chipsOf, dayMarks, groupByHost, monthCells, scopeOf, slotMonths, sortByTime, type HubMode, type HubPlatform, type SlotDateFilter } from "@/lib/schedule-hub";
-import { absInterval, addDays, addMonths, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { absInterval, addDays, addMonths, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, fmtMonthName, nowBangkokMinutes, sumRounds, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 import { isFinished } from "@/lib/live-report";
 import { Avatar, Button, Modal, PlatformMark } from "./ui";
@@ -164,7 +164,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
         <section className="ls-sch-day" aria-labelledby="sch-day-h">
           <div className="ls-sch-day__head">
             <h2 id="sch-day-h">{sel === now.today ? "วันนี้ · " : ""}{fmtLong(sel)}</h2>
-            <span className="ox-muted ox-xs">{live(dayList).length ? `${live(dayList).length} ไลฟ์ · ${fmtHours(live(dayList).reduce((a, s) => a + durationMinutes(s), 0))}` : "ไม่มีไลฟ์"}</span>
+            <span className="ox-muted ox-xs">{live(dayList).length ? `${sumRounds(live(dayList))} ไลฟ์ · ${fmtHours(live(dayList).reduce((a, s) => a + durationMinutes(s), 0))}` : "ไม่มีไลฟ์"}</span>
           </div>
           {holidays.get(sel) && <p className="ls-sch-day__hol">วันหยุดพิเศษ · {holidays.get(sel)}{mode === "mine" ? " (ไลฟ์วันนี้นับเป็นนอกเวลา)" : ""}</p>}
           {dayList.length === 0 ? <p className="ls-sch-empty">{mode === "mine" ? "วันนี้คุณไม่มีไลฟ์" : "ไม่มีไลฟ์ในวันนี้"}{pf !== "ALL" ? ` บน ${PF_LABEL[pf]}` : ""}</p>
@@ -175,7 +175,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
                   <div className="ls-sch-host__head">
                     {m ? <Avatar member={m} /> : <span className="ls-sch-host__dot" />}
                     <strong>{m ? m.nickname || m.name : g.hostName}{g.hostId === me.id && <span className="ls-sch-host__me">คุณ</span>}</strong>
-                    <span className="ox-muted ox-xs ox-num">{live(g.items).length} ไลฟ์</span>
+                    <span className="ox-muted ox-xs ox-num">{sumRounds(live(g.items))} ไลฟ์</span>
                   </div>
                   <ul className="ls-sch-items">{g.items.map((s) => <Item key={s.id} s={s} nowAbs={now.abs} meId={me.id} actionsOn={actionsOn} shop={shopName(s)} onOpen={setDetail} />)}</ul>
                 </div>;
@@ -246,13 +246,13 @@ function MonthList({ items, month, today, nowAbs, meId, mode, actionsOn, shopNam
   const hostName = (s: Schedule) => { const m = membersById.get(s.hostId); return m ? m.nickname || m.name : s.hostName; };
   return <section className="ls-sch-list" aria-label={`รายการไลฟ์ ${fmtMonthName(month)}`}>
     {past.length > 0 && <button type="button" className="ls-sch-list__past" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast}>
-      {showPast ? "ซ่อนวันที่ผ่านมา" : `ดูวันที่ผ่านมาในเดือนนี้ (${past.length} รอบ)`}
+      {showPast ? "ซ่อนวันที่ผ่านมา" : `ดูวันที่ผ่านมาในเดือนนี้ (${sumRounds(past)} รอบ)`}
     </button>}
     {days.length === 0 ? <p className="ls-sch-empty">{isNow && past.length ? "ไม่มีไลฟ์ที่เหลือในเดือนนี้" : "ไม่มีไลฟ์ในเดือนนี้"}{pf !== "ALL" ? ` บน ${PF_LABEL[pf]}` : ""}</p>
       : days.map((d) => {
         const l = shown.filter((s) => s.date === d);
         return <div key={d} className={`ls-sch-list__day${d === today ? " is-today" : ""}`}>
-          <h3 className="ls-sch-list__date"><span>{d === today ? "วันนี้ · " : ""}{fmtLong(d)}</span>{holidays.get(d) && <span className="ls-sch-list__hol">หยุด · {holidays.get(d)}</span>}<small className="ox-muted ox-num">{l.filter((s) => s.status !== "CANCELLED").length} ไลฟ์</small></h3>
+          <h3 className="ls-sch-list__date"><span>{d === today ? "วันนี้ · " : ""}{fmtLong(d)}</span>{holidays.get(d) && <span className="ls-sch-list__hol">หยุด · {holidays.get(d)}</span>}<small className="ox-muted ox-num">{sumRounds(l.filter((s) => s.status !== "CANCELLED"))} ไลฟ์</small></h3>
           <ul className="ls-sch-items">{l.map((s) => <Item key={s.id} s={s} nowAbs={nowAbs} meId={meId} actionsOn={actionsOn} shop={shopName(s)} onOpen={onOpen} showHost={mode === "team" ? hostName(s) : undefined} />)}</ul>
         </div>;
       })}

@@ -2,8 +2,8 @@
 // ไม่ใช้ยอดขาย/ค่าคอมเลย · ใช้ข้อมูลจริงที่มีอยู่: ตารางที่เผยแพร่ (หลังรวมบันทึกผล + ยกเลิก/คนแทน/จอง)
 //
 // ฐาน "รอบที่ได้รับมอบหมาย" = กติกาเดียวกับหน้าผลงานของ MC (lib/performance confirmedBase · อนุมัติ 2026-12-08):
-//   รอบในตารางที่เผยแพร่ ไม่รวมรอบที่ชีตยกเลิกเอง ไม่รวมข้อมูลตัวอย่าง · 1 Slot (Schedule ID) = 1 รอบ
-//   รอบที่มีคนรับแทน/จองต่อ ยังเป็น Slot เดิม 1 รอบ (ไม่นับซ้ำ) — คนรับแทนได้ตัวเลข "ไลฟ์แทน/จองเพิ่ม" แยกต่างหาก
+//   รอบในตารางที่เผยแพร่ ไม่รวมรอบที่ชีตยกเลิกเอง ไม่รวมข้อมูลตัวอย่าง · จำนวนรอบของ 1 Slot ตามความยาว: 1–3 ชม. = 1 · 4 ชม. = 2 (roundsOf ใน lib/time · อนุมัติ 2026-12-23)
+//   รอบที่มีคนรับแทน/จองต่อ ยังเป็น Slot เดิม (ไม่นับซ้ำ) — คนรับแทนได้ตัวเลข "ไลฟ์แทน/จองเพิ่ม" แยกต่างหาก
 //
 // สถานะของ 1 Slot (มีได้อย่างเดียว):
 //   สำเร็จ        = บันทึกผล ไลฟ์ครบเวลา / รีไลฟ์ / ส่งต่อให้คนอื่น (มีคนไลฟ์แทน)
@@ -13,7 +13,7 @@
 //   ยังไม่ถึงเวลา = ยังไม่จบเวลา
 //   ก่อนเริ่มใช้แอป = จบก่อน MC เริ่มใช้แอป (กติกาเดิม: ไม่ต้องบันทึกผล)
 import type { PlatformCode, Schedule } from "./types.ts";
-import { absInterval, addDays, daysInMonth, dayIndex } from "./time.ts";
+import { absInterval, addDays, daysInMonth, dayIndex, roundsOf } from "./time.ts";
 import { ownerOf } from "./live-report.ts";
 import { monthRange } from "./performance.ts";
 
@@ -78,8 +78,9 @@ export function teamSlots(all: Schedule[], f: TeamFilter, nowAbs: number, nameOf
 export function teamCounts(rows: SlotRow[]): Counts {
   const c = zero();
   for (const r of rows) {
-    c.assigned++; c[KEY[r.outcome]]++;
-    if (r.outcome !== "CANCELLED") { if (r.source === "BOOKED") c.booked++; else if (r.source === "COVER") c.covered++; }
+    const n = roundsOf(r.s);
+    c.assigned += n; c[KEY[r.outcome]] += n;
+    if (r.outcome !== "CANCELLED") { if (r.source === "BOOKED") c.booked += n; else if (r.source === "COVER") c.covered += n; }
   }
   return c;
 }
@@ -92,12 +93,13 @@ export function teamCounts(rows: SlotRow[]): Counts {
 export function mcCounts(rows: SlotRow[], hostId: string): Counts {
   const c = zero();
   for (const r of rows) {
+    const n = roundsOf(r.s);
     if (r.owner === hostId) {
-      c.assigned++;
-      c[KEY[r.liveHost !== hostId ? "CANCELLED" : r.outcome]]++;
+      c.assigned += n;
+      c[KEY[r.liveHost !== hostId ? "CANCELLED" : r.outcome]] += n;
     } else if (r.liveHost === hostId && r.outcome !== "CANCELLED") {
-      if (r.source === "BOOKED") c.booked++; else c.covered++;
-      if (r.outcome === "UNRECORDED") c.takenUnrecorded++;
+      if (r.source === "BOOKED") c.booked += n; else c.covered += n;
+      if (r.outcome === "UNRECORDED") c.takenUnrecorded += n;
     }
   }
   return c;
@@ -108,7 +110,7 @@ export type CountKey = "assigned" | "success" | "cancelled" | "partial" | "unrec
 
 /**
  * รายการรอบที่การ์ดแต่ละใบนับอยู่ — กติกาเดียวกับ teamCounts (hostId ว่าง) / mcCounts (มี hostId) ทุกข้อ
- * ใช้แสดงรายการเมื่อกดการ์ด ไม่ได้ใช้คำนวณตัวเลข (เทสต์ยืนยันว่าจำนวนตรงกับการ์ด)
+ * ใช้แสดงรายการเมื่อกดการ์ด ไม่ได้ใช้คำนวณตัวเลข (เทสต์ยืนยันว่าผลรวมรอบ sumRounds ตรงกับการ์ด)
  */
 export function rowsOf(rows: SlotRow[], key: CountKey, hostId?: string | null): SlotRow[] {
   if (!hostId) {

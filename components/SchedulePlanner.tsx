@@ -8,7 +8,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { useStore } from "@/lib/store";
 import { backend, errorText, type ApiError, type PlanDraft } from "@/lib/backend";
 import { PLATFORMS, platformByCode, type PlatformCode, type Schedule } from "@/lib/types";
-import { addDays, addMonths, dayIndex, fmtMonthName, fmtTs, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { addDays, addMonths, dayIndex, fmtMonthName, fmtTs, nowBangkokMinutes, sumRounds, todayBangkok } from "@/lib/time";
 import {
   HOURS, cellKey, cellsToRows, checkPublish, clearCells, copyDays, copyFromMonth, fmtRow, hostTotals, hourLabel, isAppMonth, lockReason,
   LOCK_LABEL, minutesLabel, monthDates, parseKey, planClashes, planDiff, planRowOf, rowsToCells, type LockReason, type PlanCells, type PlanRow,
@@ -557,7 +557,7 @@ export function SchedulePlanner() {
     await refreshAll();
     setBusy(null); setModal(null);
     setLoadKey((k) => k + 1);
-    toast("success", `เผยแพร่ตาราง ${platformByCode(platform).name} ${fmtMonthName(month!)} แล้ว · เพิ่ม ${r.added} · ลบ ${r.removed} · รวม ${r.total} รอบ`);
+    toast("success", `เผยแพร่ตาราง ${platformByCode(platform).name} ${fmtMonthName(month!)} แล้ว · เพิ่ม ${r.added} · ลบ ${r.removed} · รวม ${r.total} รายการ`);
   }
 
   const leaveOk = async (what: string) => !dirty || confirmAsk("มีการแก้ไขที่ยังไม่บันทึก", <p>{what}โดยไม่บันทึก? การแก้ไขจะหายไป (กด “บันทึกร่าง” ก่อนถ้าต้องการเก็บไว้)</p>, what, true);
@@ -717,7 +717,7 @@ export function SchedulePlanner() {
       </div>}
 
       <div className="ls-plan-summary">
-        <span><strong className="ox-num">{rows.length}</strong> รอบ</span>
+        <span><strong className="ox-num">{sumRounds(rows)}</strong> รอบ</span>
         <span><strong className="ox-num">{minutesLabel(totals.reduce((n, t) => n + t.minutes, 0))}</strong> ชม.</span>
         <span><strong className="ox-num">{totals.length}</strong> MC</span>
         {editable && (diff.added.length > 0 || diff.removed.length > 0) && <span className="ls-plan-diff">เทียบกับที่เผยแพร่: <b className="is-add">+{diff.added.length}</b> <b className="is-del">−{diff.removed.length}</b></span>}
@@ -1090,9 +1090,9 @@ function PublishModal({ month, platform, diff, scope, busy, onClose, onConfirm }
       <div className="ox-stack">
         <p className="ls-plan-h2"><PlatformMark platform={platform} size={20} />ตารางนี้จะแทนที่ตาราง {platformByCode(platform).name} ทั้งเดือน และ MC จะเห็นทันที</p>
         <div className="ls-plan-summary">
-          <span><b className="is-add ox-num">+{diff.added.length}</b> รอบใหม่</span>
-          <span><b className="is-del ox-num">−{diff.removed.length}</b> รอบที่ลบ/เปลี่ยน</span>
-          <span><b className="ox-num">{diff.same}</b> รอบเดิม</span>
+          <span><b className="is-add ox-num">+{diff.added.length}</b> รายการใหม่</span>
+          <span><b className="is-del ox-num">−{diff.removed.length}</b> รายการที่ลบ/เปลี่ยน</span>
+          <span><b className="ox-num">{diff.same}</b> รายการเดิม</span>
         </div>
         {affected.size > 0 && <p className="ox-xs ox-muted">MC ที่ตารางเปลี่ยน: {[...affected].sort().join(", ")}</p>}
         {confirmedRemoved.length > 0 && <div className="ox-alert ox-alert--warning">มี {confirmedRemoved.length} รอบที่ MC กดยืนยันแล้วจะถูกลบหรือเปลี่ยน — แจ้ง MC ให้ทราบด้วย</div>}
@@ -1239,7 +1239,7 @@ function PlannerDownload({ month, platform, rows, shops, hosts, notes, holidays 
   const items: { k: "xlsx" | "matrix" | "list" | "pdf" | "png"; icon: ReactNode; t: string; d: string }[] = [
     { k: "xlsx", icon: <Sheet size={20} />, t: "Excel (.xlsx)", d: `ทั้งเดือน: แท็บ Shopee · TikTok · รายการรอบ · สรุป MC` },
     { k: "matrix", icon: <Table size={20} />, t: "CSV แบบตารางชีต", d: `${pf} · หน้าตาเหมือนชีต วางใน Google Sheets ได้` },
-    { k: "list", icon: <File size={20} />, t: "CSV แบบรายการ", d: "1 แถว = 1 รอบ พร้อมสถานะ ยกเลิก / ไม่ครบเวลา" },
+    { k: "list", icon: <File size={20} />, t: "CSV แบบรายการ", d: "1 แถว = 1 ช่วงไลฟ์ พร้อมสถานะ ยกเลิก / ไม่ครบเวลา" },
     { k: "pdf", icon: <File size={20} />, t: "PDF", d: `${pf} · หน้าละร้าน พร้อมพิมพ์ (ร้านที่เปิดอยู่)` },
     { k: "png", icon: <Download size={20} />, t: "PNG", d: `${pf} · รูปภาพ ส่งต่อในแชทได้` },
   ];

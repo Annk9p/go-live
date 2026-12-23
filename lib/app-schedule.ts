@@ -4,7 +4,7 @@
 // → ย้ายเดือนจากชีตมาทำในแอปได้โดยรหัสรอบเดิมไม่เปลี่ยน และข้อมูลยกเลิก/บันทึกผลยังผูกกับรอบเดิม
 import type { PlatformCode, Schedule } from "./types.ts";
 import { scheduleId } from "./import.ts";
-import { absInterval, addDays, dayIndex, daysInMonth, toMinutes } from "./time.ts";
+import { absInterval, addDays, dayIndex, daysInMonth, roundsOf, toMinutes } from "./time.ts";
 import { detectConflicts } from "./conflicts.ts";
 
 export type PlanRow = Pick<Schedule, "id" | "date" | "startTime" | "endTime" | "platform" | "shopId" | "shopName" | "hostId" | "hostName">;
@@ -174,7 +174,7 @@ export function hostTotals(rows: readonly PlanRow[]): { hostId: string; hostName
   for (const r of rows) {
     const [a, b] = absInterval(r);
     const x = m.get(r.hostId) ?? { hostId: r.hostId, hostName: r.hostName, minutes: 0, rounds: 0 };
-    x.minutes += b - a; x.rounds += 1;
+    x.minutes += b - a; x.rounds += roundsOf(r);
     m.set(r.hostId, x);
   }
   return [...m.values()].sort((a, b) => b.minutes - a.minutes || a.hostName.localeCompare(b.hostName));

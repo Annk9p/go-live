@@ -3,7 +3,7 @@ import { Grid } from "@/components/icons";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { addMonths, absInterval, fmtD, fmtHours, fmtMonthName, fmtTs, todayBangkok, nowBangkokMinutes, dayIndex } from "@/lib/time";
+import { addMonths, absInterval, fmtD, fmtHours, fmtMonthName, fmtTs, todayBangkok, nowBangkokMinutes, dayIndex, sumRounds } from "@/lib/time";
 import { monthStats } from "@/lib/stats";
 import { AdminOnly } from "@/components/AdminOnly";
 import { BarH, ChartCard, Kpi, LineSeries, fmtH, fmtN, pct, useTokens } from "@/components/charts";
@@ -26,7 +26,7 @@ function Dashboard() {
 
   const cur = useMemo(() => monthStats(db.schedules, month), [db.schedules, month]);
   const prev = useMemo(() => monthStats(db.schedules, addMonths(month, -1)), [db.schedules, month]);
-  const todayCount = db.schedules.filter((s) => s.date === today && s.status !== "CANCELLED").length;
+  const todayCount = sumRounds(db.schedules.filter((s) => s.date === today && s.status !== "CANCELLED"));
 
   // Conflict ที่ยังไม่ถึงเวลา (ต้องแก้ก่อนไลฟ์)
   const nowAbs = dayIndex(today) * 1440 + nowBangkokMinutes();
@@ -58,11 +58,11 @@ function Dashboard() {
     const items = monthItems();
     const groups = db.shops.filter((x) => x.active).map((x) => ({
       key: x.id, label: x.name, shopPlatform: x.platform, sub: x.platform === "SHOPEE" ? "Shopee" : "TikTok", items: items.filter((i) => i.s.shopId === x.id),
-    })).sort((a, b) => b.items.length - a.items.length || a.label.localeCompare(b.label, "th"));
+    })).sort((a, b) => sumRounds(b.items.map((i) => i.s)) - sumRounds(a.items.map((i) => i.s)) || a.label.localeCompare(b.label, "th"));
     setDrill({ title: "ร้านค้าที่ใช้งาน", note: <>ร้านที่เปิดใช้งานอยู่ · จำนวนรอบใน{fmtMonthName(month)}</>, groups });
   };
   const drillConflicts = () => setDrill({
-    title: "Conflict ที่ยังไม่ถึงเวลา", note: "ตารางซ้อนกันที่ยังไม่จบ · ต้องแก้ในชีตต้นทาง", empty: "ไม่มี Conflict",
+    title: "Conflict ที่ยังไม่ถึงเวลา", byItem: true, note: "ตารางซ้อนกันที่ยังไม่จบ · ต้องแก้ในชีตต้นทาง", empty: "ไม่มี Conflict",
     items: upcomingConflicts.flatMap(([a, b]) => [a, b].map((s, i) => {
       const o = i ? a : b;
       return { s, chip: { label: "Conflict", color: "#DC2626" }, sub: `ซ้อนกับ ${fmtD(o.date)} ${o.startTime}–${o.endTime} · ${shopsById.get(o.shopId)?.name ?? o.shopName} (${hostLabel(o.hostId, o)})` };

@@ -8,6 +8,7 @@ import { PLATFORMS, STATUS_LABEL, type Member, type PlatformCode, type Schedule,
 import {
   addDays, addMonths, daysInMonth, durationMinutes, fmtD, fmtDY, fmtHours, fmtLong, fmtMonthName, fmtWd,
   nowBangkokMinutes, startOfWeek, todayBangkok, toMinutes, absInterval, dayIndex,
+  sumRounds,
 } from "@/lib/time";
 import { conflictKey, overlaps, REASON_LABEL } from "@/lib/conflicts";
 import { storage } from "@/lib/storage";
@@ -153,7 +154,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       : mode === "week" ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(date), i - 7))
       : (() => { const m = addMonths(date.slice(0, 7), -1); return Array.from({ length: daysInMonth(m) }, (_, i) => `${m}-${String(i + 1).padStart(2, "0")}`); })();
     const live = dates.flatMap((d) => byDate.get(d) ?? []).filter((s) => s.status !== "CANCELLED");
-    return { sessions: live.length, minutes: live.reduce((a, s) => a + durationMinutes(s), 0) };
+    return { sessions: sumRounds(live), minutes: live.reduce((a, s) => a + durationMinutes(s), 0) };
   }, [mode, date, byDate]);
   const prevLabel = mode === "day" ? "จากวันก่อน" : mode === "week" ? "จากสัปดาห์ก่อน" : "จากเดือนก่อน";
 
@@ -176,7 +177,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
   const stats = useMemo(() => {
     const live = inRange.filter((s) => s.status !== "CANCELLED");
     return {
-      sessions: live.length,
+      sessions: sumRounds(live),
       hosts: new Set(live.map((s) => s.hostId)).size,
       shops: new Set(live.map((s) => s.shopId)).size,
     };
@@ -196,7 +197,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
       const o = i ? a : b;
       return { s, chip: { label: "Conflict", color: "#DC2626" }, sub: `ซ้อนกับ ${o.startTime}–${o.endTime} · ${shopLabel(o.shopId, o)} (${hostLabel(o.hostId, o)})` };
     }));
-    setDrill({ title: "Conflict", note: <>{rangeLabel} · ตารางซ้อนกัน ต้องแก้ในชีตต้นทาง</>, items, empty: "ไม่มีตารางซ้อน" });
+    setDrill({ title: "Conflict", note: <>{rangeLabel} · ตารางซ้อนกัน ต้องแก้ในชีตต้นทาง</>, items, byItem: true, empty: "ไม่มีตารางซ้อน" });
   };
 
   function step(dir: 1 | -1) {
@@ -276,7 +277,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
           </div>
           <Button variant="secondary" className="ls-filter-card__reset" disabled={!filtered} onClick={resetFilters}><Refresh size={16} />ล้างตัวกรอง</Button>
         </div>
-        <Button variant="primary" className="ls-sheet-done" onClick={() => setFiltersOpen(false)}>ดูผลลัพธ์ ({inRange.length} ไลฟ์)</Button>
+        <Button variant="primary" className="ls-sheet-done" onClick={() => setFiltersOpen(false)}>ดูผลลัพธ์ ({sumRounds(inRange)} ไลฟ์)</Button>
       </div>
 
       {/* สรุปของช่วงที่แสดง — แยกระดับข้อมูลสรุปออกจากตาราง */}
@@ -355,7 +356,7 @@ export function ScheduleBoard({ pageKey, base, show, shopOptions, emptyAction, i
         <MonthView date={date} dates={rangeDates} byDate={byDate} onOpen={setOpen} onDay={(d) => { setDate(d); setCal("day"); }} conflictIds={conflicts.byId} today={today} hosts={membersById} />
       ) : (
         <TimeGrid
-          columns={rangeDates.map((d) => ({ key: d, date: d, isToday: d === today, head: <><span>{fmtWd(d)}</span><span className="ox-num">{fmtD(d)}</span><span className="ox-badge ox-num" style={{ marginLeft: "auto" }}>{byDate.get(d)?.length ?? 0}</span></>, events: byDate.get(d) ?? [] }))}
+          columns={rangeDates.map((d) => ({ key: d, date: d, isToday: d === today, head: <><span>{fmtWd(d)}</span><span className="ox-num">{fmtD(d)}</span><span className="ox-badge ox-num" style={{ marginLeft: "auto" }}>{sumRounds(byDate.get(d) ?? [])}</span></>, events: byDate.get(d) ?? [] }))}
           minCol={mode === "day" ? 280 : 130}
           {...hourRange(rangeDates.flatMap((d) => byDate.get(d) ?? []), fromH, toH, db.settings)}
           onOpen={setOpen} conflictIds={conflicts.byId} hosts={membersById} today={today}
@@ -532,14 +533,14 @@ function MobileCalendar({ date, onDate, mode, byDate, today, onOpen, conflictIds
           const conflict = items.some((s) => conflictIds.has(s.id));
           const out = mode === "month" && !d.startsWith(month);
           return (
-            <button key={d} type="button" onClick={() => onDate(d)} aria-pressed={d === date} aria-label={`${fmtLong(d)} · ${items.length} ไลฟ์${conflict ? " · มีเวลาซ้อน" : ""}`}
+            <button key={d} type="button" onClick={() => onDate(d)} aria-pressed={d === date} aria-label={`${fmtLong(d)} · ${sumRounds(items)} ไลฟ์${conflict ? " · มีเวลาซ้อน" : ""}`}
               className={`ls-mcal__day${d === date ? " is-selected" : ""}${d === today ? " is-today" : ""}${out ? " is-out" : ""}${conflict ? " is-conflict" : ""}`}>
               <span className="ls-mcal__num ox-num">{Number(d.slice(8))}</span>
               <span className="ls-mcal__dots" aria-hidden>
                 {pf.has("SHOPEE") && <i className="pf-SHOPEE" />}
                 {pf.has("TIKTOK") && <i className="pf-TIKTOK" />}
               </span>
-              {mode === "week" && <span className="ls-mcal__count ox-num">{items.length ? `${items.length} ไลฟ์` : "—"}</span>}
+              {mode === "week" && <span className="ls-mcal__count ox-num">{items.length ? `${sumRounds(items)} ไลฟ์` : "—"}</span>}
             </button>
           );
         })}
@@ -576,7 +577,7 @@ function AgendaView({ dates, byDate, onOpen, conflictIds, today, hosts, emptyTex
           <section key={d} className="ls-agenda__group" aria-label={fmtLong(d)}>
             <h3 className={`ls-agenda__day${d === today ? " is-today" : ""}`}>
               <Calendar size={20} className="ls-agenda__ico" /><span>{d === today ? "วันนี้" : ""}{fmtLong(d)}</span>
-              <span className="ox-xs ox-muted ox-num" style={{ marginLeft: "auto", fontWeight: 400 }}>{list.length} ไลฟ์ · {fmtHours(min)}</span>
+              <span className="ox-xs ox-muted ox-num" style={{ marginLeft: "auto", fontWeight: 400 }}>{sumRounds(list)} ไลฟ์ · {fmtHours(min)}</span>
             </h3>
             <ul className="ls-agenda__list">
               {list.map((s) => {
@@ -703,7 +704,7 @@ function MonthView({ date, dates, byDate, onOpen, onDay, conflictIds, today, hos
           <div key={d} className={`ls-month__cell${out ? " is-out" : ""}${d === today ? " is-today" : ""}${!out && (load.get(d) ?? 0) >= maxLoad * 0.8 && list.length ? " is-busy" : ""}`}>
             <div className="ls-month__day">
               <button type="button" onClick={() => onDay(d)} aria-label={`ดูวันที่ ${fmtDY(d)}`}>{Number(d.slice(8))}</button>
-              {list.length > 0 && <span className="ox-xs ox-muted ox-num">{list.length} · {fmtHours(load.get(d) ?? 0)}</span>}
+              {list.length > 0 && <span className="ox-xs ox-muted ox-num">{sumRounds(list)} · {fmtHours(load.get(d) ?? 0)}</span>}
             </div>
             {!out && list.length > 0 && <span className="ls-month__load" aria-hidden><span style={{ width: `${Math.round(((load.get(d) ?? 0) / maxLoad) * 100)}%` }} /></span>}
             {!out && list.slice(0, 3).map((s) => <EventChip key={s.id} s={s} compact onOpen={onOpen} conflict={conflictIds.has(s.id)} host={hosts.get(s.hostId)} />)}

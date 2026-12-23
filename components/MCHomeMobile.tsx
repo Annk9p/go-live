@@ -20,7 +20,7 @@ import { isMissed } from "@/lib/slot-actions";
 import { EndLiveModal, HomeSalesCard } from "./LiveReport";
 import { isFinished } from "@/lib/live-report";
 import { Modal } from "./ui";
-import { absInterval, dayIndex, fmtD, fmtLong, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { absInterval, dayIndex, fmtD, fmtLong, nowBangkokMinutes, todayBangkok, sumRounds } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 
 const pfName = (p: string) => (p === "SHOPEE" ? "Shopee" : "TikTok");
@@ -218,7 +218,7 @@ function TodayListModal({ kind, slots, nowAbs, shopName, onClose, onOpen }: {
     if (isMissed(s, nowAbs)) return { cls: "is-missed", text: t("ขาดไลฟ์", "Missed") };
     return isFinished(s, nowAbs) ? { cls: "is-done", text: t("เสร็จแล้ว", "Done") } : a <= nowAbs ? { cls: "is-live", text: t("กำลังไลฟ์", "Live now") } : { cls: "is-wait", text: t("รอเริ่ม", "Upcoming") };
   };
-  return <Modal title={<>{title} <span className="ox-muted ox-num">({list.length})</span></>} onClose={onClose}>
+  return <Modal title={<>{title} <span className="ox-muted ox-num">({sumRounds(list)})</span></>} onClose={onClose}>
     {list.length === 0 ? <p className="ox-muted">{t("ไม่มีรายการ", "Nothing here")}</p> : <ul className="ls-today-list">
       {list.map((s) => { const st = stateOf(s); return <li key={s.id}>
         <button type="button" onClick={() => onOpen(s.id)} aria-label={t(`ดูรายละเอียด ${s.startTime} ${shopName(s)}`, `Open ${s.startTime} ${shopName(s)}`)}>

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { storage } from "@/lib/storage";
 import { useStore } from "@/lib/store";
 import type { Schedule } from "@/lib/types";
-import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
+import { absInterval, addDays, addMonths, dayIndex, fmtHours, fmtMonthName, fmtTs, nowBangkokMinutes, roundsOf, startOfWeek, sumRounds, todayBangkok } from "@/lib/time";
 import { coverOf } from "@/lib/slot-actions";
 import { canRecord, endNowInput, liveHostOf, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
@@ -430,12 +430,12 @@ export function MySalesCard({ mine, today }: { mine: Schedule[]; today: string }
     const shops = new Map<string, { id: string; total: number; count: number; platform: Schedule["platform"]; name: string }>();
     for (const s of withSales) {
       const x = shops.get(s.shopId) ?? { id: s.shopId, total: 0, count: 0, platform: s.platform, name: shopsById.get(s.shopId)?.name ?? s.shopName };
-      x.total += s.report!.sales!; x.count++; shops.set(s.shopId, x);
+      x.total += s.report!.sales!; x.count += roundsOf(s); shops.set(s.shopId, x);
     }
-    const pending = inMonth.filter((s) => needsReport(s, nowAbs)).length;
+    const pending = sumRounds(inMonth.filter((s) => needsReport(s, nowAbs)));
     const withComm = inMonth.filter((s) => s.report?.commission != null);
     const commission = withComm.length ? withComm.reduce((a, s) => a + s.report!.commission!, 0) : null;
-    return { total, count: withSales.length, week, shops: [...shops.values()].sort((a, b) => b.total - a.total), pending, commission };
+    return { total, count: sumRounds(withSales), week, shops: [...shops.values()].sort((a, b) => b.total - a.total), pending, commission };
   }, [mine, month, today, shopsById]);
 
   if (reportsState === "off") return null;
@@ -501,9 +501,9 @@ export function HomeSalesCard({ mine, today }: { mine: Schedule[]; today: string
     const withComm = inMonth.filter((s) => s.report?.commission != null);
     return {
       total: withSales.reduce((a, s) => a + s.report!.sales!, 0),
-      count: withSales.length,
+      count: sumRounds(withSales),
       commission: withComm.length ? Math.round(withComm.reduce((a, s) => a + s.report!.commission!, 0) * 100) / 100 : null,
-      pending: inMonth.filter((s) => needsReport(s, nowAbs)).length,
+      pending: sumRounds(inMonth.filter((s) => needsReport(s, nowAbs))),
     };
   }, [mine, month]);
   if (reportsState === "off") return null;

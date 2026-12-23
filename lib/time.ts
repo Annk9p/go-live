@@ -51,6 +51,16 @@ export function durationMinutes(s: { date: string; startTime: string; endTime: s
   return b - a;
 }
 
+/* ---------- การนับ "รอบไลฟ์" (อนุมัติ 2026-12-23) — กติกาเดียวทั้งแอป ----------
+ * ไลฟ์ต่อเนื่อง 1 ช่วง: 1–3 ชม. = 1 รอบ · 4 ชม. = 2 รอบ · ยาวกว่านั้น ทุก 2 ชม. = 1 รอบ (5 ชม. = 2 · 6 ชม. = 3)
+ * ช่วงที่ไม่ต่อกันนับแยก (ขั้นต่ำ 1 รอบ) · ใช้ความยาวตามตาราง ไม่ใช่เวลาที่ไลฟ์จริง
+ * ใช้กับตัวเลขที่แสดงเป็น "รอบ" / "ไลฟ์" เท่านั้น — ไม่เกี่ยวกับค่าคอมและการบันทึกผล (1 ช่วง = บันทึก 1 ครั้ง) */
+export const ROUND_MINUTES = 120;
+export const roundsOf = (s: { date: string; startTime: string; endTime: string }): number =>
+  Math.max(1, Math.floor(durationMinutes(s) / ROUND_MINUTES));
+export const sumRounds = (list: readonly { date: string; startTime: string; endTime: string }[]): number =>
+  list.reduce((n, s) => n + roundsOf(s), 0);
+
 /** วันจันทร์ของสัปดาห์ */
 export function startOfWeek(date: string): string {
   const idx = dayIndex(date);

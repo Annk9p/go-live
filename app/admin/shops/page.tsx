@@ -5,7 +5,7 @@ import { useStore } from "@/lib/store";
 import { PLATFORMS, type PlatformCode, type Shop } from "@/lib/types";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, EmptyState, Field, Modal, PageHead, PlatformBadge, PlatformMark, SectionTitle, Segment, Toggle, useAction } from "@/components/ui";
-import { todayBangkok } from "@/lib/time";
+import { roundsOf, todayBangkok } from "@/lib/time";
 import { Edit, Plus, Search, Trash, Store } from "@/components/icons";
 
 export default function ShopsPage() {
@@ -25,8 +25,9 @@ function ShopsInner() {
     const m = new Map<string, { total: number; upcoming: number }>();
     for (const s of db.schedules) {
       const x = m.get(s.shopId) ?? { total: 0, upcoming: 0 };
-      x.total++;
-      if (s.date >= today && s.status !== "CANCELLED") x.upcoming++;
+      const n = roundsOf(s);
+      x.total += n;
+      if (s.date >= today && s.status !== "CANCELLED") x.upcoming += n;
       m.set(s.shopId, x);
     }
     return m;

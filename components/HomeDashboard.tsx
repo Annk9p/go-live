@@ -229,7 +229,7 @@ function Alerts({ o, sync, reportsError, onOpen }: { o: ReturnType<typeof homeOv
     detail: o.idleShops.slice(0, 6).map((s) => `${s.name} (${platformByCode(s.platform).name})`).join(" · ") + (o.idleShops.length > 6 ? t(` และอีก ${o.idleShops.length - 6} ร้าน`, ` and ${o.idleShops.length - 6} more`) : ""),
     href: "/schedule/team",
   });
-  if (o.unrecorded.length) items.push({ key: "unrec", tone: "info", title: t(`ยังไม่บันทึกผล ${o.unrecorded.length} รอบ (วันนี้)`, `${o.unrecorded.length} lives not yet reported (today)`), detail: t("รอบที่จบแล้วแต่ MC ยังไม่บันทึกผลการไลฟ์", "Ended lives the MC hasn’t reported yet"), href: "/team/summary" });
+  if (o.unrecorded.length) items.push({ key: "unrec", tone: "info", title: t(`ยังไม่บันทึกผล ${o.unrecorded.length} รายการ (วันนี้)`, `${o.unrecorded.length} lives not yet reported (today)`), detail: t("รอบที่จบแล้วแต่ MC ยังไม่บันทึกผลการไลฟ์", "Ended lives the MC hasn’t reported yet"), href: "/team/summary" });
 
   if (!items.length) return (
     <div className="ls-home-ok">

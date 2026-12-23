@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pendingOf, rowsOf, teamSlots, teamCounts, mcCounts, ranking, monthWeeks, weeklyCounts, pendingReview, outcomeOf, successRate, toCsv, countsHead, countsCells } from "../lib/team-performance.ts";
 import { applySlotActions, type SlotAction } from "../lib/slot-actions.ts";
 import { applyReports, type LiveReport } from "../lib/live-report.ts";
-import { dayIndex } from "../lib/time.ts";
+import { dayIndex, sumRounds } from "../lib/time.ts";
 import type { PlatformCode, Schedule } from "../lib/types.ts";
 
 const slot = (id: string, hostId: string, date: string, start: string, end: string, platform: PlatformCode = "SHOPEE", status: Schedule["status"] = "SCHEDULED", shopId = "shp"): Schedule => ({
@@ -133,4 +133,18 @@ test("กดการ์ดดูรายการ: จำนวนรายก
   }
   assert.deepEqual(rowsOf(rows(), "cancelled", "me").map((x) => x.s.id).sort(), ["c", "d"]);
   assert.deepEqual(rowsOf(rows(), "unrecorded", "other").map((x) => x.s.id), ["d"]);
+});
+
+test("ไลฟ์ 4 ชม. = 2 รอบ: ทุกตัวเลขของทีมและราย MC เป็นสองเท่า · อัตราสำเร็จเท่าเดิม · รายการที่กดดูรวมรอบตรงกับการ์ด", () => {
+  const longer = world().map((s) => ({ ...s, endTime: `${String((+s.endTime.slice(0, 2) + 2) % 24).padStart(2, "0")}:00` }));
+  const a = rows(), b = rows(longer);
+  assert.equal(b.length, a.length);
+  const x = teamCounts(a), y = teamCounts(b);
+  for (const k of Object.keys(x) as (keyof typeof x)[]) assert.equal(y[k], x[k] * 2, k);
+  assert.equal(successRate(y), successRate(x));
+  for (const h of ["me", "other"]) {
+    const m = mcCounts(b, h);
+    for (const k of ["assigned", "success", "cancelled", "partial", "booked", "covered"] as const) assert.equal(sumRounds(rowsOf(b, k, h).map((r) => r.s)), m[k], `${h} ${k}`);
+    assert.equal(sumRounds(rowsOf(b, "unrecorded", h).map((r) => r.s)), pendingOf(m));
+  }
 });

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
-import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
+import { absInterval, dayIndex, durationMinutes, fmtD, fmtHours, fmtMonthName, nowBangkokMinutes, roundsOf, todayBangkok } from "@/lib/time";
 import { Avatar, Button, EmptyState, PageHead, PlatformBadge } from "@/components/ui";
 import { Search, Group } from "@/components/icons";
 import { AdminOnly } from "@/components/AdminOnly";
@@ -33,7 +33,7 @@ function TeamMembers() {
     for (const s of schedules) {
       if (s.status === "CANCELLED") continue;
       const x = m.get(s.hostId) ?? { count: 0, minutes: 0, platforms: new Set<PlatformCode>() };
-      if (s.date.startsWith(month)) { x.count++; x.minutes += durationMinutes(s); x.platforms.add(s.platform); }
+      if (s.date.startsWith(month)) { x.count += roundsOf(s); x.minutes += durationMinutes(s); x.platforms.add(s.platform); }
       if (absInterval(s)[1] > nowAbs && (!x.next || absInterval(s)[0] < absInterval(x.next)[0])) x.next = s;
       m.set(s.hostId, x);
     }
