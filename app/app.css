@@ -1591,12 +1591,12 @@ body { background: var(--g-page) fixed; }
   .ls-mc-recent { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
   .ls-mc-recent__card { display: flex; align-items: stretch; width: 100%; min-width: 0; min-height: 72px; padding: 0; overflow: hidden; border: 1px solid #e8e8ed; border-radius: 15px; background: #fff; color: #0f2545; font: inherit; text-align: left; cursor: pointer; }
   .ls-mc-recent__card:active { background: #f8f8fa; }
-  .ls-mc-recent__pf { display: flex; flex: 0 0 68px; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #fff; font-size: 11px; font-weight: 700; }
+  .ls-mc-recent__pf { display: flex; flex: 0 0 68px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
   .ls-mc-recent__pf.is-shopee { background: #ee4d2d; }
   .ls-mc-recent__pf.is-tiktok { background: #111; }
-  .ls-mc-recent__pf .ls-app-ico { box-shadow: 0 0 0 2px rgb(255 255 255 / .9); border-radius: 8px; }
+  .ls-mc-recent__pf .ls-app-ico { margin: 2px; box-shadow: 0 0 0 2px rgb(255 255 255 / .9); border-radius: 8px; }
   .ls-mc-recent__info { display: flex; flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 9px 10px 9px 12px; }
-  .ls-mc-recent__date { color: #86868b; font-size: 11px; }
+  .ls-mc-recent__date { color: #5b6472; font-size: 14px; font-weight: 600; line-height: 1.3; }
   .ls-mc-recent__shop { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
   .ls-mc-recent__side { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; padding: 9px 12px 9px 10px; border-left: 1px solid #e8e8ed; }
   .ls-mc-recent__time { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -2679,7 +2679,6 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-sch-view button.is-on { background: #111827; color: #fff; }
 .ls-sch-month { display: inline-flex; align-items: center; gap: 4px; }
 .ls-sch-month__btn { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: #fff; color: #374151; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 42, .07); }
-.ls-sch-month__label { min-width: 118px; text-align: center; font-size: 15px; font-weight: 800; }
 .ls-sch-month__today { height: 32px; margin-left: 2px; padding: 0 12px; border: 1px solid #fbd5db; border-radius: 999px; background: #fff; color: var(--perf-red); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 
 .ls-sch__grid { display: flex; flex-direction: column; gap: 14px; }
@@ -2781,7 +2780,6 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 @media (max-width: 400px) {
   .ls-sch__head h1 { font-size: 22px; }
   .ls-sch-mode button { font-size: 15px; }
-  .ls-sch-month__label { min-width: 104px; font-size: 14px; }
   .ls-sch-view button { padding: 0 11px; }
   .ls-sch-cal, .ls-sch-day, .ls-sch-list { padding: 12px 10px; }
   .ls-sch-cal__day { height: 48px; }
@@ -3781,3 +3779,19 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 :root.dark .ls-tp__title p, :root[data-theme="dark"] .ls-tp__title p { color: var(--omnix-fg-muted); }
 /* ป้าย MC สีประจำตัว: ในโหมดมืดผสมสีขาวให้อ่านออกบนพื้นมืด */
 :root.dark .ox-badge[style*="--c"], :root[data-theme="dark"] .ox-badge[style*="--c"] { background: color-mix(in srgb, var(--c) 24%, transparent); color: color-mix(in srgb, var(--c) 55%, #fff); }
+
+/* หน้าตารางไลฟ์ของ MC · ตารางรวมแบบแอดมิน (ดูอย่างเดียว): ชื่อตัวเองเด่นเป็นสีแดงทึบ */
+.ls-mo2.is-mc .ls-mo2__grid .ls-plan-cell.is-mine { background: #E1122D; color: #fff; --bar: inset 3px 0 0 #8F0B1D; }
+.ls-mo2.is-mc .ls-mo2__legend i.is-mine { background: #E1122D; border-color: #8F0B1D; }
+/* กดชื่อเดือนเพื่อเลือกเดือน/ปี */
+.ls-sch-month .ls-mpick__btn { min-width: 118px; height: 36px; padding: 0 8px; white-space: nowrap; }
+.ls-sch-month .ls-mpick__btn strong { font-size: 15px; font-weight: 800; }
+.ls-sch__bar { position: relative; }
+.ls-sch-month .ls-mpick { position: static; }
+.ls-sch-month .ls-mpick__pop { left: auto; right: 0; transform: none; }
+@media (max-width: 640px) {
+  .ls-sch-month .ls-mpick__pop { left: 50%; right: auto; transform: translateX(-50%); }
+  .ls-sch__bar .ls-sch-view { display: flex; width: 100%; }
+  .ls-sch__bar .ls-sch-view button { flex: 1 1 0; justify-content: center; }
+  .ls-sch__bar .ls-sch-month { width: 100%; justify-content: center; }
+}

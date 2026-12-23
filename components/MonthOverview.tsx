@@ -24,10 +24,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 type Lane = { id: string; name: string; platform?: Shop["platform"]; byHost: boolean; hostId?: string };
 
-export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, hosts, fromH, toH, today, onOpen, conflictIds }: {
+export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, hosts, fromH, toH, today, onOpen, conflictIds, readOnly }: {
   month: string; pool: Schedule[]; shops: Shop[]; shopFilter: string[]; hostFilter: string;
   hosts: Map<string, Member>; fromH: number; toH: number; today: string; onOpen: (id: string) => void;
   conflictIds?: Map<string, string[]>;
+  /** หน้า MC: ดูอย่างเดียว (ไม่มีปุ่มซ่อน/แสดงร้าน) + ไฮไลต์ชื่อตัวเองเป็นสีแดงทึบ */
+  readOnly?: boolean;
 }) {
   const { me, isAdmin, hiddenShops, setShopHidden } = useStore();
   const toast = useToast();
@@ -47,11 +49,13 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   // ขนาดตาราง (ย่อ/ขยาย) 1 = เล็ก · 2 = กลาง · 3 = ใหญ่ — มือถือเริ่มที่เล็ก · จำค่าที่เลือกไว้ในเครื่อง
   const [zoom, setZoom] = useState<1 | 2 | 3>(2);
   const [narrow, setNarrow] = useState(false);
+  const [sized, setSized] = useState(false);   // รู้ขนาดจริงของเครื่องแล้ว → เลื่อนไปวันนี้ใหม่ (ไม่งั้นตำแหน่งคิดจากขนาดกลาง)
   useEffect(() => {
     const q = matchMedia("(max-width: 767px)");
     const saved = storage.get<number>("live-schedule:mo-zoom");
     setNarrow(q.matches);
     setZoom(saved === 1 || saved === 2 || saved === 3 ? saved : q.matches ? 1 : 2);
+    setSized(true);
     const f = () => setNarrow(q.matches);
     q.addEventListener("change", f);
     return () => q.removeEventListener("change", f);
@@ -87,17 +91,17 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
   const idle = !byHost && shopFilter.length === 0 ? shops.filter((s) => s.active && !laneIds.has(s.id)) : [];
 
   if (!lanes.length) {
-    return <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีตารางในเดือนนี้</div><div className="ox-muted ox-xs">ทุกช่วงเวลายังว่าง — เพิ่มตารางในชีตแล้วรอรอบซิงก์</div></div>;
+    return <div className="ox-empty"><div className="ox-empty__title">ยังไม่มีตารางในเดือนนี้</div><div className="ox-muted ox-xs">{readOnly ? "ตารางจะขึ้นที่นี่เมื่อแอดมินเผยแพร่แล้ว" : "ทุกช่วงเวลายังว่าง — เพิ่มตารางในชีตแล้วรอรอบซิงก์"}</div></div>;
   }
 
   return (
-    <div className={`ls-mo2 z-${zoom}`}>
+    <div className={`ls-mo2 z-${zoom}${readOnly ? " is-mc" : ""}`}>
       <div className="ls-mo2__bar">
         <details className="ls-mo2__legend-wrap" open={!narrow} key={narrow ? "m" : "d"}>
           <summary>คำอธิบายสี</summary>
           <div className="ls-mo2__legend">
             <span><i className="is-live" />มีไลฟ์ (สีประจำ MC)</span>
-            {me.isHost && <span><i className="is-mine" />รอบของฉัน (กรอบแดง)</span>}
+            {me.isHost && <span><i className="is-mine" />รอบของฉัน ({readOnly ? "ช่องสีแดง" : "กรอบแดง"})</span>}
             <span><i className="is-work" />เวลางาน {String(WORK_HOUR_FROM).padStart(2, "0")}:00–{WORK_HOUR_TO}:00</span>
             <span><i className="is-conflict" />เวลาซ้อน (Conflict)</span>
             <span className="ox-muted">แตะชื่อเพื่อดูรายละเอียด</span>
@@ -118,9 +122,9 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
         <div className="ox-alert ox-alert--info ls-mo2__idle">ยังไม่มีตารางเดือนนี้ (ว่างทั้งเดือน): {idle.map((s) => <span key={s.id} className="ls-mo2__idle-shop"><PlatformMark platform={s.platform} size={14} />{s.name}</span>)}</div>
       )}
       {lanes.map((l) => (
-        <LaneTable key={l.id} pz={zoom === 1 ? 0.8 : zoom === 2 ? 1 : 1.25} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id}
+        <LaneTable key={l.id} sized={sized} pz={zoom === 1 ? 0.8 : zoom === 2 ? 1 : 1.25} lane={l} dates={dates} hours={hours} cover={cover} hosts={hosts} today={today} onOpen={onOpen} conflictIds={conflictIds} meId={me.id}
           collapsed={collapsed.has(l.id)} onToggleCollapse={() => toggleCollapse(l.id)}
-          admin={isAdmin && !l.byHost ? { hidden: hiddenShops.has(l.id), onToggle: (hide) => void toggleHidden(l.id, l.name, hide) } : undefined} />
+          admin={isAdmin && !readOnly && !l.byHost ? { hidden: hiddenShops.has(l.id), onToggle: (hide) => void toggleHidden(l.id, l.name, hide) } : undefined} />
       ))}
     </div>
   );
@@ -129,8 +133,8 @@ export function MonthOverview({ month, pool, shops, shopFilter, hostFilter, host
 
 const slotLabel = (h: number) => `${pad(h)}:00-${pad((h + 1) % 24)}:00`;
 
-function LaneTable({ pz, lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId, collapsed, onToggleCollapse, admin }: {
-  pz: number; collapsed: boolean; onToggleCollapse: () => void;
+function LaneTable({ sized, pz, lane, dates, hours, cover, hosts, today, onOpen, conflictIds, meId, collapsed, onToggleCollapse, admin }: {
+  sized: boolean; pz: number; collapsed: boolean; onToggleCollapse: () => void;
   /** แอดมิน: ซ่อน/แสดงตารางร้านนี้ให้พนักงาน */
   admin?: { hidden: boolean; onToggle: (hide: boolean) => void };
   lane: Lane; dates: string[]; hours: number[]; cover: Map<string, Map<number, Schedule[]>>; hosts: Map<string, Member>;
@@ -146,7 +150,7 @@ function LaneTable({ pz, lane, dates, hours, cover, hosts, today, onOpen, confli
     const corner = box.querySelector<HTMLElement>("th.ls-mo2__pcorner")?.offsetWidth ?? 64;
     box.scrollLeft = el ? Math.max(0, el.offsetLeft - corner - 2 * el.offsetWidth) : 0;
     box.scrollTop = 0;
-  }, [dates, collapsed]);
+  }, [dates, collapsed, sized]);
 
   // สีประจำ MC แบบเดียวกับหน้าจัดตาราง (พื้นอ่อน + ตัวอักษรเข้ม + แถบสีซ้าย)
   const colorOf = useMemo(() => {

@@ -15,8 +15,10 @@ import { absInterval, addDays, addMonths, dayIndex, durationMinutes, fmtD, fmtHo
 import type { Schedule } from "@/lib/types";
 import { isFinished } from "@/lib/live-report";
 import { Avatar, Button, Modal, PlatformMark } from "./ui";
-import { Calendar, Check, ChevronLeft, ChevronRight, Layers, List, Time } from "./icons";
+import { Calendar, Check, ChevronLeft, ChevronRight, Grid, Layers, List, Time } from "./icons";
 import { EventModal } from "./ScheduleBoard";
+import { MonthOverview } from "./MonthOverview";
+import { MonthPicker } from "./MonthPicker";
 import { SlotSummary, useSlotAction } from "./SlotActions";
 import { useCommission } from "./LiveReport";
 
@@ -25,7 +27,7 @@ const WD = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
 const monthShort = (m: string) => new Intl.DateTimeFormat("th-TH-u-ca-gregory", { month: "short", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
 
 export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
-  const { db, me, shopsById, membersById, slotActionsState, dismissedSlots, refreshReports, myPlatforms } = useStore();
+  const { db, me, shopsById, membersById, slotActionsState, dismissedSlots, refreshReports, myPlatforms, conflicts } = useStore();
   const vis = useVisibility();
   const commission = useCommission();
   const router = useRouter();
@@ -39,7 +41,9 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
   useEffect(() => { const f = () => { const t = todayBangkok(); setNow({ today: t, abs: dayIndex(t) * 1440 + nowBangkokMinutes() }); }; f(); const id = setInterval(f, 60_000); return () => clearInterval(id); }, []);
   const [pf, setPf] = useState<HubPlatform>(() => { const p = q.get("pf"); return p === "SHOPEE" || p === "TIKTOK" ? p : "ALL"; });
   useEffect(() => { if (pf !== "ALL" && !myPlatforms.includes(pf)) setPf("ALL"); }, [pf, myPlatforms]);
-  const [view, setView] = useState<"calendar" | "list">(q.get("view") === "list" ? "list" : "calendar");
+  // "grid" = ตารางทั้งเดือนแบบที่แอดมินเห็น (ดูอย่างเดียว) — มีเฉพาะตารางรวม
+  const [viewPick, setView] = useState<"calendar" | "grid" | "list">(q.get("view") === "list" ? "list" : "calendar");
+  const view = viewPick === "grid" && mode !== "team" ? "calendar" : viewPick;
   const [month, setMonth] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -119,12 +123,16 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
     <div className="ls-sch__bar">
       <div className="ls-sch-view" role="radiogroup" aria-label="รูปแบบการแสดงผล">
         <button type="button" role="radio" aria-checked={view === "calendar"} className={view === "calendar" ? "is-on" : ""} onClick={() => setView("calendar")}><Calendar size={16} />ปฏิทิน</button>
+        {mode === "team" && <button type="button" role="radio" aria-checked={view === "grid"} className={view === "grid" ? "is-on" : ""} onClick={() => setView("grid")}><Grid size={16} />ตาราง</button>}
         <button type="button" role="radio" aria-checked={view === "list"} className={view === "list" ? "is-on" : ""} onClick={() => setView("list")}><List size={16} />รายการ</button>
       </div>
       <MonthNav month={month} today={now.today} onMonth={(m) => { setMonth(m); if (!sel.startsWith(m)) setSel(m === now.today.slice(0, 7) ? now.today : `${m}-01`); }} onToday={() => { setMonth(now.today.slice(0, 7)); setSel(now.today); }} />
     </div>
 
-    {view === "calendar" ? (
+    {view === "grid" ? (
+      <MonthOverview readOnly month={month} pool={list} shops={pf === "ALL" ? vis.shops : vis.shopsOf(pf)} shopFilter={[]} hostFilter="ALL" hosts={membersById}
+        fromH={0} toH={24} today={now.today} onOpen={setDetail} conflictIds={conflicts.byId} />
+    ) : view === "calendar" ? (
       <div className="ls-sch__grid">
         <section className="ls-sch-cal" aria-label={`ปฏิทิน ${fmtMonthName(month)}`}>
           <div className="ls-sch-cal__wd" aria-hidden>{WD.map((d) => <span key={d}>{d}</span>)}</div>
@@ -181,7 +189,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
     <p className="ls-sch__classic ls-hide-sm">
       <Link href={urlWith({ classic: "1", slots: null })}>เปิดตารางแบบเดิม (Matrix / สัปดาห์)</Link>
     </p>
-    {detail && <EventModal id={detail} onClose={() => setDetail(null)} onOpen={setDetail} />}
+    {detail && <EventModal id={detail} readOnly={view === "grid"} onClose={() => setDetail(null)} onOpen={setDetail} />}
   </div>;
 }
 
@@ -201,7 +209,7 @@ function PlatformCards({ value, onChange }: { value: HubPlatform; onChange(p: Hu
 function MonthNav({ month, today, onMonth, onToday }: { month: string; today: string; onMonth(m: string): void; onToday(): void }) {
   return <div className="ls-sch-month">
     <button type="button" className="ls-sch-month__btn" aria-label="เดือนก่อน" onClick={() => onMonth(addMonths(month, -1))}><ChevronLeft size={18} /></button>
-    <strong className="ls-sch-month__label">{fmtMonthName(month)}</strong>
+    <MonthPicker plain month={month} thisMonth={today.slice(0, 7)} appFrom={null} onPick={onMonth} />
     <button type="button" className="ls-sch-month__btn" aria-label="เดือนถัดไป" onClick={() => onMonth(addMonths(month, 1))}><ChevronRight size={18} /></button>
     {month !== today.slice(0, 7) && <button type="button" className="ls-sch-month__today" onClick={onToday}>วันนี้</button>}
   </div>;

@@ -761,7 +761,7 @@ function ConflictAlert({ pairs, onOpen }: { pairs: [Schedule, Schedule][]; onOpe
   );
 }
 
-export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; onClose: () => void; onOpen: (id: string) => void; startEditing?: boolean }) {
+export function EventModal({ id, onClose, onOpen, startEditing, readOnly }: { id: string; onClose: () => void; onOpen: (id: string) => void; startEditing?: boolean; /** ดูอย่างเดียว: ไม่แสดงส่วนบันทึกผลการไลฟ์ */ readOnly?: boolean }) {
   const { schedulesById, shopsById, membersById, conflicts, isAdmin } = useStore();
   const [editing, setEditing] = useState(!!startEditing);
   const [endNow, setEndNow] = useState(false);   // กด "จบไลฟ์" → ฟอร์มตั้งเวลาจบ = ตอนนี้
@@ -797,8 +797,8 @@ export function EventModal({ id, onClose, onOpen, startEditing }: { id: string; 
           ))}
         </div>
       )}
-      <ReportSection s={s} onEdit={() => setEditing(true)} onEndNow={() => { setEndNow(true); setEditing(true); }} />
-      {isAdmin && <p className="ox-xs ox-muted">แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”</p>}
+      {!readOnly && <ReportSection s={s} onEdit={() => setEditing(true)} onEndNow={() => { setEndNow(true); setEditing(true); }} />}
+      {isAdmin && !readOnly && <p className="ox-xs ox-muted">แก้ไขตารางที่ Google Sheets ต้นทาง แล้วนำเข้าใหม่ที่หน้า “นำเข้าข้อมูล”</p>}
       </>}
     </Modal>
   );
