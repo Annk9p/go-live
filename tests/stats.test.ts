@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dateRange, previousRange, rangeStats } from "../lib/stats.ts";
+import { dateRange, hoursTable, previousRange, rangeStats } from "../lib/stats.ts";
 import { dayIndex } from "../lib/time.ts";
 
 const s = (id: string, date: string, extra: any = {}): any => ({ id, date, startTime: "10:00", endTime: "12:00", platform: "SHOPEE", shopId: "s1", hostId: "h1", status: "SCHEDULED", ...extra });
@@ -94,4 +94,12 @@ test("stats: รายการเบื้องหลังการ์ดส�
   assert.equal(rows("partial").length, st.partial);
   assert.deepEqual(rows("unrecorded"), ["c"]);
   assert.equal(rows("unrecorded").length, st.unrecorded);
+});
+
+test("รายงานตาม MC: ส่งต่อ = ยกเลิกของเจ้าของรอบ ชั่วโมงเป็นของคนไลฟ์แทน · ตามร้าน 1 รอบนับครั้งเดียว", () => {
+  const list = [s("a", "2026-12-01"), s("b", "2026-12-02", { hostId: "h2", origHostId: "h1", endTime: "14:00" }), s("c", "2026-12-03", { status: "CANCELLED" })];
+  const by = new Map(hoursTable(list, "host").map((r) => [r.key, [r.count, r.minutes, r.cancelled]]));
+  assert.deepEqual(by.get("h1"), [1, 120, 3]);  // ไลฟ์เอง a · ส่งต่อ b (4 ชม. = 2 รอบ) + ยกเลิก c
+  assert.deepEqual(by.get("h2"), [2, 240, 0]);
+  assert.deepEqual(hoursTable(list, "shop").map((r) => [r.count, r.minutes, r.cancelled]), [[3, 360, 1]]);
 });

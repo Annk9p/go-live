@@ -31,7 +31,7 @@ function classify(s: Schedule, nowAbs: number): Row {
   if (r && (r.status === "DONE" || r.status === "PARTIAL" || r.status === "RELIVE")) return { s, tab: "DONE", label: r.status === "PARTIAL" ? "ไม่ครบเวลา" : REPORT_LABEL[r.status], tone: "ok", ended };
   if (s.action?.cancelKind === "NO_SHOW") return { s, tab: "MISSED", label: "ไม่ขึ้นไลฟ์ (แอดมินระบุ)", tone: "miss", ended };
   if (isMissed(s, nowAbs)) return { s, tab: "MISSED", label: "ขาดไลฟ์ (ไม่ยืนยัน)", tone: "miss", ended };
-  if (r) return { s, tab: "OTHER", label: r.status === "CANCELLED" ? "ยกเลิก" : "ส่งต่อ", tone: "muted", ended };
+  if (r) return { s, tab: "OTHER", label: r.status === "CANCELLED" ? "ยกเลิก" : "ยกเลิก · ส่งต่อ", tone: "muted", ended };
   if (s.status === "CANCELLED") return { s, tab: "OTHER", label: "ยกเลิก", tone: "muted", ended };
   if (!ended) return { s, tab: "OTHER", label: "ยังไม่จบรอบ", tone: "muted", ended };
   return { s, tab: "WAITING", label: "รอบันทึกผล", tone: "wait", ended };

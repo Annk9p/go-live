@@ -2,7 +2,8 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
-import { durationMinutes, fmtMonthName, roundsOf, todayBangkok } from "@/lib/time";
+import { fmtMonthName, todayBangkok } from "@/lib/time";
+import { hoursTable } from "@/lib/stats";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, HostDot, PageHead, PlatformBadge, Segment } from "@/components/ui";
 import { Download, BarChart } from "@/components/icons";
@@ -25,20 +26,7 @@ function Reports() {
   const [dim, setDim] = useState<Dim>("host");
 
   const rows = useMemo(() => db.schedules.filter((s) => s.date.startsWith(month) && (platform === "ALL" || s.platform === platform)), [db.schedules, month, platform]);
-  const table = useMemo(() => {
-    const m = new Map<string, { key: string; count: number; minutes: number; cancelled: number; shopee: number; tiktok: number; sales: number; salesN: number }>();
-    for (const s of rows) {
-      const k = dim === "host" ? s.hostId : dim === "shop" ? s.shopId : s.date;
-      const x = m.get(k) ?? { key: k, count: 0, minutes: 0, cancelled: 0, shopee: 0, tiktok: 0, sales: 0, salesN: 0 };
-      const n = roundsOf(s);
-      if (s.report?.sales != null) { x.sales += s.report.sales; x.salesN += n; }
-      if (s.status === "CANCELLED") x.cancelled += n;
-      else { const d = durationMinutes(s); x.count += n; x.minutes += d; if (s.platform === "SHOPEE") x.shopee += d; else x.tiktok += d; }
-      m.set(k, x);
-    }
-    const list = [...m.values()];
-    return dim === "day" ? list.sort((a, b) => a.key.localeCompare(b.key)) : list.sort((a, b) => b.minutes - a.minutes);
-  }, [rows, dim]);
+  const table = useMemo(() => hoursTable(rows, dim), [rows, dim]);
   const total = table.reduce((a, r) => a + r.minutes, 0);
   const label = (k: string) => (dim === "host" ? membersById.get(k)?.name ?? k : dim === "shop" ? (() => { const x = shopsById.get(k); return x ? `${x.name} (${x.platform === "SHOPEE" ? "Shopee" : "TikTok"})` : k; })() : k);
 

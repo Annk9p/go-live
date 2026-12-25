@@ -153,7 +153,7 @@ function slotDrill(rows: SlotRow[], key: CountKey, hostId: string | null, nameOf
     empty: "ไม่มีรอบในหมวดนี้",
     items: list.map((r) => {
       const movedAway = hostId != null && r.owner === hostId && r.liveHost !== hostId;
-      const chip = movedAway ? { label: r.source === "BOOKED" ? "ยกเลิก · มีคนจองต่อ" : "ส่งต่อให้คนอื่น", color: C.cancelled } : { label: OUTCOME_LABEL[r.outcome], color: OUT_COLOR[r.outcome] };
+      const chip = movedAway ? { label: r.source === "BOOKED" ? "ยกเลิก · มีคนจองต่อ" : "ยกเลิก · ส่งต่อให้คนอื่น", color: C.cancelled } : { label: OUTCOME_LABEL[r.outcome], color: OUT_COLOR[r.outcome] };
       const reason = cancelReason(r.s);
       const from = r.owner !== r.liveHost ? `${r.source === "BOOKED" ? "จองต่อจาก" : "ไลฟ์แทน"} ${nameOf(r.owner)}` : "";
       const sub = [from, reason && (r.outcome === "CANCELLED" || movedAway) ? `เหตุผล: ${reason}` : ""].filter(Boolean).join(" · ");
@@ -360,7 +360,7 @@ function McView({ rows, hostId, nameOf, shopName, showAll, setShowAll, onOpen, f
             const own = r.owner === hostId;
             const movedAway = own && r.liveHost !== hostId;
             const st: { label: string; color: string } = movedAway
-              ? { label: r.source === "BOOKED" ? "ยกเลิก · มีคนจองต่อ" : "ส่งต่อให้คนอื่น", color: C.cancelled }
+              ? { label: r.source === "BOOKED" ? "ยกเลิก · มีคนจองต่อ" : "ยกเลิก · ส่งต่อให้คนอื่น", color: C.cancelled }
               : { label: OUTCOME_LABEL[r.outcome], color: OUT_COLOR[r.outcome] };
             const reason = cancelReason(r.s);
             return <li key={r.s.id}><button type="button" onClick={() => onOpen(r.s.id)}>

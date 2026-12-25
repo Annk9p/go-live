@@ -9,7 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { useStore } from "@/lib/store";
 import { backend } from "@/lib/backend";
 import { DEFAULT_SCHEDULE, WORK_DAYS_SHORT, fmtClock, type McType, type WorkSchedule } from "@/lib/commission";
-import { fmtBaht } from "@/lib/live-report";
+import { fmtBaht, slotMinutes } from "@/lib/live-report";
 import { monthRange, performance, performanceCsv, rangeDays, type DateRange, type PlatformFilter, type PrevRange, type Session, type WorkTimeFilter } from "@/lib/performance";
 import { addDays, addMonths, dayIndex, fmtD, fmtDY, fmtMonthName, nowBangkokMinutes, startOfWeek, todayBangkok } from "@/lib/time";
 import type { PlatformCode, Schedule } from "@/lib/types";
@@ -103,13 +103,13 @@ export function MyPerformance() {
     s: x.s,
     chip: !x.s.report ? { label: "ยังไม่บันทึก", color: "#7C3AED" } : x.s.report.status === "PARTIAL" ? { label: "ไม่ครบเวลา", color: "#F97316" }
       : x.source !== "OWN" ? { label: x.source === "BOOKED" ? "จองเพิ่ม" : "ไลฟ์แทน", color: x.source === "BOOKED" ? "#E1122D" : "#2563EB" } : { label: "ไลฟ์แล้ว", color: "#16A34A" },
-    sub: [`${x.minutes} นาที · ${x.inHours ? "ในเวลางาน" : "นอกเวลางาน"}`, showSales ? `ยอดขาย ${x.sales == null ? "—" : baht0(x.sales)} · ค่าคอม ${x.commission == null ? "—" : baht2(x.commission)}` : ""].filter(Boolean).join(" · "),
+    sub: [`${fullTime(x) ? "" : `${x.minutes} นาที · `}${x.inHours ? "ในเวลางาน" : "นอกเวลางาน"}`, showSales ? `ยอดขาย ${x.sales == null ? "—" : baht0(x.sales)} · ค่าคอม ${x.commission == null ? "—" : baht2(x.commission)}` : ""].filter(Boolean).join(" · "),
   });
   const openSessions = (title: string, list: Session[], empty = "ไม่มีรอบในหมวดนี้") => setDrill({ title, note: <>{rangeFull} · ตามตัวกรองที่เลือก</>, empty, items: list.map(sessItem) });
   const openCancelled = () => setDrill({
     title: "ยกเลิกไลฟ์", note: <>{rangeFull} · รวมส่งต่อให้คนแทน/มีคนจองต่อ/ไม่ขึ้นไลฟ์</>, empty: "ไม่มีการยกเลิก",
     items: p.cancelledSlots.map((s) => ({
-      s, chip: { label: s.action?.cancelKind === "NO_SHOW" ? "ไม่ขึ้นไลฟ์" : s.action?.cancelKind === "HANDOVER" ? "ส่งต่อ" : "ยกเลิก", color: "#DC2626" },
+      s, chip: { label: s.action?.cancelKind === "NO_SHOW" ? "ไม่ขึ้นไลฟ์" : s.action?.cancelKind === "HANDOVER" || s.report?.status === "HANDOVER" ? "ยกเลิก · ส่งต่อ" : "ยกเลิก", color: "#DC2626" },
       sub: s.action?.note ? `เหตุผล: ${s.action.note}` : undefined,
     })),
   });
@@ -269,13 +269,16 @@ function WorkStat({ tone, icon, label, n, pct, note, onClick }: { tone: string; 
   </div>;
 }
 
+/** ไลฟ์ครบเวลาตามรอบ (หรือยังไม่บันทึก) = ไม่ต้องแสดงจำนวนนาที */
+const fullTime = (x: Session) => x.s.report?.status !== "PARTIAL" && x.minutes >= slotMinutes(x.s);
+
 function HistoryRow({ x, shop, showSales, onOpen }: { x: Session; shop: string; showSales: boolean; onOpen(): void }) {
   const s = x.s;
   return <li>
     <button type="button" onClick={onOpen} aria-label={`ดูรายละเอียด ${fmtD(s.date)} ${s.startTime} ${shop}`}>
       <span className={`ls-perf-hist__pf is-${s.platform.toLowerCase()}`}><PlatformMark platform={s.platform} size={26} /></span>
       <span className="ls-perf-hist__main">
-        <strong className="ox-num">{s.startTime} – {s.endTime} <small>({x.minutes} นาที)</small></strong>
+        <strong className="ox-num">{s.startTime} – {s.endTime}{!fullTime(x) && <> <small>({x.minutes} นาที)</small></>}</strong>
         <small>{fmtD(s.date)} · {shop} · {s.platform === "SHOPEE" ? "Shopee" : "TikTok"}</small>
         <span className="ls-perf-hist__tags">
           <span className={`ls-perf-tag ${x.inHours ? "is-in" : "is-out"}`}>{x.inHours ? "ในเวลางาน" : "นอกเวลางาน"}</span>

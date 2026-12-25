@@ -10,7 +10,7 @@ import { useStore } from "@/lib/store";
 import { useVisibility } from "@/lib/visibility";
 import { holidayDates } from "@/lib/holidays";
 import { clashWith, openSlotsFor } from "@/lib/slot-actions";
-import { byPlatform, bySlotDate, chipsOf, dayMarks, groupByHost, monthCells, scopeOf, slotMonths, sortByTime, type HubMode, type HubPlatform, type SlotDateFilter } from "@/lib/schedule-hub";
+import { byPlatform, bySlotDate, chipsOf, countsAsLive, dayMarks, groupByHost, monthCells, scopeOf, slotMonths, sortByTime, type HubMode, type HubPlatform, type SlotDateFilter } from "@/lib/schedule-hub";
 import { absInterval, addDays, addMonths, dayIndex, durationMinutes, fmtD, fmtHours, fmtLong, fmtMonthName, nowBangkokMinutes, sumRounds, todayBangkok } from "@/lib/time";
 import type { Schedule } from "@/lib/types";
 import { isFinished } from "@/lib/live-report";
@@ -64,7 +64,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
 
   const source = mode === "mine" ? db.schedules : vis.schedules;
   const list = useMemo(() => byPlatform(scopeOf(source, mode, me.id), pf), [source, mode, me.id, pf]);
-  const marks = useMemo(() => dayMarks(list), [list]);
+  const marks = useMemo(() => dayMarks(list.filter((s) => countsAsLive(s, mode, me.id))), [list, mode, me.id]);
   const holidays = useMemo(() => holidayDates(commission.holidays ?? [], mode === "mine" ? me.id : undefined), [commission.holidays, mode, me.id]);
   const actionsOn = slotActionsState === "ready";
   const slotsReady = actionsOn && dismissedSlots !== null;
@@ -83,7 +83,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
 
   const dayList = sortByTime(list.filter((s) => s.date === sel));
   const monthList = sortByTime(list.filter((s) => s.date.startsWith(month)));
-  const live = (l: Schedule[]) => l.filter((s) => s.status !== "CANCELLED");
+  const live = (l: Schedule[]) => l.filter((s) => countsAsLive(s, mode, me.id));
 
   return <div className="ls-sch">
     <header className="ls-sch__head">
@@ -168,7 +168,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
           </div>
           {holidays.get(sel) && <p className="ls-sch-day__hol">วันหยุดพิเศษ · {holidays.get(sel)}{mode === "mine" ? " (ไลฟ์วันนี้นับเป็นนอกเวลา)" : ""}</p>}
           {dayList.length === 0 ? <p className="ls-sch-empty">{mode === "mine" ? "วันนี้คุณไม่มีไลฟ์" : "ไม่มีไลฟ์ในวันนี้"}{pf !== "ALL" ? ` บน ${PF_LABEL[pf]}` : ""}</p>
-            : mode === "mine" ? <ul className="ls-sch-items">{dayList.map((s) => <Item key={s.id} s={s} nowAbs={now.abs} meId={me.id} actionsOn={actionsOn} shop={shopName(s)} onOpen={setDetail} />)}</ul>
+            : mode === "mine" ? <ul className="ls-sch-items">{dayList.map((s) => <Item key={s.id} s={s} nowAbs={now.abs} meId={me.id} mode={mode} actionsOn={actionsOn} shop={shopName(s)} onOpen={setDetail} />)}</ul>
             : <div className="ls-sch-hosts">{groupByHost(dayList).map((g) => {
                 const m = membersById.get(g.hostId);
                 return <div key={g.hostId} className={`ls-sch-host${g.hostId === me.id ? " is-me" : ""}`}>
@@ -177,7 +177,7 @@ export function ScheduleHub({ defaultMode }: { defaultMode: HubMode }) {
                     <strong>{m ? m.nickname || m.name : g.hostName}{g.hostId === me.id && <span className="ls-sch-host__me">คุณ</span>}</strong>
                     <span className="ox-muted ox-xs ox-num">{sumRounds(live(g.items))} ไลฟ์</span>
                   </div>
-                  <ul className="ls-sch-items">{g.items.map((s) => <Item key={s.id} s={s} nowAbs={now.abs} meId={me.id} actionsOn={actionsOn} shop={shopName(s)} onOpen={setDetail} />)}</ul>
+                  <ul className="ls-sch-items">{g.items.map((s) => <Item key={s.id} s={s} nowAbs={now.abs} meId={me.id} mode={mode} actionsOn={actionsOn} shop={shopName(s)} onOpen={setDetail} />)}</ul>
                 </div>;
               })}</div>}
         </section>
@@ -215,10 +215,10 @@ function MonthNav({ month, today, onMonth, onToday }: { month: string; today: st
   </div>;
 }
 
-function Item({ s, nowAbs, meId, actionsOn, shop, onOpen, showHost }: { s: Schedule; nowAbs: number; meId: string; actionsOn: boolean; shop: string; onOpen(id: string): void; showHost?: string }) {
+function Item({ s, nowAbs, meId, mode, actionsOn, shop, onOpen, showHost }: { s: Schedule; nowAbs: number; meId: string; mode: HubMode; actionsOn: boolean; shop: string; onOpen(id: string): void; showHost?: string }) {
   const chips = chipsOf(s, nowAbs, meId, actionsOn);
   const [a] = absInterval(s);
-  const state = s.status === "CANCELLED" ? "cancelled" : isFinished(s, nowAbs) ? "past" : a <= nowAbs ? "now" : "next";
+  const state = !countsAsLive(s, mode, meId) ? "cancelled" : isFinished(s, nowAbs) ? "past" : a <= nowAbs ? "now" : "next";
   return <li>
     <button type="button" className={`ls-sch-item pf-${s.platform} is-${state}`} onClick={() => onOpen(s.id)}>
       <span className="ls-sch-item__time ox-num"><strong>{s.startTime}</strong><small>{s.endTime}</small></span>
@@ -252,8 +252,8 @@ function MonthList({ items, month, today, nowAbs, meId, mode, actionsOn, shopNam
       : days.map((d) => {
         const l = shown.filter((s) => s.date === d);
         return <div key={d} className={`ls-sch-list__day${d === today ? " is-today" : ""}`}>
-          <h3 className="ls-sch-list__date"><span>{d === today ? "วันนี้ · " : ""}{fmtLong(d)}</span>{holidays.get(d) && <span className="ls-sch-list__hol">หยุด · {holidays.get(d)}</span>}<small className="ox-muted ox-num">{sumRounds(l.filter((s) => s.status !== "CANCELLED"))} ไลฟ์</small></h3>
-          <ul className="ls-sch-items">{l.map((s) => <Item key={s.id} s={s} nowAbs={nowAbs} meId={meId} actionsOn={actionsOn} shop={shopName(s)} onOpen={onOpen} showHost={mode === "team" ? hostName(s) : undefined} />)}</ul>
+          <h3 className="ls-sch-list__date"><span>{d === today ? "วันนี้ · " : ""}{fmtLong(d)}</span>{holidays.get(d) && <span className="ls-sch-list__hol">หยุด · {holidays.get(d)}</span>}<small className="ox-muted ox-num">{sumRounds(l.filter((s) => countsAsLive(s, mode, meId)))} ไลฟ์</small></h3>
+          <ul className="ls-sch-items">{l.map((s) => <Item key={s.id} s={s} nowAbs={nowAbs} meId={meId} mode={mode} actionsOn={actionsOn} shop={shopName(s)} onOpen={onOpen} showHost={mode === "team" ? hostName(s) : undefined} />)}</ul>
         </div>;
       })}
   </section>;

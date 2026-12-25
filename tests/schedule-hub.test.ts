@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byPlatform, bySlotDate, chipsOf, dayMarks, groupByHost, monthCells, scopeOf, slotMonths } from "../lib/schedule-hub.ts";
+import { byPlatform, bySlotDate, chipsOf, countsAsLive, dayMarks, groupByHost, monthCells, scopeOf, slotMonths } from "../lib/schedule-hub.ts";
 import { applySlotActions, type SlotAction } from "../lib/slot-actions.ts";
 import { absInterval } from "../lib/time.ts";
 import type { PlatformCode, Schedule } from "../lib/types.ts";
@@ -32,6 +32,14 @@ test("ตารางของฉัน = รอบที่ฉันไลฟ�
   assert.equal(scopeOf(all, "team", "host_a").length, 3);
   assert.deepEqual(byPlatform(scopeOf(all, "team", "host_a"), "SHOPEE").map((s) => s.id), ["2"]);
   assert.deepEqual(byPlatform(scopeOf(all, "mine", "host_a"), "SHOPEE"), []);
+});
+
+test("รอบที่ส่งต่อแล้ว = ยกเลิกของเจ้าของรอบ: ตารางของฉันไม่นับ · คนรับแทนนับ · ตารางรวมนับครั้งเดียว · รอตอบรับยังเป็นของเจ้าของ", () => {
+  const s = slot("3", "host_a");
+  const ho = (st: "ACCEPTED" | "PENDING") => applySlotActions([s], new Map([["3", act({ scheduleId: "3", cancelKind: st === "ACCEPTED" ? "HANDOVER" : null, handoverStatus: st, handoverTo: "host_b", handoverToName: "B" })]]))[0];
+  assert.deepEqual([countsAsLive(ho("ACCEPTED"), "mine", "host_a"), countsAsLive(ho("ACCEPTED"), "mine", "host_b"), countsAsLive(ho("ACCEPTED"), "team", "host_a")], [false, true, true]);
+  assert.equal(countsAsLive(ho("PENDING"), "mine", "host_a"), true);
+  assert.deepEqual(chipsOf(ho("ACCEPTED"), before(s), "host_a", true), [{ label: "ยกเลิก · ส่งต่อให้ B", tone: "cancel" }]);
 });
 
 test("จุดบนปฏิทินแยกแพลตฟอร์ม ไม่นับรอบที่ยกเลิก · แยกรายการตาม MC", () => {

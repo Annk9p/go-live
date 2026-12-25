@@ -126,6 +126,8 @@ test("สถานะในไฟล์รายการ: บันทึกผ
   assert.equal(roundStatus(base, abs("2027-01-05", "00:00")).status, "ยังไม่บันทึกผล");
   const act = { cancelKind: "CANCEL", cancelLead: "OVER_24H", bookedBy: "host_fring", bookedByName: "Fring", note: "" } as unknown as Schedule["action"];
   assert.deepEqual(roundStatus({ ...base, action: act }, before), { status: "ยกเลิก", detail: "> 24 ชม. · Fring จองแทน" });
+  const ho = { cancelKind: "HANDOVER", cancelLead: "OVER_24H", handoverStatus: "ACCEPTED", handoverTo: "host_fring", handoverToName: "Fring", note: "" } as unknown as Schedule["action"];
+  assert.deepEqual(roundStatus({ ...base, action: ho }, before), { status: "ยกเลิก", detail: "> 24 ชม. · ส่งต่อให้ Fring" });
   const rep = { status: "PARTIAL", hostId: "host_ann", liveHostId: "host_ann", liveHostName: "Ann" } as unknown as Schedule["report"];
   assert.equal(roundStatus({ ...base, report: rep }, before).status, "ไลฟ์ไม่ครบเวลา");
   const rows = listRows([{ ...base, report: rep }], before);

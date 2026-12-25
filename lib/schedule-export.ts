@@ -47,11 +47,11 @@ export function roundStatus(s: Schedule, nowAbs: number): { status: string; deta
   const lead = a?.cancelLead ? CANCEL_LEAD_SHORT[a.cancelLead] : "";
   if (s.report) {
     const by = s.report.liveHostId !== s.report.hostId ? `ไลฟ์โดย ${s.report.liveHostName}` : "";
-    return { status: REPORT_LABEL[s.report.status], detail: [by, a?.cancelKind === "CANCEL" ? `ยกเลิกโดยเจ้าของรอบ${lead ? ` (${lead})` : ""}` : ""].filter(Boolean).join(" · ") };
+    return { status: REPORT_LABEL[s.report.status], detail: [by, a?.cancelKind === "CANCEL" || a?.cancelKind === "HANDOVER" ? `ยกเลิกโดยเจ้าของรอบ${lead ? ` (${lead})` : ""}` : ""].filter(Boolean).join(" · ") };
   }
   if (a?.cancelKind === "NO_SHOW") return { status: "ไม่ขึ้นไลฟ์", detail: a.note };
   if (a?.cancelKind === "CANCEL") return { status: "ยกเลิก", detail: [lead, cover ? `${cover.name} จองแทน` : "ยังไม่มีคนจอง", a.note].filter(Boolean).join(" · ") };
-  if (cover) return { status: "ส่งต่อ", detail: `${cover.name} ไลฟ์แทน${a?.note ? ` · ${a.note}` : ""}` };
+  if (cover) return { status: "ยกเลิก", detail: [lead, `ส่งต่อให้ ${cover.name}`, a?.note].filter(Boolean).join(" · ") };
   if (s.status === "CANCELLED") return { status: "ยกเลิก", detail: "" };
   const [st, en] = absInterval(s);
   if (en <= nowAbs) return { status: "ยังไม่บันทึกผล", detail: "" };

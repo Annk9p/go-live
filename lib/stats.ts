@@ -28,6 +28,26 @@ export function monthStats(list: Schedule[], month: string): MonthStats {
   return st;
 }
 
+/** ตารางหน้ารายงาน แยกตาม MC / ร้าน / วัน
+ *  ตาม MC: รอบที่ส่งต่อ/มีคนจองต่อ = "ยกเลิก" ของเจ้าของรอบ + จำนวนไลฟ์และชั่วโมงของคนที่ไลฟ์จริง · ตามร้าน/วัน: 1 รอบนับครั้งเดียว */
+export interface HoursRow { key: string; count: number; minutes: number; cancelled: number; shopee: number; tiktok: number; sales: number; salesN: number }
+export function hoursTable(rows: Schedule[], dim: "host" | "shop" | "day"): HoursRow[] {
+  const m = new Map<string, HoursRow>();
+  const at = (key: string) => { let x = m.get(key); if (!x) m.set(key, x = { key, count: 0, minutes: 0, cancelled: 0, shopee: 0, tiktok: 0, sales: 0, salesN: 0 }); return x; };
+  for (const s of rows) {
+    const x = at(dim === "host" ? s.hostId : dim === "shop" ? s.shopId : s.date);
+    const n = roundsOf(s);
+    if (s.report?.sales != null) { x.sales += s.report.sales; x.salesN += n; }
+    if (s.status === "CANCELLED") { x.cancelled += n; continue; }
+    const d = durationMinutes(s);
+    x.count += n; x.minutes += d;
+    if (s.platform === "SHOPEE") x.shopee += d; else x.tiktok += d;
+    if (dim === "host" && s.origHostId && s.origHostId !== s.hostId) at(s.origHostId).cancelled += n;
+  }
+  const list = [...m.values()];
+  return dim === "day" ? list.sort((a, b) => a.key.localeCompare(b.key)) : list.sort((a, b) => b.minutes - a.minutes);
+}
+
 /* ---------- สรุปตามช่วงวันที่ (หน้าสรุปผลงาน) ---------- */
 export interface RangeStats {
   from: string; to: string; days: string[];

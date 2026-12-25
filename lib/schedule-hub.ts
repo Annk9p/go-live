@@ -30,6 +30,11 @@ export function monthCells(month: string): (string | null)[] {
 }
 const absDay = (d: string) => Math.round(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000);
 
+/** รอบของฉันที่ส่งต่อ/มีคนจองต่อไปแล้ว = นับเป็นยกเลิกของฉัน (กติกาเดียวกับ lib/performance isCancelEvent) */
+export const movedAway = (s: Schedule, meId: string) => s.origHostId === meId && s.hostId !== meId;
+/** รอบที่นับเป็นไลฟ์: ไม่ยกเลิก · ตารางของฉันไม่นับรอบที่ส่งต่อไปแล้ว (ตารางรวมยังนับ เพราะมีคนไลฟ์แทน) */
+export const countsAsLive = (s: Schedule, mode: HubMode, meId: string) => s.status !== "CANCELLED" && !(mode === "mine" && movedAway(s, meId));
+
 /** จุดสีบนปฏิทิน: วันไหนมีไลฟ์แพลตฟอร์มไหน (ไม่นับรอบที่ยกเลิก) */
 export function dayMarks(list: readonly Schedule[]): Map<string, { SHOPEE: number; TIKTOK: number }> {
   const m = new Map<string, { SHOPEE: number; TIKTOK: number }>();
@@ -63,7 +68,7 @@ export function chipsOf(s: Schedule, nowAbs: number, meId: string, actionsOn: bo
   }
   if (s.status === "CANCELLED") return [{ label: "ยกเลิก", tone: "cancel" }];
   // คนอื่นไลฟ์แทนรอบของฉัน
-  if (cover && s.origHostId === meId && cover.id !== meId) return [{ label: cover.booked ? `${cover.name} จองแล้ว` : `ส่งต่อให้ ${cover.name}`, tone: "moved" }];
+  if (cover && s.origHostId === meId && cover.id !== meId) return [{ label: cover.booked ? `${cover.name} จองแล้ว` : `ยกเลิก · ส่งต่อให้ ${cover.name}`, tone: cover.booked ? "moved" : "cancel" }];
   if (st <= nowAbs && en > nowAbs && !endedByReport(s)) {
     out.push({ label: "กำลังไลฟ์", tone: "live" });
     // supabase/024: ยังไม่ยืนยัน → สถานะค้าง "รอยืนยัน" จนจบรอบ
