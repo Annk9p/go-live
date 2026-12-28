@@ -1,6 +1,6 @@
 // เชื่อมต่อ Supabase (เรียก REST ตรงด้วย fetch ไม่ต้องติดตั้งไลบรารี)
 // ทุกอย่างต้องล็อกอิน: เข้าสู่ระบบด้วยชื่อผู้ใช้ + รหัสผ่าน → ได้ token → ส่ง token ทุกครั้งที่เรียกฟังก์ชัน gl_* (supabase/003-login.sql)
-import { DEFAULT_RULES, fromRow, startAbs, type LiveReport, type ReportRow, type ReportRules } from "./live-report";
+import { countedMinutes, DEFAULT_RULES, fromRow, startAbs, type LiveReport, type ReportRow, type ReportRules } from "./live-report";
 import { actionFromRow, cancelLeadOf, type SlotAction, type SlotActionRow } from "./slot-actions";
 import { absInterval } from "./time";
 import type { PlatformCode, Schedule } from "./types";
@@ -185,12 +185,15 @@ const devConfig = () => toConfig(Object.fromEntries(Object.entries(devSettings()
 /** เหมือน trigger _gl_report_commission ใน supabase/016 */
 function devWithCommission(row: ReportRow, old: ReportRow | undefined, force = false): ReportRow {
   if (!force && old && old.commission != null && String(row.sales) === String(old.sales) && row.live_host_id === old.live_host_id && row.date === old.date && row.start_time === old.start_time
-      && row.end_time === old.end_time && row.platform === old.platform && row.status === old.status && (row.bonus_status ?? null) === (old.bonus_status ?? null)) {
+      && row.end_time === old.end_time && row.platform === old.platform && row.status === old.status && (row.bonus_status ?? null) === (old.bonus_status ?? null)
+      && row.shop_id === old.shop_id && (row.actual_start ?? null) === (old.actual_start ?? null) && (row.actual_end ?? null) === (old.actual_end ?? null)
+      && (row.relive_min1 ?? null) === (old.relive_min1 ?? null) && (row.relive_min2 ?? null) === (old.relive_min2 ?? null)) {
     return { ...row, commission: old.commission, commission_rate: old.commission_rate, commission_in_hours: old.commission_in_hours, commission_bonus: old.commission_bonus, commission_mc_type: old.commission_mc_type };
   }
   const { type, schedule } = devProfile(row.live_host_id);
   const slot = { platform: row.platform, date: row.date, startTime: row.start_time, endTime: row.end_time };
-  const c = ["DONE", "PARTIAL", "RELIVE"].includes(row.status) ? commissionFor(slot, numOrNull(row.sales), type, devConfig(), schedule, row.bonus_status === "APPROVED") : null;
+  const c = ["DONE", "PARTIAL", "RELIVE"].includes(row.status) ? commissionFor(slot, numOrNull(row.sales), type, devConfig(), schedule, row.bonus_status === "APPROVED",
+    { shopId: row.shop_id, minutes: countedMinutes(slot, { status: row.status, actualStart: row.actual_start, actualEnd: row.actual_end, reliveMin1: row.relive_min1, reliveMin2: row.relive_min2 }) }) : null;
   return { ...row, commission: c?.amount ?? null, commission_rate: c?.rate ?? null, commission_in_hours: c?.inHours ?? null, commission_bonus: c?.bonus ?? null, commission_mc_type: c ? type : null };
 }
 /** คีย์ใน gl_settings ↔ ค่าใน ReportRules พร้อมช่วงที่ยอมรับ (ตรงกับ supabase/013) */
@@ -628,7 +631,7 @@ export const backend = {
   /** ค่าคอม: อัตรา + ประเภทและวัน-เวลาทำงานของ MC · แอดมินได้ทุกอย่าง · MC ได้ของตัวเองและอัตราของประเภทนั้น
    *  installed = ฐานข้อมูลรัน supabase/015 แล้ว · schedules = รัน supabase/016 แล้ว */
   /** ค่าคอม + ประเภท/เวลางานรายคน · วันหยุดพิเศษ (019) แนบไว้ใน schedule.off ของแต่ละคน · holidays = null ถ้ายังไม่ได้รัน 019 */
-  async commission(): Promise<Result<{ config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; holidays: Holiday[] | null }>> {
+  async commission(): Promise<Result<{ config: CommissionConfig; profiles: Record<string, McProfile>; installed: boolean; schedules: boolean; minPay: boolean; holidays: Holiday[] | null }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
@@ -638,7 +641,7 @@ export const backend = {
       const profiles: Record<string, McProfile> = canDo(me, "commission", "view")
         ? Object.fromEntries(Object.values(all).map((r) => [r.host_id, toProfile(r)]))
         : me.host_id ? { [me.host_id]: toProfile(all[me.host_id]) } : {};
-      return { ok: true, config: devConfig(), profiles: withHolidays(profiles, hol.list), installed: true, schedules: true, holidays: hol.list };
+      return { ok: true, config: devConfig(), profiles: withHolidays(profiles, hol.list), installed: true, schedules: true, minPay: true, holidays: hol.list };
     }
     const [r, h] = await Promise.all([
       rpc<{ config?: Record<string, unknown>; types?: TypeRow[]; schedules?: boolean }>("gl_commission_get", { p_token: token }),
@@ -649,7 +652,7 @@ export const backend = {
     const raw = x.config ?? {};
     const list = h.ok ? h.list : null;
     const profiles = Object.fromEntries((x.types ?? []).map((t) => [t.host_id, toProfile(t)]));
-    return { ok: true, config: toConfig(raw), profiles: withHolidays(profiles, list ?? []), installed: GLOBAL_KEYS.bonusStart in raw, schedules: x.schedules === true, holidays: list };
+    return { ok: true, config: toConfig(raw), profiles: withHolidays(profiles, list ?? []), installed: GLOBAL_KEYS.bonusStart in raw, schedules: x.schedules === true, minPay: Object.keys(raw).some((k) => k.startsWith("commission.split.")), holidays: list };
   },
 
   /** วันหยุดพิเศษ (supabase/019) · แอดมินได้ทั้งหมด · คนอื่นได้เฉพาะที่ใช้กับตัวเอง · NOT_READY = ยังไม่ได้รัน 019 */

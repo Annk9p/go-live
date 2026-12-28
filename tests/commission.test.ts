@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bonusEligible, commissionFor, configToSettings, DEFAULT_CONFIG, DEFAULT_SCHEDULE, inBonusWindow, isInWorkHours, parseClock, ruleKey, toConfig, validSchedule, validValue, workHoursReason, type WorkSchedule } from "../lib/commission.ts";
+import { bonusEligible, commissionFor, configToSettings, DEFAULT_CONFIG, DEFAULT_SCHEDULE, inBonusWindow, isInWorkHours, isMinPay, minBahtOf, minShopKey, splitShopKey, parseClock, ruleKey, toConfig, validSchedule, validValue, workHoursReason, type WorkSchedule } from "../lib/commission.ts";
 
 const c = DEFAULT_CONFIG; // โบนัส 08:00–00:00
 const MON = "2026-12-07", SAT = "2026-12-12", SUN = "2026-12-13";
@@ -12,7 +12,7 @@ const monFri: WorkSchedule = { days: "MON_FRI", start: 480, end: 960 };
 const monSat: WorkSchedule = { days: "MON_SAT", start: 480, end: 960 };
 
 test("TikTok MC ใน: ในเวลา 1% · นอกเวลา 3% · นอกเวลายอด ≥ 20,000 = 4% ทั้งยอด", () => {
-  assert.deepEqual(commissionFor(tt("10:00", "12:00"), 50000, "INTERNAL", c), { rate: 1, baseRate: 1, bonus: 0, inHours: true, tier: false, amount: 500 });
+  assert.deepEqual(commissionFor(tt("10:00", "12:00"), 50000, "INTERNAL", c), { rate: 1, baseRate: 1, bonus: 0, inHours: true, tier: false, minPay: 0, amount: 500 });
   assert.equal(commissionFor(tt("20:00", "22:00"), 19999, "INTERNAL", c)!.rate, 3);
   const hi = commissionFor(tt("20:00", "22:00"), 20000, "INTERNAL", c)!;
   assert.equal(hi.rate, 4);
@@ -136,7 +136,7 @@ test("แปลงไป-กลับกับ gl_settings · ค่าผิด
   assert.equal(x.rules.TIKTOK.INTERNAL.in, 1.5);
   assert.equal(x.rules.SHOPEE.FREELANCE.out, 3);
   assert.equal(x.bonusStart, 600);
-  assert.equal(Object.keys(configToSettings(c)).length, 20);
+  assert.equal(Object.keys(configToSettings(c)).length, 23);
 });
 
 test("ในเวลานับเฉพาะ MC ใน · MC นอกนอกเวลาทุกรอบ · วันที่ไม่ใช่วันทำงาน (ส.–อา. ของคน จ–ศ) นอกเวลาทั้งวัน", () => {
@@ -151,4 +151,46 @@ test("ในเวลานับเฉพาะ MC ใน · MC นอกนอ
   for (const d of [SAT, SUN]) for (const h of ["00:00", "08:00", "10:00", "15:59", "20:00"]) assert.equal(commissionFor(tt(h, "23:00", d), 1000, "INTERNAL", cfg, monFri)!.inHours, false, `${d} ${h}`);
   assert.equal(commissionFor(tt("10:00", "12:00", SAT), 1000, "INTERNAL", cfg, monSat)!.inHours, true);
   assert.equal(commissionFor(tt("10:00", "12:00", SUN), 1000, "INTERNAL", cfg, monSat)!.inHours, false);
+});
+
+const withMin = { ...c, min: { baht: 150, minutes: 110, inHours: false, shops: { shp_shopee_eloopth: 0, shp_tiktok_eloopth: 0 } } };
+const MOOV = "shp_tiktok_moovth";
+test("ขั้นต่ำต่อไลฟ์: ถึง 1 ชม. 50 นาที = อย่างน้อย 150 · ยอดเกิน 5,000 = 3% · ไม่ถึงเวลา = 3% อย่างเดียว", () => {
+  const pay = (sales: number, minutes: number | null, shopId = MOOV, cfg = withMin) => commissionFor(tt("20:00", "22:00"), sales, "FREELANCE", cfg, D, false, { shopId, minutes })!;
+  assert.deepEqual([0, 2000, 5000, 5001, 10000].map((x) => pay(x, 120).amount), [150, 150, 150, 150.03, 300]);
+  assert.deepEqual([pay(2000, 110).amount, pay(2000, 109).amount, pay(2000, null).amount], [150, 60, 60]);
+  assert.equal(pay(2000, 240).amount, 150);   // 4 ชม. ต่อเนื่อง = ขั้นต่ำครั้งเดียว
+  assert.deepEqual([pay(2000, 120).minPay, pay(5000, 120).minPay, pay(10000, 120).minPay], [150, 0, 0]);
+  assert.equal(pay(2000, 120, "shp_tiktok_eloopth").amount, 60);  // EloopTH ไม่มีขั้นต่ำ
+  assert.equal(pay(2000, 120, "shp_shopee_ร้านใหม่").amount, 150);
+  assert.equal(pay(2000, 120, MOOV, c as typeof withMin).amount, 60);  // ยังไม่รัน 037
+});
+
+test("ขั้นต่ำต่อไลฟ์: MC ใน ในเวลาไม่ใช้ เว้นแต่แอดมินเปิด · ขั้นยอด 4% และค่าคอมพิเศษยังเหมือนเดิม", () => {
+  const live = { shopId: MOOV, minutes: 120 };
+  assert.equal(commissionFor(tt("10:00", "12:00"), 2000, "INTERNAL", withMin, D, false, live)!.amount, 20);
+  assert.equal(commissionFor(tt("10:00", "12:00"), 2000, "INTERNAL", { ...withMin, min: { ...withMin.min, inHours: true } }, D, false, live)!.amount, 150);
+  assert.equal(commissionFor(tt("20:00", "22:00"), 2000, "INTERNAL", withMin, D, false, live)!.amount, 150);
+  assert.equal(commissionFor(tt("20:00", "22:00"), 20000, "INTERNAL", withMin, D, false, live)!.amount, 800);
+  assert.equal(commissionFor(tt("20:00", "22:00"), 10000, "FREELANCE", withMin, D, true, live)!.amount, 350);
+});
+
+test("ขั้นต่ำต่อไลฟ์: บันทึก/อ่านค่ากลับ · ตรวจค่า · รู้ว่ารอบไหนได้ขั้นต่ำ", () => {
+  assert.deepEqual(toConfig(configToSettings(withMin)), withMin);
+  assert.deepEqual([minBahtOf(withMin, "shp_shopee_eloopth"), minBahtOf(withMin, MOOV)], [0, 150]);
+  assert.deepEqual([validValue(minShopKey(MOOV), 150), validValue(minShopKey(MOOV), 1.5), validValue(minShopKey(MOOV), -1), validValue("commission.min.shop.x", 1), validValue("commission.min.in_hours", 2)], [true, false, false, false, false]);
+  assert.deepEqual([isMinPay({ sales: 2000, commission: 150, commissionRate: 3 }), isMinPay({ sales: 5000, commission: 150, commissionRate: 3 }), isMinPay({ sales: null })], [true, false, false]);
+});
+
+test("TikTok EloopTH: ยอดถึง 20,000 แล้ว 4% เฉพาะส่วนที่เกิน · ร้านอื่น 4% ทั้งยอด · MC นอก/ในเวลาไม่มีขั้น", () => {
+  const cfg = { ...withMin, split: { shp_tiktok_eloopth: true } };
+  const pay = (sales: number, shopId = "shp_tiktok_eloopth", type: "INTERNAL" | "FREELANCE" = "INTERNAL", start = "20:00", bonus = false) =>
+    commissionFor(tt(start, start === "20:00" ? "22:00" : "12:00"), sales, type, cfg, D, bonus, { shopId, minutes: 120 })!.amount;
+  assert.deepEqual([10000, 19999, 20000, 20001, 25000, 50000].map((x) => pay(x)), [300, 599.97, 600, 600.04, 800, 1800]);
+  assert.equal(pay(25000, MOOV), 1000);
+  assert.equal(pay(25000, "shp_tiktok_eloopth", "FREELANCE"), 750);
+  assert.equal(pay(25000, "shp_tiktok_eloopth", "INTERNAL", "10:00"), 250);
+  assert.equal(pay(25000, "shp_tiktok_eloopth", "INTERNAL", "20:00", true), 925); // 800 + 25,000 × 0.5%
+  assert.deepEqual(toConfig(configToSettings(cfg)), cfg);
+  assert.deepEqual([validValue(splitShopKey(MOOV), 1), validValue(splitShopKey(MOOV), 2)], [true, false]);
 });

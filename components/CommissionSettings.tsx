@@ -8,8 +8,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText } from "@/lib/backend";
-import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MC_TYPE_LABEL, MC_TYPES, parseClock, round2, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
-import { fmtBaht } from "@/lib/live-report";
+import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MIN_KEYS, minBahtOf, minShopKey, splitShopKey, MC_TYPE_LABEL, MC_TYPES, parseClock, round2, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
+import { countedMinutes, fmtBaht, fmtMin } from "@/lib/live-report";
 import { addDays, fmtD, fmtDY, todayBangkok } from "@/lib/time";
 import { HOLIDAY_NAME_MAX, holidayDays, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
 import { PLATFORMS, type PlatformCode } from "@/lib/types";
@@ -93,7 +93,7 @@ function BonusQueue() {
           {items.map((s) => {
             const r = s.report!;
             const type = c.typeOf(r.liveHostId);
-            const after = r.sales != null ? commissionFor(s, r.sales, type, c.config, c.scheduleOf(r.liveHostId), true) : null;
+            const after = r.sales != null ? commissionFor(s, r.sales, type, c.config, c.scheduleOf(r.liveHostId), true, { shopId: s.shopId, minutes: countedMinutes(s, r) }) : null;
             return (
               <li key={s.id}>
                 <PlatformMark platform={s.platform} size={18} />
@@ -119,14 +119,18 @@ function BonusQueue() {
 function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
   const c = useCommission();
   const toast = useToast();
-  const init = () => Object.fromEntries(Object.entries(configToSettings(c.config)).map(([k, v]) => [k, CLOCK_KEYS.has(k) ? fmtClock(v) : String(v)]));
+  const { db } = useStore();
+  // ขั้นต่ำรายร้าน (037): แสดงค่าที่ใช้อยู่จริงของทุกร้าน (ร้านที่ไม่ได้ตั้งแยก = ค่าของร้านใหม่)
+  const minShops = useMemo(() => COMMISSION_PLATFORMS.flatMap((p) => db.shops.filter((x) => x.platform === p && validValue(minShopKey(x.id), 0))), [db.shops]);
+  const shopIds = minShops.map((x) => x.id).join();
+  const saved: Record<string, number> = { ...configToSettings(c.config), ...Object.fromEntries(minShops.map((x) => [minShopKey(x.id), minBahtOf(c.config, x.id)])), ...Object.fromEntries(minShops.map((x) => [splitShopKey(x.id), c.config.split[x.id] ? 1 : 0])) };
+  const init = () => Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, CLOCK_KEYS.has(k) ? fmtClock(v) : String(v)]));
   const [draft, setDraft] = useState<Record<string, string>>(init);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
-  useEffect(() => setDraft(init()), [c.config]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setDraft(init()), [c.config, shopIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: string, v: string) => { setError(null); setDraft((d) => ({ ...d, [k]: v })); };
-  const saved = configToSettings(c.config);
   const parse = (k: string, raw: string) => CLOCK_KEYS.has(k) ? parseClock(raw, k === GLOBAL_KEYS.bonusEnd) : raw.trim() === "" ? NaN : Number(raw);
   const bad = new Set(Object.entries(draft).filter(([k, raw]) => !validValue(k, parse(k, raw))).map(([k]) => k));
   const dirty = Object.entries(draft).some(([k, v]) => v !== (CLOCK_KEYS.has(k) ? fmtClock(saved[k]) : String(saved[k])));
@@ -136,6 +140,8 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
     if (bad.size) { setError("แก้ช่องที่มีกรอบแดงก่อน"); return; }
     const values: Record<string, number> = {};
     for (const [k, raw] of Object.entries(draft)) { const n = parse(k, raw); if (n !== saved[k]) values[k] = n; }
+    // แก้ค่าของ "ร้านที่เพิ่มใหม่" แล้วร้านเดิมต้องไม่เปลี่ยนตาม → บันทึกค่าของทุกร้านไปด้วย
+    if (MIN_KEYS.baht in values) for (const x of minShops) values[minShopKey(x.id)] = Number(draft[minShopKey(x.id)]);
     if (!Object.keys(values).length) return;
     setBusy(true);
     setError(null);
@@ -159,7 +165,7 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
 
   return (
     <div className="ls-set-rates">
-      <p className="ox-xs ox-muted">ค่าคอม = ยอดขายของรอบ × % · รีไลฟ์ใช้ยอดรวม 2 รอบ · MC เห็นเฉพาะของตัวเอง · แก้อัตราแล้วมีผลกับรอบที่บันทึกหลังจากนี้ (รอบเก่าใช้ "คำนวณค่าคอมใหม่" ในหมวดอนุมัติและคำนวณใหม่)</p>
+      <p className="ox-xs ox-muted">ค่าคอม = ยอดขายของรอบ × % (บางร้านมีขั้นต่ำต่อไลฟ์) · รีไลฟ์ใช้ยอดรวม 2 รอบ · MC เห็นเฉพาะของตัวเอง · แก้อัตราแล้วมีผลกับรอบที่บันทึกหลังจากนี้ (รอบเก่าใช้ "คำนวณค่าคอมใหม่" ในหมวดอนุมัติและคำนวณใหม่)</p>
 
       <SettingsBox icon={<Time size={18} />} title="ช่วงเวลาค่าคอมพิเศษ">
         <div className="ls-set-grid2">
@@ -176,6 +182,10 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
       {COMMISSION_PLATFORMS.map((p) => {
         const showTier = p === "TIKTOK" || MC_TYPES.some((t) => num(ruleKey(p, t, "tierAt")) > 0 || saved[ruleKey(p, t, "tierAt")] > 0);
         const name = platformName(p);
+        const tiered = MC_TYPES.some((t) => num(ruleKey(p, t, "tierAt")) > 0);
+        const splitOn = minShops.filter((x) => x.platform === p && draft[splitShopKey(x.id)] === "1");
+        const exT = MC_TYPES.find((t) => num(ruleKey(p, t, "tierAt")) > 0);
+        const ex = exT && { at: num(ruleKey(p, exT, "tierAt")), out: num(ruleKey(p, exT, "out")), high: num(ruleKey(p, exT, "outHigh")), sales: num(ruleKey(p, exT, "tierAt")) + 5000 };
         return (
           <section key={p} className={`ls-set-plat is-${p.toLowerCase()}`} aria-label={`ค่าคอม ${name}`}>
             <header className="ls-set-plat__head"><PlatformMark platform={p} size={24} /><strong>{name}</strong><span className="ls-set-plat__tag">ค่าคอมปกติ</span></header>
@@ -204,16 +214,47 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
                 </tbody>
               </table>
             </div>
+            {tiered && c.minPay && (
+              <fieldset className="ls-split">
+                <legend>อัตราขั้นสูงเฉพาะส่วนที่เกิน</legend>
+                {minShops.filter((x) => x.platform === p).map((x) => (
+                  <label key={x.id} className="ls-min-in"><input type="checkbox" checked={draft[splitShopKey(x.id)] === "1"} onChange={(e) => set(splitShopKey(x.id), e.target.checked ? "1" : "0")} /><span>{x.name}</span></label>
+                ))}
+              </fieldset>
+            )}
             <ul className="ls-set-rules">
               <li>ในเวลา / นอกเวลา นับเฉพาะ MC ใน: ดูจากวันและเวลาเริ่ม slot เทียบกับวัน-เวลางานของคนนั้น · วันที่ไม่ใช่วันทำงาน (เช่น ส.–อา. ของคนที่ทำ จ–ศ) และวันหยุดพิเศษ = นอกเวลาทั้งวัน · MC นอก = นอกเวลาทุกรอบ</li>
               {MC_TYPES.filter((t) => num(ruleKey(p, t, "tierAt")) > 0).map((t) => (
                 <li key={t}>{MC_TYPE_LABEL[t]}: นอกเวลาและยอดตั้งแต่ <b className="ox-num">฿{num(ruleKey(p, t, "tierAt")).toLocaleString("th-TH")}</b> ขึ้นไป (รวมยอดเท่ากับพอดี) ได้ <b className="ox-num">{fmtRate(num(ruleKey(p, t, "outHigh")))}</b> ของยอดทั้งรอบ</li>
               ))}
+              {tiered && splitOn.length > 0 && <li>ยกเว้น <b>{splitOn.map((x) => x.name).join(", ")}</b>: ยอดถึงขั้นแล้ว อัตราขั้นสูงใช้เฉพาะ<b>ส่วนที่เกิน</b> ส่วนแรกใช้อัตรานอกเวลาตามปกติ{ex && <> · เช่น ยอด <span className="ox-num">฿{ex.sales.toLocaleString("th-TH")}</span> = <span className="ox-num">{ex.at.toLocaleString("th-TH")} × {fmtRate(ex.out)} + {(ex.sales - ex.at).toLocaleString("th-TH")} × {fmtRate(ex.high)} = {fmtBaht(round2((ex.at * ex.out + (ex.sales - ex.at) * ex.high) / 100))}</span></>}</li>}
               {showTier && <li>ยอดขายตั้งแต่ 0 = ไม่มีขั้น (ใช้อัตรานอกเวลาตามปกติ)</li>}
             </ul>
           </section>
         );
       })}
+
+      <SettingsBox icon={<WalletIcon size={18} />} title="ค่าคอมขั้นต่ำต่อไลฟ์ (รายร้าน)">
+        {!c.minPay ? <div className="ox-alert ox-alert--warning">ฐานข้อมูลยังไม่ได้ติดตั้งค่าคอมขั้นต่ำ — รัน supabase/037-commission-shop-rules.sql ใน Supabase ก่อน</div> : <>
+          <div className="ls-min-time">
+            <label htmlFor="cm-min">ไลฟ์จริงอย่างน้อย</label>
+            <div className="ls-unit-input"><input id="cm-min" className={`ox-control ox-num${bad.has(MIN_KEYS.minutes) ? " is-invalid" : ""}`} aria-invalid={bad.has(MIN_KEYS.minutes) || undefined} inputMode="numeric" value={draft[MIN_KEYS.minutes] ?? ""} onChange={(e) => set(MIN_KEYS.minutes, cleanNum(e.target.value, 0).slice(0, 4))} /><span aria-hidden>นาที</span></div>
+            {num(MIN_KEYS.minutes) > 0 && <span className="ox-xs ox-muted ox-num">= {fmtMin(num(MIN_KEYS.minutes))}</span>}
+          </div>
+          <ul className="ls-min-shops">
+            {minShops.map((x) => (
+              <li key={x.id}><PlatformMark platform={x.platform} size={20} /><span>{x.name}</span>{num(minShopKey(x.id)) === 0 && <small className="ox-muted">ไม่ใช้</small>}{baht(minShopKey(x.id), `${x.name} ${platformName(x.platform)} ค่าคอมขั้นต่ำต่อไลฟ์ (บาท · 0 = ไม่มี)`)}</li>
+            ))}
+            <li className="is-new"><span>ร้านที่เพิ่มใหม่ภายหลัง</span>{num(MIN_KEYS.baht) === 0 && <small className="ox-muted">ไม่ใช้</small>}{baht(MIN_KEYS.baht, "ร้านที่เพิ่มใหม่ ค่าคอมขั้นต่ำต่อไลฟ์ (บาท · 0 = ไม่มี)")}</li>
+          </ul>
+          <label className="ls-min-in"><input type="checkbox" checked={draft[MIN_KEYS.inHours] === "1"} onChange={(e) => set(MIN_KEYS.inHours, e.target.checked ? "1" : "0")} /><span>ใช้กับรอบในเวลางานของ MC ใน ด้วย</span></label>
+          <ul className="ls-set-rules">
+            <li>ไลฟ์ครบเวลานี้ ได้ค่าคอมอย่างน้อยเท่าขั้นต่ำของร้าน · ถ้ายอดขาย × % ได้มากกว่า จ่ายตาม % (เช่น ขั้นต่ำ ฿150 ที่ 3% = ยอดเกิน ฿5,000)</li>
+            <li>ไลฟ์ไม่ถึงเวลานี้ จ่ายตามยอดขาย × % อย่างเดียว</li>
+            <li>นับ 1 ขั้นต่ำต่อการบันทึกผล 1 ครั้ง (ไลฟ์ต่อเนื่อง 4 ชม. = ขั้นต่ำครั้งเดียว) · ใส่ 0 = ร้านนั้นไม่มีขั้นต่ำ</li>
+          </ul>
+        </>}
+      </SettingsBox>
 
       <section className="ls-set-bonus" aria-label="ค่าคอมพิเศษ">
         <header className="ls-set-bonus__head">
