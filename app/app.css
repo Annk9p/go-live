@@ -3835,6 +3835,7 @@ a.ls-me-card__main:hover { background: var(--omnix-surface-2); text-decoration: 
 .ls-min-shops li.is-new { border-style: dashed; }
 .ls-min-in { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px; cursor: pointer; }
 .ls-min-in input { width: 20px; height: 20px; flex: none; accent-color: var(--ls-live); }
-.ls-split { margin: 0; padding: 10px 14px; border: 1px solid var(--omnix-border); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 0 24px; }
+.ls-split { margin: 0; padding: 10px 14px 14px; border: 1px solid var(--omnix-border); border-radius: 12px; display: grid; gap: 10px; }
 .ls-split legend { padding: 0 6px; font-weight: 500; font-size: 14px; }
-.ls-split .ls-min-in { margin-bottom: 0; }
+.ls-split label { display: grid; grid-template-columns: 84px minmax(0, 260px); align-items: center; gap: 8px; }
+@media (max-width: 640px) { .ls-split label { grid-template-columns: minmax(0, 1fr); gap: 4px; } }

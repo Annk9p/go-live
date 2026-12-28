@@ -11,7 +11,7 @@ import { coverOf } from "@/lib/slot-actions";
 import { canRecord, endNowInput, liveHostOf, countedMinutes, DEFAULT_RULES, fmtBaht, fmtMin, initialInput, isLived, needsReport, ownerOf, parseSales, REPORT_LABEL, requiredMinutes, slotMinutes, toPayload, validateReport, type LiveReport, type ReportInput, type ReportRules, type ReportStatus } from "@/lib/live-report";
 import { backend, errorText, session, type McProfile } from "@/lib/backend";
 import { holidayDates, type Holiday } from "@/lib/holidays";
-import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, inWorkHoursFor, isMinPay, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
+import { BONUS_LABEL, bonusEligible, commissionFor, DEFAULT_CONFIG, DEFAULT_SCHEDULE, fmtClock, fmtRate, inWorkHoursFor, isMinPay, TIER_MODE, weekday, WORK_DAYS_SHORT, WORK_REASON_LABEL, workHoursReason, type CommissionConfig, type McType, type WorkSchedule } from "@/lib/commission";
 import { PLATFORMS } from "@/lib/types";
 import { Button, Field, Modal, PlatformMark, useToast } from "./ui";
 import { CheckCircle, ChevronLeft, ChevronRight, Edit, ErrorCircle, Refresh, Time } from "./icons";
@@ -114,9 +114,9 @@ function CommissionPreview({ s, liveHostId, sales, minutes, claim, onClaim }: { 
           {type === "INTERNAL" ? <> = {WORK_REASON_LABEL[reason]} (เวลางาน {WORK_DAYS_SHORT[sched.days]} {fmtClock(sched.start)}–{fmtClock(sched.end)})</> : <> · นับนอกเวลาทุกรอบ</>}
         </span>}
       </div>
-      {showRule && !res.inHours && rule.tierAt > 0 && (
+      {showRule && !res.inHours && rule.tierAt > 0 && cfg.shopTier[s.shopId] !== TIER_MODE.NONE && (
         <p className={`ls-commission__tier ox-xs${res.tier ? " is-hit" : ""}`}>
-          {cfg.split[s.shopId] ? `ส่วนที่เกิน ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)}` : res.tier ? `ยอดถึง ${fmtBaht(rule.tierAt)} แล้ว ได้ ${fmtRate(rule.outHigh)}` : `ยอดถึง ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)} (อีก ${fmtBaht(Math.max(0, rule.tierAt - amount))})`}
+          {cfg.shopTier[s.shopId] === TIER_MODE.EXCESS ? `ส่วนที่เกิน ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)}` : res.tier ? `ยอดถึง ${fmtBaht(rule.tierAt)} แล้ว ได้ ${fmtRate(rule.outHigh)}` : `ยอดถึง ${fmtBaht(rule.tierAt)} ได้ ${fmtRate(rule.outHigh)} (อีก ${fmtBaht(Math.max(0, rule.tierAt - amount))})`}
         </p>
       )}
       {claimBox}

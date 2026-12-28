@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText } from "@/lib/backend";
-import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MIN_KEYS, minBahtOf, minShopKey, splitShopKey, MC_TYPE_LABEL, MC_TYPES, parseClock, round2, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
+import { bonusKey, COMMISSION_PLATFORMS, commissionFor, configToSettings, DEFAULT_SCHEDULE, fmtClock, fmtRate, GLOBAL_KEYS, MIN_KEYS, minBahtOf, minShopKey, TIER_MODE, tierShopKey, MC_TYPE_LABEL, MC_TYPES, parseClock, round2, ruleKey, validSchedule, validValue, WORK_DAYS, WORK_DAYS_LABEL, WORK_DAYS_SHORT, type McType, type WorkSchedule } from "@/lib/commission";
 import { countedMinutes, fmtBaht, fmtMin } from "@/lib/live-report";
 import { addDays, fmtD, fmtDY, todayBangkok } from "@/lib/time";
 import { HOLIDAY_NAME_MAX, holidayDays, MAX_HOLIDAY_DAYS, validHoliday, type Holiday } from "@/lib/holidays";
@@ -123,7 +123,7 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
   // ขั้นต่ำรายร้าน (037): แสดงค่าที่ใช้อยู่จริงของทุกร้าน (ร้านที่ไม่ได้ตั้งแยก = ค่าของร้านใหม่)
   const minShops = useMemo(() => COMMISSION_PLATFORMS.flatMap((p) => db.shops.filter((x) => x.platform === p && validValue(minShopKey(x.id), 0))), [db.shops]);
   const shopIds = minShops.map((x) => x.id).join();
-  const saved: Record<string, number> = { ...configToSettings(c.config), ...Object.fromEntries(minShops.map((x) => [minShopKey(x.id), minBahtOf(c.config, x.id)])), ...Object.fromEntries(minShops.map((x) => [splitShopKey(x.id), c.config.split[x.id] ? 1 : 0])) };
+  const saved: Record<string, number> = { ...configToSettings(c.config), ...Object.fromEntries(minShops.map((x) => [minShopKey(x.id), minBahtOf(c.config, x.id)])), ...Object.fromEntries(minShops.map((x) => [tierShopKey(x.id), c.config.shopTier[x.id] ?? TIER_MODE.WHOLE])) };
   const init = () => Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, CLOCK_KEYS.has(k) ? fmtClock(v) : String(v)]));
   const [draft, setDraft] = useState<Record<string, string>>(init);
   const [busy, setBusy] = useState(false);
@@ -183,7 +183,9 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
         const showTier = p === "TIKTOK" || MC_TYPES.some((t) => num(ruleKey(p, t, "tierAt")) > 0 || saved[ruleKey(p, t, "tierAt")] > 0);
         const name = platformName(p);
         const tiered = MC_TYPES.some((t) => num(ruleKey(p, t, "tierAt")) > 0);
-        const splitOn = minShops.filter((x) => x.platform === p && draft[splitShopKey(x.id)] === "1");
+        const shops = minShops.filter((x) => x.platform === p);
+        const namesOf = (m: number) => shops.filter((x) => draft[tierShopKey(x.id)] === String(m)).map((x) => x.name).join(", ");
+        const excess = namesOf(TIER_MODE.EXCESS), noTier = namesOf(TIER_MODE.NONE);
         const exT = MC_TYPES.find((t) => num(ruleKey(p, t, "tierAt")) > 0);
         const ex = exT && { at: num(ruleKey(p, exT, "tierAt")), out: num(ruleKey(p, exT, "out")), high: num(ruleKey(p, exT, "outHigh")), sales: num(ruleKey(p, exT, "tierAt")) + 5000 };
         return (
@@ -216,9 +218,15 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
             </div>
             {tiered && c.minPay && (
               <fieldset className="ls-split">
-                <legend>อัตราขั้นสูงเฉพาะส่วนที่เกิน</legend>
-                {minShops.filter((x) => x.platform === p).map((x) => (
-                  <label key={x.id} className="ls-min-in"><input type="checkbox" checked={draft[splitShopKey(x.id)] === "1"} onChange={(e) => set(splitShopKey(x.id), e.target.checked ? "1" : "0")} /><span>{x.name}</span></label>
+                <legend>เมื่อยอดถึงขั้น คิดแบบไหน</legend>
+                {shops.map((x) => (
+                  <label key={x.id}><span>{x.name}</span>
+                    <select className="ox-control" value={draft[tierShopKey(x.id)] ?? "0"} onChange={(e) => set(tierShopKey(x.id), e.target.value)}>
+                      <option value={TIER_MODE.WHOLE}>{ex ? fmtRate(ex.high) : "ขั้นสูง"} ทั้งยอด</option>
+                      <option value={TIER_MODE.EXCESS}>{ex ? fmtRate(ex.high) : "ขั้นสูง"} เฉพาะส่วนเกิน</option>
+                      <option value={TIER_MODE.NONE}>{ex ? fmtRate(ex.out) : "นอกเวลา"} ทั้งยอด (ไม่มีขั้น)</option>
+                    </select>
+                  </label>
                 ))}
               </fieldset>
             )}
@@ -227,7 +235,8 @@ function RatesEditor({ onDirty }: { onDirty(d: boolean): void }) {
               {MC_TYPES.filter((t) => num(ruleKey(p, t, "tierAt")) > 0).map((t) => (
                 <li key={t}>{MC_TYPE_LABEL[t]}: นอกเวลาและยอดตั้งแต่ <b className="ox-num">฿{num(ruleKey(p, t, "tierAt")).toLocaleString("th-TH")}</b> ขึ้นไป (รวมยอดเท่ากับพอดี) ได้ <b className="ox-num">{fmtRate(num(ruleKey(p, t, "outHigh")))}</b> ของยอดทั้งรอบ</li>
               ))}
-              {tiered && splitOn.length > 0 && <li>ยกเว้น <b>{splitOn.map((x) => x.name).join(", ")}</b>: ยอดถึงขั้นแล้ว อัตราขั้นสูงใช้เฉพาะ<b>ส่วนที่เกิน</b> ส่วนแรกใช้อัตรานอกเวลาตามปกติ{ex && <> · เช่น ยอด <span className="ox-num">฿{ex.sales.toLocaleString("th-TH")}</span> = <span className="ox-num">{ex.at.toLocaleString("th-TH")} × {fmtRate(ex.out)} + {(ex.sales - ex.at).toLocaleString("th-TH")} × {fmtRate(ex.high)} = {fmtBaht(round2((ex.at * ex.out + (ex.sales - ex.at) * ex.high) / 100))}</span></>}</li>}
+              {tiered && noTier && <li>ยกเว้น <b>{noTier}</b>: ไม่ใช้ขั้นยอด ใช้อัตรานอกเวลาทั้งยอด ไม่ว่ายอดเท่าไหร่</li>}
+              {tiered && excess && <li>ยกเว้น <b>{excess}</b>: ยอดถึงขั้นแล้ว อัตราขั้นสูงใช้เฉพาะ<b>ส่วนที่เกิน</b> ส่วนแรกใช้อัตรานอกเวลาตามปกติ{ex && <> · เช่น ยอด <span className="ox-num">฿{ex.sales.toLocaleString("th-TH")}</span> = <span className="ox-num">{ex.at.toLocaleString("th-TH")} × {fmtRate(ex.out)} + {(ex.sales - ex.at).toLocaleString("th-TH")} × {fmtRate(ex.high)} = {fmtBaht(round2((ex.at * ex.out + (ex.sales - ex.at) * ex.high) / 100))}</span></>}</li>}
               {showTier && <li>ยอดขายตั้งแต่ 0 = ไม่มีขั้น (ใช้อัตรานอกเวลาตามปกติ)</li>}
             </ul>
           </section>

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bonusEligible, commissionFor, configToSettings, DEFAULT_CONFIG, DEFAULT_SCHEDULE, inBonusWindow, isInWorkHours, isMinPay, minBahtOf, minShopKey, splitShopKey, parseClock, ruleKey, toConfig, validSchedule, validValue, workHoursReason, type WorkSchedule } from "../lib/commission.ts";
+import { bonusEligible, commissionFor, configToSettings, DEFAULT_CONFIG, DEFAULT_SCHEDULE, inBonusWindow, isInWorkHours, isMinPay, minBahtOf, minShopKey, TIER_MODE, tierShopKey, parseClock, ruleKey, toConfig, validSchedule, validValue, workHoursReason, type WorkSchedule } from "../lib/commission.ts";
 
 const c = DEFAULT_CONFIG; // โบนัส 08:00–00:00
 const MON = "2026-12-07", SAT = "2026-12-12", SUN = "2026-12-13";
@@ -183,7 +183,7 @@ test("ขั้นต่ำต่อไลฟ์: บันทึก/อ่า�
 });
 
 test("TikTok EloopTH: ยอดถึง 20,000 แล้ว 4% เฉพาะส่วนที่เกิน · ร้านอื่น 4% ทั้งยอด · MC นอก/ในเวลาไม่มีขั้น", () => {
-  const cfg = { ...withMin, split: { shp_tiktok_eloopth: true } };
+  const cfg = { ...withMin, shopTier: { shp_tiktok_eloopth: TIER_MODE.EXCESS } };
   const pay = (sales: number, shopId = "shp_tiktok_eloopth", type: "INTERNAL" | "FREELANCE" = "INTERNAL", start = "20:00", bonus = false) =>
     commissionFor(tt(start, start === "20:00" ? "22:00" : "12:00"), sales, type, cfg, D, bonus, { shopId, minutes: 120 })!.amount;
   assert.deepEqual([10000, 19999, 20000, 20001, 25000, 50000].map((x) => pay(x)), [300, 599.97, 600, 600.04, 800, 1800]);
@@ -192,5 +192,19 @@ test("TikTok EloopTH: ยอดถึง 20,000 แล้ว 4% เฉพาะ�
   assert.equal(pay(25000, "shp_tiktok_eloopth", "INTERNAL", "10:00"), 250);
   assert.equal(pay(25000, "shp_tiktok_eloopth", "INTERNAL", "20:00", true), 925); // 800 + 25,000 × 0.5%
   assert.deepEqual(toConfig(configToSettings(cfg)), cfg);
-  assert.deepEqual([validValue(splitShopKey(MOOV), 1), validValue(splitShopKey(MOOV), 2)], [true, false]);
+  assert.deepEqual([0, 1, 2, 3].map((n) => validValue(tierShopKey(MOOV), n)), [true, true, true, false]);
+});
+
+test("TikTok MoovTH: ไม่ใช้ขั้น 4% → 3% ทั้งยอด ทั้ง MC นอก และ MC ใน นอกเวลา · ขั้นต่ำ 150 ยังใช้ · EloopTH ไม่กระทบ", () => {
+  const rules = structuredClone(withMin.rules);
+  rules.TIKTOK.FREELANCE = { in: 3, out: 3, outHigh: 4, tierAt: 20000 }; // ค่าที่ตั้งบนเว็บจริง
+  const cfg = { ...withMin, rules, shopTier: { [MOOV]: TIER_MODE.NONE, shp_tiktok_eloopth: TIER_MODE.EXCESS } };
+  const pay = (sales: number, type: "INTERNAL" | "FREELANCE", minutes = 120, shopId = MOOV) => commissionFor(tt("20:00", "22:00"), sales, type, cfg, D, false, { shopId, minutes })!;
+  for (const t of ["INTERNAL", "FREELANCE"] as const) {
+    assert.deepEqual([0, 2000, 5001, 10000, 20000, 25000].map((x) => pay(x, t).amount), [150, 150, 150.03, 300, 600, 750]);
+    assert.deepEqual([pay(25000, t).rate, pay(25000, t).tier], [3, false]);
+    assert.equal(pay(2000, t, 109).amount, 60);
+    assert.equal(pay(25000, t, 120, "shp_tiktok_eloopth").amount, 800);
+  }
+  assert.deepEqual(toConfig(configToSettings(cfg)), cfg);
 });

@@ -15,7 +15,8 @@
 //   ยอด × % เกินขั้นต่ำ = ได้ตาม % · ไลฟ์ไม่ถึงเวลา = ยอด × % อย่างเดียว · ร้าน EloopTH ไม่ใช้ · แอดมินแก้ได้รายร้าน
 //   ค่าเริ่มต้นใช้กับรอบนอกเวลา (MC นอก ทุกรอบ + MC ใน นอกเวลา) · รอบในเวลาของ MC ใน เปิดเพิ่มได้
 // - ขั้นยอดแบบแยกส่วน รายร้าน (supabase/037 · อนุมัติ 2026-12-28 · TikTok EloopTH): ยอดถึงขั้นแล้ว ส่วนที่ไม่เกินขั้นใช้ out · เฉพาะส่วนที่เกินใช้ outHigh
-//   เช่น 25,000 = 20,000 × 3% + 5,000 × 4% = 800 · ร้านอื่นใช้ outHigh ทั้งยอดเหมือนเดิม
+//   เช่น 25,000 = 20,000 × 3% + 5,000 × 4% = 800
+// - ร้านที่ไม่ใช้ขั้นยอด (supabase/038 · อนุมัติ 2026-12-28 · TikTok MoovTH): ใช้ out ทั้งยอดทุกยอด · ร้านที่ไม่ได้ตั้ง = outHigh ทั้งยอด
 // - เห็นได้เฉพาะเจ้าตัว (คนที่ไลฟ์) และแอดมิน
 import type { PlatformCode } from "./types.ts";
 
@@ -63,9 +64,13 @@ export interface CommissionConfig {
   bonus: Record<PlatformCode, number>;
   rules: Record<PlatformCode, Record<McType, PlatformRule>>;
   min: MinPay;
-  /** ร้านที่คิดขั้นยอดแบบแยกส่วน (shopId → true) · ไม่มี = ใช้ % ขั้นสูงทั้งยอด */
-  split: Record<string, boolean>;
+  /** วิธีคิดเมื่อยอดถึงขั้น รายร้าน (shopId → แบบ) · ไม่มี = WHOLE */
+  shopTier: Record<string, TierMode>;
 }
+
+/** เมื่อยอดถึงขั้น: WHOLE = % ขั้นสูงทั้งยอด · EXCESS = % ขั้นสูงเฉพาะส่วนที่เกิน · NONE = ร้านนี้ไม่ใช้ขั้น (ตัวเลข = ค่าใน gl_settings) */
+export const TIER_MODE = { WHOLE: 0, EXCESS: 1, NONE: 2 } as const;
+export type TierMode = (typeof TIER_MODE)[keyof typeof TIER_MODE];
 
 /** ค่าคอมขั้นต่ำต่อไลฟ์ (supabase/037) */
 export interface MinPay {
@@ -88,11 +93,11 @@ export const DEFAULT_CONFIG: CommissionConfig = {
   },
   // ก่อนรัน 037 = ไม่มีขั้นต่ำ (ค่าจริงอยู่ในฐานข้อมูล)
   min: { baht: 0, minutes: 110, inHours: false, shops: {} },
-  split: {},
+  shopTier: {},
 };
 
 /* ---------- คีย์ใน gl_settings (ตรงกับ _gl_setting_ok ใน supabase/015) ---------- */
-type Kind = "rate" | "bonus" | "baht" | "clock" | "clockEnd" | "minBaht" | "minMinutes" | "flag";
+type Kind = "rate" | "bonus" | "baht" | "clock" | "clockEnd" | "minBaht" | "minMinutes" | "flag" | "tierMode";
 const RANGE: Record<Kind, { min: number; max: number; dp: number }> = {
   rate: { min: 0, max: 50, dp: 2 },
   bonus: { min: 0, max: 10, dp: 2 },
@@ -102,6 +107,7 @@ const RANGE: Record<Kind, { min: number; max: number; dp: number }> = {
   minBaht: { min: 0, max: 100_000, dp: 0 },
   minMinutes: { min: 1, max: 1440, dp: 0 },
   flag: { min: 0, max: 1, dp: 0 },
+  tierMode: { min: 0, max: 2, dp: 0 },
 };
 const p2k = (p: PlatformCode) => p.toLowerCase();
 const t2k = (t: McType) => t.toLowerCase();
@@ -112,14 +118,15 @@ export const GLOBAL_KEYS = { bonusStart: "commission.bonus_start", bonusEnd: "co
 
 export const MIN_KEYS = { baht: "commission.min.baht", minutes: "commission.min.minutes", inHours: "commission.min.in_hours" } as const;
 const MIN_SHOP = "commission.min.shop.";
-const SPLIT_SHOP = "commission.split.shop.";
-export const splitShopKey = (shopId: string) => SPLIT_SHOP + shopId;
+const TIER_SHOP = "commission.split.shop.";
+export const tierShopKey = (shopId: string) => TIER_SHOP + shopId;
 export const minShopKey = (shopId: string) => MIN_SHOP + shopId;
 
 export function keyKind(key: string): Kind | null {
   if (key === MIN_KEYS.baht || /^commission\.min\.shop\.shp_(tiktok|shopee)_\S{1,80}$/.test(key)) return "minBaht";
   if (key === MIN_KEYS.minutes) return "minMinutes";
-  if (key === MIN_KEYS.inHours || /^commission\.split\.shop\.shp_(tiktok|shopee)_\S{1,80}$/.test(key)) return "flag";
+  if (key === MIN_KEYS.inHours) return "flag";
+  if (/^commission\.split\.shop\.shp_(tiktok|shopee)_\S{1,80}$/.test(key)) return "tierMode";
   if (key === GLOBAL_KEYS.bonusStart) return "clock";
   if (key === GLOBAL_KEYS.bonusEnd) return "clockEnd";
   const m = /^commission\.(tiktok|shopee)\.(?:(internal|freelance)\.(in|out|out_high|tier_at)|bonus)$/.exec(key);
@@ -143,7 +150,7 @@ export function configToSettings(c: CommissionConfig): Record<string, number> {
     [MIN_KEYS.baht]: c.min.baht, [MIN_KEYS.minutes]: c.min.minutes, [MIN_KEYS.inHours]: c.min.inHours ? 1 : 0,
   };
   for (const [id, v] of Object.entries(c.min.shops)) out[minShopKey(id)] = v;
-  for (const [id, v] of Object.entries(c.split)) out[splitShopKey(id)] = v ? 1 : 0;
+  for (const [id, v] of Object.entries(c.shopTier)) out[tierShopKey(id)] = v;
   for (const p of COMMISSION_PLATFORMS) {
     out[bonusKey(p)] = c.bonus[p];
     for (const t of MC_TYPES) for (const f of ["in", "out", "outHigh", "tierAt"] as const) out[ruleKey(p, t, f)] = c.rules[p][t][f];
@@ -172,7 +179,7 @@ export function toConfig(raw: Record<string, unknown>): CommissionConfig {
       baht: num(MIN_KEYS.baht, D.min.baht), minutes: num(MIN_KEYS.minutes, D.min.minutes), inHours: num(MIN_KEYS.inHours, 0) === 1,
       shops: Object.fromEntries(Object.keys(raw).filter((k) => k.startsWith(MIN_SHOP) && validValue(k, Number(raw[k]))).map((k) => [k.slice(MIN_SHOP.length), Number(raw[k])])),
     },
-    split: Object.fromEntries(Object.keys(raw).filter((k) => k.startsWith(SPLIT_SHOP) && validValue(k, Number(raw[k]))).map((k) => [k.slice(SPLIT_SHOP.length), Number(raw[k]) === 1])),
+    shopTier: Object.fromEntries(Object.keys(raw).filter((k) => k.startsWith(TIER_SHOP) && validValue(k, Number(raw[k]))).map((k) => [k.slice(TIER_SHOP.length), Number(raw[k]) as TierMode])),
   };
 }
 
@@ -245,18 +252,18 @@ export const isMinPay = (r: { sales: number | null; commission?: number | null; 
 export function commissionFor(
   slot: { platform: PlatformCode; date: string; startTime: string; endTime: string },
   sales: number | null, type: McType, c: CommissionConfig, sched: WorkSchedule = DEFAULT_SCHEDULE, bonusApproved = false,
-  /** ร้าน + นาทีที่ไลฟ์จริง (countedMinutes) · ไม่ส่ง = ไม่คิดกติการายร้าน (ขั้นต่ำ · แยกส่วน) */
+  /** ร้าน + นาทีที่ไลฟ์จริง (countedMinutes) · ไม่ส่ง = ไม่คิดกติการายร้าน (ขั้นต่ำ · วิธีคิดขั้นยอด) */
   live?: { shopId: string; minutes: number | null },
 ): CommissionResult | null {
   if (sales == null || !Number.isFinite(sales)) return null;
   const r = c.rules[slot.platform]?.[type] ?? DEFAULT_CONFIG.rules[slot.platform][type];
   const inHours = inWorkHoursFor(type, slot.date, slot.startTime, sched);
-  const tier = !inHours && r.tierAt > 0 && sales >= r.tierAt;
+  const mode = (live && c.shopTier[live.shopId]) ?? TIER_MODE.WHOLE;
+  const tier = mode !== TIER_MODE.NONE && !inHours && r.tierAt > 0 && sales >= r.tierAt;
   const baseRate = inHours ? r.in : tier ? r.outHigh : r.out;
   const bonus = bonusApproved && bonusEligible(slot, c) ? c.bonus[slot.platform] : 0;
   const rate = round2(baseRate + bonus);
-  const split = tier && !!live && c.split[live.shopId] === true;
-  const byRate = round2((split ? r.tierAt * r.out + (sales - r.tierAt) * r.outHigh + sales * bonus : sales * rate) / 100);
+  const byRate = round2((tier && mode === TIER_MODE.EXCESS ? r.tierAt * r.out + (sales - r.tierAt) * r.outHigh + sales * bonus : sales * rate) / 100);
   const floor = live && live.minutes != null && live.minutes >= c.min.minutes && (!inHours || c.min.inHours) ? minBahtOf(c, live.shopId) : 0;
   const minPay = floor > byRate ? floor : 0;
   return { rate, baseRate, bonus, inHours, tier, minPay, amount: minPay || byRate };
