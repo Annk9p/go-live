@@ -69,3 +69,17 @@ test("sheet: สี Host ไม่ซ้ำกัน และคงที่", 
   assert.deepEqual(a.members.map((m) => m.color), b.members.map((m) => m.color));
   assert.equal(a.hash, b.hash);
 });
+
+test("sheet: ชื่อร้านอยู่คอลัมน์ซ้ายของแถวเวลา (Tiktok 01/2027) · ELOOP บน TikTok = EloopTH", () => {
+  const days = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).join(",");
+  const csv = (rows: string) => parseCSV(`, ,${"Fri,".repeat(30)}Sun\n ,Date_Time,${days}\n${rows}`);
+  const ok = parseMatrixTab(csv("ELOOP,22:00 - 23:00,ANN,,AON\n,23:00 - 00:00,ANN\n"), "Tiktok 01/2027")!;
+  assert.deepEqual([ok.errors, ok.shops], [[], ["ELOOP"]]);
+  const d = buildPublished([{ name: "Tiktok 01/2027", result: ok }], { title: "t", url: "u", now: "2026-12-29T00:00:00Z" });
+  assert.deepEqual(d.schedules.map((s) => [s.shopId, s.shopName, s.date, s.startTime, s.endTime, s.hostName]),
+    [["shp_tiktok_eloopth", "EloopTH", "2027-01-01", "22:00", "00:00", "Ann"], ["shp_tiktok_eloopth", "EloopTH", "2027-01-03", "22:00", "23:00", "Aon"]]);
+  // ไม่มีชื่อเลย หรือมีหลายชื่อในบล็อกเดียว = ไม่เดา แจ้งข้อผิดพลาดเหมือนเดิม
+  assert.equal(parseMatrixTab(csv(",22:00 - 23:00,ANN\n"), "Tiktok 01/2027")!.errors.length, 1);
+  assert.equal(parseMatrixTab(csv("ELOOP,22:00 - 23:00,ANN\nMOOV,23:00 - 00:00,ANN\n"), "Tiktok 01/2027")!.errors.length, 1);
+  assert.equal(buildPublished([{ name: "Shopee 01/2027", result: parseMatrixTab(csv("ELOOP,22:00 - 23:00,ANN\n"), "Shopee 01/2027") }], { title: "t", url: "u", now: "" }).schedules[0].shopName, "ELOOP");
+});

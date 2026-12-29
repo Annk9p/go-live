@@ -1,5 +1,6 @@
 // อ่านชีตแบบ "ตาราง" ของทีม: 1 แท็บ = 1 เดือน + 1 Platform (เช่น "Shopee 12/2026", "Tiktok 12/2026")
 // ในแท็บมีหลายบล็อก บล็อกละ 1 ร้าน: แถวหัว (ชื่อร้าน / วันในสัปดาห์) → แถววันที่ 01..31 → แถวช่วงเวลา "HH:mm - HH:mm"
+// ชื่อร้านอยู่ได้ 2 แบบ: ในแถวหัว/แถววันที่ หรือคอลัมน์ซ้ายของแถวเวลา (ช่องผสานแนวตั้ง)
 // แต่ละช่อง = ชื่อ MC · ช่วงเวลาที่ติดกันของ MC เดียวกันในร้าน/วันเดียวกัน รวมเป็นไลฟ์เดียว
 // ใช้ได้ทั้งฝั่ง Node (สคริปต์ Sync บน GitHub Actions) และเบราว์เซอร์
 import type { PlatformCode } from "./types.ts";
@@ -64,7 +65,17 @@ function shopLabel(rows: string[][], r: number, dayCols: Map<number, number>): s
       return v;
     }
   }
-  return null;
+  // ไม่มีในแถวหัว → ดูคอลัมน์ซ้ายของแถวเวลาในบล็อกนี้ · ต้องมีชื่อเดียว (หลายชื่อ = ไม่เดา)
+  const side = new Set<string>();
+  for (let i = r + 1; i < rows.length; i++) {
+    const timeCol = rows[i].findIndex((v) => TIME_RANGE.test(clean(v)));
+    if (timeCol === -1) break;
+    for (let c = 0; c < timeCol; c++) {
+      const v = clean(rows[i][c]);
+      if (v && !/^\d+$/.test(v) && !IGNORE_LABELS.has(v.toLowerCase())) side.add(v);
+    }
+  }
+  return side.size === 1 ? [...side][0] : null;
 }
 
 export function parseMatrixTab(rows: string[][], tabName: string): MatrixResult | null {

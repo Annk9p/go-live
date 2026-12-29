@@ -33,10 +33,13 @@ export const shopIdOf = (platform: PlatformCode, name: string) => `shp_${platfor
 export const hostIdOf = (name: string) => `host_${slug(name)}`;
 export const titleCase = (s: string) => s.trim().toLowerCase().replace(/(^|[\s_-])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase());
 
+/** ชื่อย่อที่ทีมใช้ในชีต → ร้านจริง (เฉพาะ Platform ที่ไม่กำกวม: Shopee มีทั้ง EloopTH และ EloopPB จึงไม่ใส่) */
+const SHOP_ALIASES: Record<string, string> = { "TIKTOK|eloop": "EloopTH" };
+
 /** ชื่อร้านมาตรฐาน: ถ้าตรงกับร้านจริงที่รู้จัก (ไม่สนตัวพิมพ์) ใช้ชื่อนั้น เช่น "ELOOPTH" → "EloopTH" */
 export function canonicalShopName(platform: PlatformCode, raw: string) {
   const hit = REAL_SHOPS.find(([p, n]) => p === platform && n.toLowerCase() === raw.trim().toLowerCase());
-  return hit ? hit[1] : raw.trim();
+  return hit ? hit[1] : SHOP_ALIASES[`${platform}|${raw.trim().toLowerCase()}`] ?? raw.trim();
 }
 
 /** สีประจำ MC: แต่ละชื่อมี "ช่องสี" ที่อยากได้จาก hash ของชื่อ (คงที่ทุกครั้งที่ Sync)
