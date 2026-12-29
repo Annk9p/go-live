@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PLATFORMS, platformByCode, type PlatformCode } from "@/lib/types";
 import { absInterval, dayIndex, fmtMonthName, nowBangkokMinutes, todayBangkok } from "@/lib/time";
 import { assignHostColors, canonicalShopName, hostIdOf, shopIdOf, titleCase } from "@/lib/published";
-import { isAppMonth, parseKey, type PlanCells, type PlanRow } from "@/lib/app-schedule";
+import { isAppScope, type PlanSourceConfig } from "@/lib/plan-source";
+import { parseKey, type PlanCells, type PlanRow } from "@/lib/app-schedule";
 import { normName, readSchedule, type ReadEntry, type SheetKind, type SheetResult, type SourceSheet } from "@/lib/schedule-read";
 import { applyScope, loadSheets, nameIndex, splitScopes, suggest, type ImportMode, type ImportScope } from "@/lib/schedule-import";
 import { Button, Field, Modal, PlatformBadge } from "./ui";
@@ -22,8 +23,8 @@ const MAX_MB = 10;
 const dm = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}/${d.slice(0, 4)}`;
 const hoursIn = (e: ReadEntry) => { const [a, b] = absInterval(e); return (b - a) / 60; };
 
-export function ScheduleImport({ open, appFrom, shops, hosts, loadScope, onSave, onClose }: {
-  open: { platform: PlatformCode; month: string }; appFrom: string | null;
+export function ScheduleImport({ open, plan, shops, hosts, loadScope, onSave, onClose }: {
+  open: { platform: PlatformCode; month: string }; plan: PlanSourceConfig;
   shops: readonly (Shop & { platform: PlatformCode })[]; hosts: readonly Host[];
   loadScope: (p: PlatformCode, m: string) => Promise<ScopeNow | null>; onSave: (list: ImportSave[]) => Promise<boolean>; onClose: () => void;
 }) {
@@ -109,7 +110,7 @@ export function ScheduleImport({ open, appFrom, shops, hosts, loadScope, onSave,
   }), [used, byPf, findHost, defPf, defShop, shopPick, hostPick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* เทียบกับตารางปัจจุบันของแต่ละ Platform + เดือน */
-  const wanted = split.scopes.filter((s) => isAppMonth(s.month, appFrom)).map((s) => s.key).join(",");
+  const wanted = split.scopes.filter((s) => isAppScope(plan, s.platform, s.month)).map((s) => s.key).join(",");
   useEffect(() => {
     let alive = true;
     for (const key of wanted ? wanted.split(",") : []) {
@@ -122,14 +123,14 @@ export function ScheduleImport({ open, appFrom, shops, hosts, loadScope, onSave,
   const plans = useMemo(() => {
     const t = dayIndex(todayBangkok()) * 1440 + nowBangkokMinutes();
     return split.scopes.map((sc) => {
-      const cur = now[sc.key], app = isAppMonth(sc.month, appFrom);
+      const cur = now[sc.key], app = isAppScope(plan, sc.platform, sc.month);
       if (!app || !cur || cur === "error") return { sc, app, cur: cur === "error" ? "error" as const : null, res: null };
       // ชั่วโมงที่ผ่านไปแล้วเพิ่มไม่ได้ (กติกาเดิมตอนเผยแพร่) → ถือเป็นช่องล็อก
       const locked = new Set(cur.locked);
       for (const k of Object.keys(sc.cells)) { const { date, hour } = parseKey(k); if (dayIndex(date) * 1440 + hour * 60 <= t) locked.add(k); }
       return { sc, app, cur, res: applyScope(cur.cells, sc, locked, mode) };
     });
-  }, [split, now, appFrom, mode]);
+  }, [split, now, plan, mode]);
   const changes = (p: (typeof plans)[number]) => (p.res ? p.res.added + p.res.changed + p.res.cleared : 0);
   const ready = plans.filter((p) => p.res && changes(p) > 0 && !off.has(p.sc.key));
   const loading = plans.some((p) => p.app && !p.res && p.cur !== "error");
@@ -219,7 +220,7 @@ export function ScheduleImport({ open, appFrom, shops, hosts, loadScope, onSave,
             <label className="ox-check"><input type="radio" name="imp-mode" checked={mode === "replace"} onChange={() => setMode("replace")} />ให้ตรงกับไฟล์ <span className="ox-xs ox-muted">แทนที่เฉพาะร้านและช่วงวันที่ในไฟล์</span></label>
             <label className="ox-check"><input type="radio" name="imp-mode" checked={mode === "fill"} onChange={() => setMode("fill")} />เติมเฉพาะช่องว่าง <span className="ox-xs ox-muted">ไม่แตะชื่อที่มีอยู่</span></label>
           </div>
-          {!plans.length ? <p className="ox-xs ox-muted">ยังไม่มีรายการที่ลงได้ — เลือกชื่อด้านบนให้ครบก่อน</p> : <ul className="ls-imp-scopes">{plans.map((p) => <ScopeRow key={p.sc.key} sc={p.sc} app={p.app} appFrom={appFrom} state={p.cur === "error" ? "error" : p.res ? "ok" : "loading"} res={p.res} n={changes(p)}
+          {!plans.length ? <p className="ox-xs ox-muted">ยังไม่มีรายการที่ลงได้ — เลือกชื่อด้านบนให้ครบก่อน</p> : <ul className="ls-imp-scopes">{plans.map((p) => <ScopeRow key={p.sc.key} sc={p.sc} app={p.app} state={p.cur === "error" ? "error" : p.res ? "ok" : "loading"} res={p.res} n={changes(p)}
             shopName={(id) => shops.find((s) => s.id === id)?.name ?? newShops.find((s) => shopIdOf(s.platform, s.name) === id)?.name ?? id}
             checked={!off.has(p.sc.key)} onCheck={(v) => setOff((x) => { const y = new Set(x); if (v) y.delete(p.sc.key); else y.add(p.sc.key); return y; })} />)}</ul>}
         </fieldset>
@@ -263,14 +264,14 @@ function NameRow({ id, name, n, what, list, value, canAdd, addLabel, onPick }: {
   );
 }
 
-function ScopeRow({ sc, app, appFrom, state, res, n, shopName, checked, onCheck }: { sc: ImportScope; app: boolean; appFrom: string | null; state: "ok" | "loading" | "error"; res: ReturnType<typeof applyScope> | null; n: number; shopName: (id: string) => string; checked: boolean; onCheck: (v: boolean) => void }) {
+function ScopeRow({ sc, app, state, res, n, shopName, checked, onCheck }: { sc: ImportScope; app: boolean; state: "ok" | "loading" | "error"; res: ReturnType<typeof applyScope> | null; n: number; shopName: (id: string) => string; checked: boolean; onCheck: (v: boolean) => void }) {
   const on = app && state === "ok" && n > 0;
   return (
     <li className={`ls-imp-scope${on && checked ? "" : " is-off"}`}>
       <label className="ox-check"><input type="checkbox" disabled={!on} checked={on && checked} onChange={(e) => onCheck(e.target.checked)} /><PlatformBadge platform={sc.platform} /><strong>{fmtMonthName(sc.month)}</strong></label>
       <span className="ox-xs ox-muted">{[...sc.cover.keys()].map(shopName).join(", ")} · <span className="ox-num">{Object.keys(sc.cells).length}</span> ชม.</span>
       <span className="ls-imp-scope__res ox-xs">
-        {!app ? <>ลงไม่ได้ — เดือนนี้ใช้ตารางจาก Google Sheets (ทำในแอปได้ตั้งแต่{appFrom ? fmtMonthName(appFrom) : "—"})</>
+        {!app ? <>ลงไม่ได้ — เดือนนี้ใช้ตารางจาก Google Sheets (เปลี่ยนเป็น “ทำในแอป” ได้ที่หน้านำเข้าข้อมูล)</>
           : state === "error" ? "โหลดตารางปัจจุบันไม่สำเร็จ — ปิดแล้วลองใหม่"
           : !res ? "กำลังเทียบกับตารางปัจจุบัน…"
           : n === 0 && !res.skippedLocked && !res.kept ? "ตรงกับตารางปัจจุบันแล้ว"

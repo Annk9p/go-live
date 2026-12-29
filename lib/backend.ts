@@ -9,6 +9,7 @@ import { storage } from "./storage";
 import { bonusEligible, commissionFor, DEFAULT_SCHEDULE, GLOBAL_KEYS, toConfig, validSchedule, validValue, type CommissionConfig, type McType, type WorkDays, type WorkSchedule } from "./commission";
 import { holidayDates, holidayFromRow, validHoliday, type Holiday, type HolidayRow } from "./holidays";
 import { devAck, devArchive, devList, devRead, devSave, emptyDevStore, type Announcement, type AnnouncementInput, type DevAnnouncementStore } from "./announcements";
+import { isAppScope, sourceKey, type PlanSource } from "./plan-source";
 import { checkPublish, DEFAULT_APP_FROM, type PlanRow } from "./app-schedule";
 import { noteFromRow, validNote, type NoteRow, type ScheduleNote } from "./schedule-notes";
 import { dayIndex, nowBangkokMinutes, todayBangkok } from "./time";
@@ -78,7 +79,7 @@ export const ERROR_TEXT: Record<ApiError, string> = {
   OFF: "ยังไม่ได้เชื่อมต่อฐานข้อมูล",
   NOT_FOUND: "ไม่พบรายการนี้ อาจถูกลบไปแล้ว",
   NOT_READY: "ฐานข้อมูลยังไม่ได้ติดตั้งฟีเจอร์นี้",
-  NOT_APP_MONTH: "เดือนนี้ยังใช้ตารางจากชีต — เปลี่ยนเดือนเริ่มทำในแอปก่อน",
+  NOT_APP_MONTH: "เดือนนี้ใช้ตารางจากชีต — เปลี่ยนเป็น “ทำในแอป” ที่หน้านำเข้าข้อมูลก่อน",
   LOCKED_ROUNDS: "มีรอบที่ยกเลิก/ส่งต่อ/จอง หรือบันทึกผลแล้ว ถูกลบหรือเปลี่ยน — คืนสถานะรอบนั้นก่อน",
   PAST_ROUNDS: "แก้รอบที่เริ่มไปแล้วไม่ได้",
   HOST_CLASH: "มี MC ที่เวลาไลฟ์ชนกัน",
@@ -179,6 +180,7 @@ const toProfile = (x: TypeRow | undefined): McProfile => {
 };
 const numOrNull = (v: unknown) => (v == null || v === "" ? null : Number(v));
 const devSettings = () => storage.get<Record<string, unknown>>(DEV_SETTINGS) ?? {};
+const devPlanSource = () => ({ appFrom: String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM), sources: (devSettings()["schedule.sources"] ?? {}) as Record<string, PlanSource> });
 const devTypes = () => storage.get<Record<string, TypeRow>>(DEV_COMMISSION) ?? {};
 const devProfile = (hostId: string): McProfile => { const p = toProfile(devTypes()[hostId]); return { ...p, schedule: { ...p.schedule, off: holidayDates(devHolidays(), hostId) } }; };
 const devConfig = () => toConfig(Object.fromEntries(Object.entries(devSettings()).filter(([k]) => k.startsWith("commission."))));
@@ -983,17 +985,16 @@ export const backend = {
   },
 
   /** แอดมิน: เดือนแรกที่ทำตารางในแอป + ฉบับร่างของ Platform/เดือน (supabase/020) · NOT_READY = ยังไม่ได้รัน 020 */
-  async planGet(platform?: string, month?: string): Promise<Result<{ appFrom: string; draft: PlanDraft | null }>> {
+  async planGet(platform?: string, month?: string): Promise<Result<{ appFrom: string; sources: Record<string, PlanSource> | null; draft: PlanDraft | null }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       if (!canDo(devMe(), "schedule", "view")) return { ok: false, error: "FORBIDDEN" };
-      const from = String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM);
-      return { ok: true, appFrom: from, draft: platform && month ? devPlans()[`${platform}|${month}`] ?? null : null };
+      return { ok: true, ...devPlanSource(), draft: platform && month ? devPlans()[`${platform}|${month}`] ?? null : null };
     }
-    const r = await rpc<{ app_from: string; draft: DraftRow | null }>("gl_plan_get", { p_token: token, p_platform: platform ?? null, p_month: month ?? null });
+    const r = await rpc<{ app_from: string; sources?: Record<string, PlanSource>; draft: DraftRow | null }>("gl_plan_get", { p_token: token, p_platform: platform ?? null, p_month: month ?? null });
     if (!r.ok) return r;
-    const x = r as { app_from: string; draft: DraftRow | null };
-    return { ok: true, appFrom: x.app_from, draft: x.draft ? { rows: x.draft.rows, shops: x.draft.shops, members: x.draft.members, updatedBy: x.draft.updated_by, updatedAt: x.draft.updated_at } : null };
+    const x = r as { app_from: string; sources?: Record<string, PlanSource>; draft: DraftRow | null };
+    return { ok: true, appFrom: x.app_from, sources: x.sources ?? null, draft: x.draft ? { rows: x.draft.rows, shops: x.draft.shops, members: x.draft.members, updatedBy: x.draft.updated_by, updatedAt: x.draft.updated_at } : null };
   },
 
   /** แอดมิน: เปลี่ยนเดือนแรกที่ทำตารางในแอป */
@@ -1009,13 +1010,27 @@ export const backend = {
     return r.ok ? { ok: true, appFrom: (r as { app_from: string }).app_from } : r;
   },
 
+  /** แอดมิน: เลือกว่าเดือน + Platform นี้ใช้ตารางจาก Google Sheets หรือทำในแอป (supabase/039) */
+  async planSetSource(platform: PlatformCode, month: string, source: PlanSource): Promise<Result<{ sources: Record<string, PlanSource> }>> {
+    if (backendMode === "off") return { ok: false, error: "OFF" };
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { ok: false, error: "BAD_DATA" };
+    if (backendMode === "local-dev") {
+      if (!canDo(devMe(), "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
+      const sources = { ...devPlanSource().sources, [sourceKey(platform, month)]: source };
+      storage.set(DEV_SETTINGS, { ...devSettings(), "schedule.sources": sources });
+      devAudit("schedule", "set_source", `${platform} ${month}`);
+      return { ok: true, sources };
+    }
+    return rpc("gl_plan_set_source", { p_token: token, p_platform: platform, p_month: month, p_source: source });
+  },
+
   /** แอดมิน: บันทึกฉบับร่าง (MC ยังไม่เห็น) */
   async planSaveDraft(platform: string, month: string, draft: Omit<PlanDraft, "updatedBy" | "updatedAt">): Promise<Result<{ updatedAt: string }>> {
     if (backendMode === "off") return { ok: false, error: "OFF" };
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me || !canDo(me, "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
-      if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
+      if (!isAppScope(devPlanSource(), platform as PlatformCode, month)) return { ok: false, error: "NOT_APP_MONTH" };
       const updatedAt = new Date().toISOString();
       storage.set(DEV_PLAN, { ...devPlans(), [`${platform}|${month}`]: { ...draft, updatedBy: me.username, updatedAt } });
       return { ok: true, updatedAt };
@@ -1041,7 +1056,7 @@ export const backend = {
     if (backendMode === "local-dev") {
       const me = devMe();
       if (!me || !canDo(me, "schedule", "manage")) return { ok: false, error: "FORBIDDEN" };
-      if (month < String(devSettings()["schedule.app_from"] ?? DEFAULT_APP_FROM)) return { ok: false, error: "NOT_APP_MONTH" };
+      if (!isAppScope(devPlanSource(), platform as PlatformCode, month)) return { ok: false, error: "NOT_APP_MONTH" };
       const d = await devPublishedData();
       if (!d) return { ok: false, error: "NOT_FOUND" };
       const inScope = (x: { platform: string; date: string }) => x.platform === platform && x.date.startsWith(month);

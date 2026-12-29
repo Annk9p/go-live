@@ -4,6 +4,7 @@
 //    เดือนที่แอดมินทำตารางในแอป (supabase/020) = ข้ามแท็บของเดือนนั้น คงรอบในระบบไว้
 // 4) ส่งเข้า Supabase ด้วย SYNC_KEY (ฟังก์ชัน gl_publish_schedule) — คนที่ล็อกอินแล้วเท่านั้นที่อ่านได้ · ไม่สร้างไฟล์สาธารณะ
 // รันในเครื่อง: SHEET_ID=… SYNC_KEY=… node scripts/sync-sheet.ts   (ไม่ใส่ SYNC_KEY = เขียนไฟล์ OUT สำหรับทดสอบในเครื่องเท่านั้น)
+import type { PlanSourceConfig } from "../lib/plan-source.ts";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { readSheet } from "../lib/sheet-sync.ts";
 import type { PublishedData } from "../lib/published.ts";
@@ -23,15 +24,15 @@ if (!/^[\w-]{20,}$/.test(SHEET_ID)) throw new Error("ต้องตั้งค
 
 async function main() {
   let previous: PublishedData | null = null;
-  let appFrom: string | null = null; // เดือนแรกที่แอดมินทำตารางในแอป (supabase/020) · ยังไม่ได้รัน 020 = null
+  let plan: PlanSourceConfig = { appFrom: null }; // เดือนไหนทำในแอป / ใช้ชีต (supabase/020 + 039)
   if (SYNC_KEY) {
-    const r = await rpc<{ ok: boolean; error?: string; data: PublishedData | null; appFrom?: string }>("gl_sync_previous", { p_key: SYNC_KEY });
+    const r = await rpc<{ ok: boolean; error?: string; data: PublishedData | null; appFrom?: string; sources?: PlanSourceConfig["sources"] }>("gl_sync_previous", { p_key: SYNC_KEY });
     if (!r.ok) throw new Error(`SYNC_KEY ไม่ถูกต้อง (${r.error}) — ตั้ง Secret SYNC_KEY ใน GitHub ให้ตรงกับที่ได้จาก supabase/003-login.sql`);
     previous = r.data;
-    appFrom = r.appFrom ?? null;
+    plan = { appFrom: r.appFrom ?? null, sources: r.sources ?? null };
   }
 
-  const data = await readSheet(SHEET_ID, previous, { init: { headers: { "user-agent": "go-live-sync" } }, appFrom });
+  const data = await readSheet(SHEET_ID, previous, { init: { headers: { "user-agent": "go-live-sync" } }, plan });
   const changed = !previous || previous.hash !== data.hash;
   if (SYNC_KEY) {
     // ส่งทุกรอบ (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" ในแอปเป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง

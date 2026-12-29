@@ -252,6 +252,7 @@
 /* ฟอนต์จาก next/font (แทนชื่อฟอนต์ใน token ด้วยตัวแปรที่ next/font สร้าง) */
 /* ฟอนต์: ดูหัวข้อ "Typography (iOS)" ท้ายไฟล์ — กำหนดที่เดียวทั้งแอป */
 .ls-nowrap th, .ls-nowrap td { white-space: nowrap; }
+.ls-nowrap .ls-src { width: auto; min-width: 158px; max-width: 100%; height: 36px; min-height: 36px; padding-block: 4px; padding-left: 12px; font-size: 14px; }
 
 /* KPI 5 ช่อง (Dashboard ตาม Brief) */
 .ox-kpi-grid.ls-kpi-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }

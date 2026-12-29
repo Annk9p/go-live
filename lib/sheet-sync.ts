@@ -1,6 +1,7 @@
 // อ่าน Google Sheets ทั้งไฟล์ → ข้อมูลตารางไลฟ์ (PublishedData)
 // ใช้ร่วมกัน 2 ที่: สคริปต์ Sync บน GitHub Actions (ทุก 30 นาที) และปุ่มรีเฟรชของแอดมินในแอป (ซิงก์ทันที)
 // ชีตต้องแชร์แบบ "ทุกคนที่มีลิงก์ดูได้" — Google อนุญาตให้เบราว์เซอร์ดึงข้ามโดเมนได้ (CORS)
+import type { PlanSourceConfig } from "./plan-source.ts";
 import { parseCSV } from "./import.ts";
 import { parseMatrixTab } from "./sheet-matrix.ts";
 import { buildPublished, type PublishedData } from "./published.ts";
@@ -36,7 +37,7 @@ async function listTabs(base: string, init: Init) {
 }
 
 /** อ่านทุกแท็บ → สร้างข้อมูลชุดใหม่ · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิมจาก previous · เดือนตั้งแต่ appFrom = ทำในแอป ไม่อ่านจากชีต */
-export async function readSheet(sheetId: string, previous: PublishedData | null, opts: { now?: string; init?: Init; appFrom?: string | null } = {}): Promise<PublishedData> {
+export async function readSheet(sheetId: string, previous: PublishedData | null, opts: { now?: string; init?: Init; plan?: PlanSourceConfig | null } = {}): Promise<PublishedData> {
   if (!/^[\w-]{20,}$/.test(sheetId)) throw new Error("รหัสชีตไม่ถูกต้อง");
   const init = opts.init ?? {};
   const base = `https://docs.google.com/spreadsheets/d/${sheetId}`;
@@ -46,5 +47,5 @@ export async function readSheet(sheetId: string, previous: PublishedData | null,
     if (/^\s*<(!doctype|html)/i.test(csv)) throw new Error(`แท็บ "${t.name}" ได้หน้า HTML แทน CSV — ชีตอาจไม่ได้แชร์`);
     return { name: t.name, result: parseMatrixTab(parseCSV(csv), t.name) };
   }));
-  return buildPublished(parsed, { title, url: `${base}/edit`, now: opts.now ?? new Date().toISOString(), previous, appFrom: opts.appFrom });
+  return buildPublished(parsed, { title, url: `${base}/edit`, now: opts.now ?? new Date().toISOString(), previous, plan: opts.plan });
 }

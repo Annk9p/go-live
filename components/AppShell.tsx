@@ -607,13 +607,12 @@ function Camera({ size = 12 }: { size?: number }) {
 /* ================= รีเฟรชข้อมูล: ปุ่มใน Header + ดึงลงเพื่อรีเฟรช (มือถือ) ================= */
 let refreshing = false; // กันกดซ้ำ / ดึงซ้ำระหว่างกำลังโหลด
 /** แอดมิน: อ่าน Google Sheets ตอนนี้เลย → ส่งเข้าระบบ (ทุกคนได้ข้อมูลใหม่ทันที) · แท็บที่ไม่ผ่านการตรวจ = คงข้อมูลเดิม */
-async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: string[] } | { ok: false; message: string }> {
+export async function syncSheetNow(): Promise<{ ok: true; changed: boolean; kept: string[] } | { ok: false; message: string }> {
   const { data: prev } = await backend.getSchedule();
-  // เดือนที่แอดมินทำตารางในแอป (supabase/020) ไม่อ่านจากชีต · ยังไม่ได้รัน 020 = อ่านทุกเดือนเหมือนเดิม
+  // เดือน + Platform ที่เลือกทำในแอป (supabase/020, 039) ไม่อ่านจากชีต · ยังไม่ได้รัน 020 = อ่านทุกเดือนเหมือนเดิม
   const plan = await backend.planGet();
-  const appFrom = plan.ok ? plan.appFrom : null;
   let data: PublishedData;
-  try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev, { appFrom }); }
+  try { data = await readSheet(sheetIdFromUrl(prev?.source?.url) ?? DEFAULT_SHEET_ID, prev, { plan: plan.ok ? plan : null }); }
   catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
   // ส่งทุกครั้ง (แม้ข้อมูลเหมือนเดิม) เพื่อให้ "ซิงก์ล่าสุด" เป็นเวลาที่ตรวจชีตครั้งล่าสุดจริง
   const r = await backend.adminPublish(data);

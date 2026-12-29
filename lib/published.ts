@@ -1,5 +1,6 @@
 // ข้อมูลกลางจาก Google Sheets (GitHub Actions สร้างแล้วส่งเข้า Supabase · อ่านได้เมื่อล็อกอิน)
 // สร้างโดยสคริปต์ Sync บน GitHub Actions จาก Google Sheets ทุก 30 นาที → ทุกคนที่เปิดเว็บเห็นข้อมูลชุดเดียวกัน
+import { isAppScope, type PlanSourceConfig } from "./plan-source.ts";
 import type { Member, PlatformCode, Schedule, Shop } from "./types.ts";
 import { fnv, scheduleId } from "./import.ts";
 import { REAL_SHOPS } from "./mock-data.ts";
@@ -73,10 +74,9 @@ interface ParsedTab { name: string; result: MatrixResult | null }
  * - แท็บที่ผ่าน → ใช้ข้อมูลใหม่ทั้งเดือน + Platform นั้น (Replace ตาม Scope)
  * - แท็บที่ไม่ผ่าน → ไม่แทนที่ คงข้อมูลเดิมจากรอบก่อน (previous) ของเดือน + Platform นั้น
  */
-export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: string; now: string; previous?: PublishedData | null; appFrom?: string | null }): PublishedData {
-  // เดือนที่ทำในแอป (ตั้งแต่ appFrom): ไม่อ่านจากชีต · คงรอบเดิมทั้งหมดของเดือนเหล่านั้น (ฐานข้อมูลบังคับซ้ำใน supabase/020)
-  const appCut = opts.appFrom ? `${opts.appFrom}-01` : null;
-  const appKept = appCut ? (opts.previous?.schedules ?? []).filter((s) => s.date >= appCut) : [];
+export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: string; now: string; previous?: PublishedData | null; plan?: PlanSourceConfig | null }): PublishedData {
+  // เดือน + Platform ที่ทำในแอป (lib/plan-source.ts): ไม่อ่านจากชีต · คงรอบเดิมทั้งหมดของเดือนเหล่านั้น (ฐานข้อมูลบังคับซ้ำใน supabase/020)
+  const appKept = (opts.previous?.schedules ?? []).filter((s) => isAppScope(opts.plan, s.platform, s.date.slice(0, 7)));
   const outTabs: PublishedTab[] = [];
   const schedules: Schedule[] = [];
   const shops = new Map<string, Shop>();
@@ -89,7 +89,7 @@ export function buildPublished(tabs: ParsedTab[], opts: { title: string; url: st
     const r = t.result;
     if (!r) { outTabs.push({ name: t.name, platform: null, month: null, status: "SKIPPED", sessions: 0, shops: [], errors: [], warnings: [{ row: 0, message: "ชื่อแท็บไม่ใช่รูปแบบ \"Shopee MM/YYYY\" หรือ \"Tiktok MM/YYYY\" — ข้ามแท็บนี้" }] }); continue; }
     const key = scopeKey(r.tab.platform, r.tab.month);
-    if (opts.appFrom && r.tab.month >= opts.appFrom) {
+    if (isAppScope(opts.plan, r.tab.platform, r.tab.month)) {
       const n = appKept.filter((s) => s.platform === r.tab.platform && s.date.startsWith(r.tab.month)).length;
       outTabs.push({ name: t.name, platform: r.tab.platform, month: r.tab.month, status: "APP_MANAGED", sessions: n, shops: r.shops, errors: [], warnings: [] });
       continue;

@@ -8,7 +8,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "./icons";
 const TH_MONTH_SHORT = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat("th-TH", { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2027, i, 1))));
 
 /** ปุ่มชื่อเดือน → กดแล้วเลือกเดือน/ปีได้ทันที (แทนการกดลูกศรทีละเดือน) */
-export function MonthPicker({ month, thisMonth, appFrom, onPick, plain }: { month: string; thisMonth: string; appFrom: string | null; onPick: (m: string) => void; /** ไม่บอกที่มาของตาราง (หน้า MC) */ plain?: boolean }) {
+export function MonthPicker({ month, thisMonth, isApp, onPick, plain }: { month: string; thisMonth: string; /** เดือนไหนทำในแอป · null = ไม่แสดง */ isApp: ((m: string) => boolean) | null; onPick: (m: string) => void; /** ไม่บอกที่มาของตาราง (หน้า MC) */ plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const [year, setYear] = useState(Number(month.slice(0, 4)));
   const ref = useRef<HTMLDivElement>(null);
@@ -34,14 +34,14 @@ export function MonthPicker({ month, thisMonth, appFrom, onPick, plain }: { mont
         <div className="ls-mpick__grid">
           {TH_MONTH_SHORT.map((label, i) => {
             const m = `${year}-${String(i + 1).padStart(2, "0")}`;
-            const app = !!appFrom && m >= appFrom;
+            const app = !!isApp?.(m);
             return <button key={m} type="button" className={`ls-mpick__m${m === month ? " is-active" : ""}${m === thisMonth ? " is-now" : ""}${app ? " is-app" : ""}`}
               aria-current={m === month ? "true" : undefined} title={plain ? undefined : app ? "ทำตารางในแอป" : "ตารางจาก Google Sheets (ดูอย่างเดียว)"}
               onClick={() => { setOpen(false); if (m !== month) onPick(m); }}>{label}</button>;
           })}
         </div>
         <div className="ls-mpick__foot ox-xs ox-muted">
-          {appFrom && <span><i className="ls-mpick__dot" />ทำในแอป</span>}
+          {isApp && <span><i className="ls-mpick__dot" />ทำในแอป</span>}
           {month !== thisMonth && <button type="button" className="ls-mpick__now" onClick={() => { setOpen(false); onPick(thisMonth); }}>ไปเดือนนี้</button>}
         </div>
       </div>}

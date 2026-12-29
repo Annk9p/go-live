@@ -13,7 +13,7 @@ const ACTION_LABEL: Record<string, string> = {
   "users:save_user": "บันทึกบัญชีพนักงาน", "users:permissions": "ตั้งสิทธิ์แอดมินรอง", "users:mc_color": "เปลี่ยนสีประจำ MC", "users:delete_user": "ลบบัญชี",
   "users:platforms": "ตั้งแพลตฟอร์มของ MC", "users:signup_approved": "อนุมัติคำขอบัญชี", "users:signup_rejected": "ปฏิเสธคำขอบัญชี",
   "schedule:sync_sheet": "ซิงก์ชีต (ตารางเปลี่ยน)", "schedule:publish_plan": "เผยแพร่ตารางที่จัดในแอป", "schedule:discard_draft": "ทิ้งฉบับร่างตาราง",
-  "schedule:set_app_month": "ตั้งเดือนแรกที่จัดตารางในแอป", "schedule:note_save": "บันทึกหมายเหตุบนตาราง", "schedule:note_delete": "ลบหมายเหตุบนตาราง",
+  "schedule:set_app_month": "ตั้งเดือนแรกที่จัดตารางในแอป", "schedule:set_source": "เลือกแหล่งตาราง (ชีต / ในแอป)", "schedule:note_save": "บันทึกหมายเหตุบนตาราง", "schedule:note_delete": "ลบหมายเหตุบนตาราง",
   "live_reports:report_save": "บันทึกผลไลฟ์", "live_reports:report_clear": "ล้างผลไลฟ์", "live_reports:report_bonus_approve": "อนุมัติโบนัส",
   "live_reports:report_bonus_reject": "ไม่อนุมัติโบนัส", "live_reports:remind": "เตือน MC บันทึกผล",
   "live_reports:slot_no_show": "ระบุขาดไลฟ์", "live_reports:slot_reset": "คืนสถานะรอบ", "live_reports:slot_confirm": "ยืนยันรอบ",

@@ -19,7 +19,6 @@ export const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 export const cellKey = (shopId: string, date: string, hour: number) => `${shopId}|${date}|${hour}`;
 export const parseKey = (k: string) => { const [shopId, date, h] = k.split("|"); return { shopId, date, hour: Number(h) }; };
-export const isAppMonth = (month: string, appFrom: string | null | undefined) => !!appFrom && month >= appFrom;
 export const monthDates = (month: string) => Array.from({ length: daysInMonth(month) }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
 export const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00 - ${String((h + 1) % 24).padStart(2, "0")}:00`;
 const pad = (n: number) => String(n).padStart(2, "0");

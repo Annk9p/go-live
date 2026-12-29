@@ -2,10 +2,13 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { scopeText, useStore } from "@/lib/store";
-import { PLATFORMS, type ImportBatch, type ImportScope, type PlatformCode, type SyncSource } from "@/lib/types";
+import { platformByCode, PLATFORMS, type Schedule, type ImportBatch, type ImportScope, type PlatformCode, type SyncSource } from "@/lib/types";
 import { contentHash, diffScope, inScope, TEMPLATE_HEADER, validateRows, type Diff, type ValidationResult } from "@/lib/import";
 import { fetchSheetCsv, runSync } from "@/lib/sync";
-import { fmtTs, todayBangkok } from "@/lib/time";
+import { fmtMonthName, fmtTs, todayBangkok } from "@/lib/time";
+import { backend, errorText } from "@/lib/backend";
+import { isAppScope, sourceKey, type PlanSource, type PlanSourceConfig } from "@/lib/plan-source";
+import { syncSheetNow } from "@/components/AppShell";
 import { AdminOnly } from "@/components/AdminOnly";
 import { Button, EmptyState, Field, Modal, PageHead, PlatformBadge, Segment, Toggle, useAction, useToast } from "@/components/ui";
 import { Download, Edit, Plus, Refresh, Sheet, Trash, Undo, Import } from "@/components/icons";
@@ -54,6 +57,38 @@ function SheetSync() {
   const total = db.schedules.length;
   const hosts = db.members.filter((m) => m.isHost).length;
   const bad = p.tabs.filter((t) => t.status === "ERROR_KEPT");
+  const { refreshAll, can } = useStore();
+  const toast = useToast();
+  const [plan, setPlan] = useState<PlanSourceConfig | null>(null);
+  const [ask, setAsk] = useState<{ platform: PlatformCode; month: string; to: PlanSource; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { let alive = true; void backend.planGet().then((r) => { if (alive) setPlan(r.ok ? { appFrom: r.appFrom, sources: r.sources } : { appFrom: null }); }); return () => { alive = false; }; }, []);
+  const canPick = !!plan?.sources && can("schedule", "manage");
+  const inTab = (platform: PlatformCode, month: string) => db.schedules.filter((s) => s.platform === platform && s.date.startsWith(month));
+  // เดือนที่เลือกไว้แต่ไม่มีแท็บในชีตแล้ว: ยังแสดงให้เปลี่ยนกลับได้
+  const noTab = Object.keys(plan?.sources ?? {}).filter((k) => !p.tabs.some((t) => t.platform && t.month && sourceKey(t.platform, t.month) === k)).sort()
+    .map((k) => { const [platform, month] = k.split("|") as [PlatformCode, string]; return { platform, month }; });
+  const sourceCell = (platform: PlatformCode | null, month: string | null, name: string) => {
+    if (!platform || !month || !plan) return <span className="ox-muted">—</span>;
+    const now: PlanSource = isAppScope(plan, platform, month) ? "APP" : "SHEET";
+    return <select className="ox-control ls-src" aria-label={`แหล่งตารางของ ${name}`} value={now} disabled={!canPick || busy}
+      onChange={(e) => setAsk({ platform, month, name, to: e.target.value as PlanSource })}>
+      <option value="SHEET">Google Sheets</option><option value="APP">ทำในแอป</option>
+    </select>;
+  };
+  async function applySource() {
+    if (!ask) return;
+    setBusy(true);
+    const r = await backend.planSetSource(ask.platform, ask.month, ask.to);
+    if (!r.ok) { setBusy(false); toast("danger", errorText(r)); return; }
+    setPlan((x) => x && { ...x, sources: r.sources });
+    const sync = await syncSheetNow();
+    await refreshAll();
+    setBusy(false); setAsk(null);
+    if (!sync.ok) toast("warning", `เลือกแล้ว แต่ซิงก์จากชีตไม่สำเร็จ (${sync.message}) — ระบบจะลองใหม่เองทุก 30 นาที`);
+    else if (ask.to === "SHEET" && sync.kept.includes(ask.name)) toast("warning", `${ask.name} ใช้ชีตแล้ว แต่แท็บนี้มีข้อผิดพลาด จึงยังไม่ดึงข้อมูลเข้ามา — แก้ในชีตตามรายการด้านล่าง`);
+    else toast("success", ask.to === "SHEET" ? `${ask.name} ใช้ตารางจาก Google Sheets แล้ว` : `${ask.name} ทำตารางในแอปแล้ว`);
+  }
   const statusBadge = (s: string) => s === "OK" ? <span className="ox-badge ox-badge--success">ผ่าน · แทนที่แล้ว</span>
     : s === "ERROR_KEPT" ? <span className="ox-badge ox-badge--danger">ไม่ผ่าน · คงข้อมูลเดิม</span>
     : s === "APP_MANAGED" ? <span className="ox-badge ox-badge--info" title="เดือนนี้แอดมินจัดตารางในแอป (เมนู จัดตารางไลฟ์) — ไม่ใช้ข้อมูลจากแท็บนี้">ทำในแอป · ไม่ใช้ชีต</span>
@@ -70,18 +105,31 @@ function SheetSync() {
       {bad.length > 0
         ? <div className="ox-alert ox-alert--danger">มี {bad.length} แท็บที่ไม่ผ่านการตรวจ — ระบบไม่แทนที่และคงข้อมูลเดิมของเดือนนั้นไว้ แก้ในชีตตามรายการด้านล่าง แล้วรอรอบซิงก์ถัดไป</div>
         : <div className="ox-alert ox-alert--success">ทุกแท็บผ่านการตรวจ — ข้อมูลบนเว็บตรงกับชีตแล้ว</div>}
+      {plan?.appFrom && plan.sources === null && <div className="ox-alert ox-alert--warning" role="status">ยังเลือกแหล่งตารางรายเดือนไม่ได้ — รันไฟล์ <code>supabase/039-schedule-source.sql</code> ใน Supabase ก่อน</div>}
       <div className="ox-table-wrap">
         <table className="ox-table ox-table--data ls-nowrap">
-          <thead><tr><th>แท็บในชีต</th><th>Platform</th><th>เดือน</th><th>ร้าน</th><th className="is-num">ไลฟ์</th><th>ผลการตรวจ</th></tr></thead>
+          <thead><tr><th>แท็บในชีต</th><th>Platform</th><th>เดือน</th><th>ร้าน</th><th className="is-num">ไลฟ์</th><th>ใช้ตารางจาก</th><th>ผลการตรวจ</th></tr></thead>
           <tbody>
             {p.tabs.map((t) => (
               <tr key={t.name}>
                 <td style={{ fontWeight: 500 }}>{t.name}</td>
                 <td>{t.platform ? <PlatformBadge platform={t.platform} /> : "—"}</td>
                 <td className="ox-num">{t.month ?? "—"}</td>
-                <td>{t.shops.length ? t.shops.join(", ") : <span className="ox-muted">ยังไม่มีบล็อกร้าน</span>}</td>
+                <td style={{ whiteSpace: "normal" }}>{t.shops.length ? t.shops.join(", ") : <span className="ox-muted">ยังไม่มีบล็อกร้าน</span>}</td>
                 <td className="is-num">{t.sessions}</td>
+                <td>{sourceCell(t.platform, t.month, t.name)}</td>
                 <td>{statusBadge(t.status)}</td>
+              </tr>
+            ))}
+            {noTab.map((x) => (
+              <tr key={sourceKey(x.platform, x.month)}>
+                <td className="ox-muted">ไม่มีแท็บในชีต</td>
+                <td><PlatformBadge platform={x.platform} /></td>
+                <td className="ox-num">{x.month}</td>
+                <td className="ox-muted">—</td>
+                <td className="is-num">{inTab(x.platform, x.month).length}</td>
+                <td>{sourceCell(x.platform, x.month, `${platformByCode(x.platform).name} ${fmtMonthName(x.month)}`)}</td>
+                <td className="ox-muted">—</td>
               </tr>
             ))}
           </tbody>
@@ -105,9 +153,37 @@ function SheetSync() {
         <div>• GitHub ดึงชีตทุก 30 นาที (และทุกครั้งที่อัปเดตเว็บ) อ่านทุกแท็บที่ชื่อแบบ “Shopee MM/YYYY” / “Tiktok MM/YYYY” — เพิ่มแท็บเดือนใหม่ได้เลย ไม่ต้องแก้ระบบ</div>
         <div>• 1 แท็บ = 1 เดือน + 1 Platform · แต่ละบล็อกในแท็บ = 1 ร้าน · ช่องว่าง = ไม่มีไลฟ์ · ช่วงเวลาติดกันของ MC เดียวกันรวมเป็นไลฟ์เดียว</div>
         <div>• แท็บที่ผ่าน → แทนที่ข้อมูลเฉพาะเดือน + Platform นั้น · แท็บที่ไม่ผ่าน → ไม่แทนที่ ข้อมูลเดิมยังอยู่ · ข้อมูลไม่เปลี่ยน → ไม่อัปเดตเว็บ</div>
+        <div>• ช่อง “ใช้ตารางจาก” เลือกได้ทีละแท็บ: <strong>Google Sheets</strong> = อ่านจากแท็บนั้น · <strong>ทำในแอป</strong> = ข้ามแท็บนั้น แล้วจัดที่เมนู จัดตารางไลฟ์{plan?.appFrom ? <> · แท็บใหม่ที่ยังไม่ได้เลือก: ตั้งแต่{fmtMonthName(plan.appFrom)} = ทำในแอป เดือนก่อนหน้านั้น = Google Sheets</> : null}</div>
         <div>• ร้านในชีตที่ยังไม่มีในระบบจะถูกเพิ่มใต้ Platform นั้นอัตโนมัติ · ชื่อ MC ในชีตจะกลายเป็น MC ในระบบ</div>
       </div></div>
+      {ask && <PlanSourceModal ask={ask} busy={busy} hasTab={p.tabs.some((t) => t.platform === ask.platform && t.month === ask.month)} rounds={inTab(ask.platform, ask.month)} onClose={() => setAsk(null)} onOk={() => void applySource()} />}
     </div>
+  );
+}
+
+/** ยืนยันก่อนเปลี่ยนแหล่งตารางของเดือน + Platform */
+function PlanSourceModal({ ask, busy, hasTab, rounds, onClose, onOk }: {
+  ask: { platform: PlatformCode; month: string; to: PlanSource; name: string }; busy: boolean; hasTab: boolean; rounds: Schedule[]; onClose: () => void; onOk: () => void;
+}) {
+  const used = rounds.filter((s) => s.report || s.action?.cancelKind || s.action?.bookedBy || s.action?.confirmedAt || s.action?.handoverStatus === "PENDING" || s.action?.handoverStatus === "ACCEPTED").length;
+  const toSheet = ask.to === "SHEET";
+  return (
+    <Modal title={toSheet ? "ใช้ตารางจาก Google Sheets" : "เปลี่ยนมาทำตารางในแอป"} onClose={onClose} foot={<>
+      <Button disabled={busy} onClick={onClose}>ยกเลิก</Button>
+      <Button variant="primary" disabled={busy} onClick={onOk}>{busy ? "กำลังเปลี่ยนและซิงก์…" : toSheet ? "ใช้ Google Sheets" : "ทำในแอป"}</Button>
+    </>}>
+      <div className="ox-stack">
+        <div><PlatformBadge platform={ask.platform} /> <strong>{fmtMonthName(ask.month)}</strong></div>
+        {toSheet ? <>
+          <p>ระบบจะอ่านตารางเดือนนี้จากชีต และอัปเดตตามชีตอัตโนมัติ ส่วนหน้าจัดตารางไลฟ์จะดูเดือนนี้ได้อย่างเดียว</p>
+          {rounds.length > 0 && <div className="ox-alert ox-alert--warning">ตอนนี้ในระบบมี {rounds.length} ไลฟ์ของเดือนนี้{hasTab ? " — รอบที่ไม่ตรงกับในชีตจะหายไปจากตาราง" : " แต่ไม่มีแท็บของเดือนนี้ในชีต — ไลฟ์ทั้งหมดของเดือนนี้จะหายไปจากตาราง"}{used > 0 && <> (มี {used} ไลฟ์ที่ยืนยัน ยกเลิก ส่งต่อ จอง หรือบันทึกผลแล้ว)</>}</div>}
+          <p className="ox-xs ox-muted">ฉบับร่างที่จัดค้างไว้ในแอปไม่ถูกลบ เปลี่ยนกลับมาทำในแอปเมื่อไรก็ใช้ต่อได้</p>
+        </> : <>
+          <p>ระบบจะหยุดอ่านแท็บนี้ในชีต แล้วจัดตารางเดือนนี้ที่เมนู จัดตารางไลฟ์แทน</p>
+          <p className="ox-xs ox-muted">{rounds.length > 0 ? `ไลฟ์ ${rounds.length} รายการที่มีอยู่ในระบบคงไว้ตามเดิม แก้ต่อในแอปได้` : "ตอนนี้ยังไม่มีไลฟ์ของเดือนนี้ในระบบ"} · แก้ในชีตหลังจากนี้จะไม่มีผลกับเดือนนี้</p>
+        </>}
+      </div>
+    </Modal>
   );
 }
 

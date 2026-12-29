@@ -209,7 +209,7 @@ function PlatformCards({ value, onChange }: { value: HubPlatform; onChange(p: Hu
 function MonthNav({ month, today, onMonth, onToday }: { month: string; today: string; onMonth(m: string): void; onToday(): void }) {
   return <div className="ls-sch-month">
     <button type="button" className="ls-sch-month__btn" aria-label="เดือนก่อน" onClick={() => onMonth(addMonths(month, -1))}><ChevronLeft size={18} /></button>
-    <MonthPicker plain month={month} thisMonth={today.slice(0, 7)} appFrom={null} onPick={onMonth} />
+    <MonthPicker plain month={month} thisMonth={today.slice(0, 7)} isApp={null} onPick={onMonth} />
     <button type="button" className="ls-sch-month__btn" aria-label="เดือนถัดไป" onClick={() => onMonth(addMonths(month, 1))}><ChevronRight size={18} /></button>
     {month !== today.slice(0, 7) && <button type="button" className="ls-sch-month__today" onClick={onToday}>วันนี้</button>}
   </div>;

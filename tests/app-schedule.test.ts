@@ -1,3 +1,4 @@
+import { isAppScope } from "../lib/plan-source.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -177,11 +178,33 @@ test("Sync จากชีต: เดือนที่ทำในแอปไ�
     { name: "Shopee 01/2027", result: parseMatrixTab(sheetRows, "Shopee 01/2027") },
     { name: "Shopee 12/2026", result: parseMatrixTab(decRows, "Shopee 12/2026") },
   ];
-  const d = buildPublished(tabs, { title: "t", url: "u", now: "2026-12-09T00:00:00Z", previous, appFrom: "2027-01" });
+  const d = buildPublished(tabs, { title: "t", url: "u", now: "2026-12-09T00:00:00Z", previous, plan: { appFrom: "2027-01" } });
   assert.deepEqual(d.tabs.map((x) => x.status), ["APP_MANAGED", "OK"]);
   assert.deepEqual(d.schedules.map((s) => [s.date, s.hostId]), [["2026-12-04", "host_ann"], ["2027-01-04", "host_ann"]]);
   assert.ok(d.members.some((m) => m.id === "host_ann"));
   // ยังไม่ได้รัน 020 (appFrom ว่าง) = เหมือนเดิมทุกอย่าง
   const old = buildPublished(tabs, { title: "t", url: "u", now: "2026-12-09T00:00:00Z", previous });
   assert.deepEqual(old.schedules.map((s) => s.hostId).sort(), ["host_ann", "host_fring"]);
+});
+
+test("เลือกแหล่งตารางรายเดือน + Platform: ที่เลือกไว้ใช้ก่อน \"ทำในแอปตั้งแต่เดือน\"", () => {
+  const cfg = { appFrom: "2027-01", sources: { "SHOPEE|2027-01": "SHEET", "TIKTOK|2026-12": "APP" } } as const;
+  assert.equal(isAppScope(cfg, "SHOPEE", "2027-01"), false);
+  assert.equal(isAppScope(cfg, "TIKTOK", "2027-01"), true, "ไม่ได้เลือก = ตามเดือนเริ่ม");
+  assert.equal(isAppScope(cfg, "SHOPEE", "2027-02"), true);
+  assert.equal(isAppScope(cfg, "TIKTOK", "2026-12"), true);
+  assert.equal(isAppScope(cfg, "SHOPEE", "2026-12"), false);
+  assert.equal(isAppScope({ appFrom: "2027-01", sources: null }, "SHOPEE", "2027-01"), true, "ยังไม่ได้รัน 039");
+  assert.equal(isAppScope({ appFrom: null, sources: null }, "SHOPEE", "2027-01"), false, "ยังไม่ได้รัน 020");
+});
+
+test("Sync จากชีต: เลือก Google Sheets ให้ Shopee 01/2027 = อ่านแท็บนั้น · TikTok เดือนเดียวกันยังทำในแอป", () => {
+  const TK = "shp_tiktok_eloopth";
+  const row = (platform: "SHOPEE" | "TIKTOK", id: string, host: string): Schedule => ({ id, date: "2027-01-04", startTime: "10:00", endTime: "12:00", platform, shopId: platform === "SHOPEE" ? SHOP : TK, shopName: "EloopTH", hostId: `host_${host.toLowerCase()}`, hostName: host, status: "SCHEDULED", source: "app:admin", importRef: null, updatedAt: "" });
+  const previous = { version: 1, generatedAt: "", hash: "", source: { title: "", url: "" }, tabs: [], shops: [], members: [], schedules: [row("SHOPEE", "sch_app1", "Ann"), row("TIKTOK", "sch_app2", "Ann")] } as PublishedData;
+  const sheet = (pf: "SHOPEE" | "TIKTOK") => matrixRows("2027-01", [{ id: pf === "SHOPEE" ? SHOP : TK, name: "EloopTH" }], [{ ...row(pf, "x", "Fring"), startTime: "14:00", endTime: "15:00" }], hosts);
+  const tabs = ["Shopee 01/2027", "Tiktok 01/2027"].map((name) => ({ name, result: parseMatrixTab(sheet(name.startsWith("S") ? "SHOPEE" : "TIKTOK"), name) }));
+  const d = buildPublished(tabs, { title: "t", url: "u", now: "2026-12-29T00:00:00Z", previous, plan: { appFrom: "2027-01", sources: { "SHOPEE|2027-01": "SHEET" } } });
+  assert.deepEqual(d.tabs.map((x) => x.status), ["OK", "APP_MANAGED"]);
+  assert.deepEqual(d.schedules.map((s) => [s.platform, s.hostId]).sort(), [["SHOPEE", "host_fring"], ["TIKTOK", "host_ann"]]);
 });

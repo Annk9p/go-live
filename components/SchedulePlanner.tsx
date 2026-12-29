@@ -4,13 +4,15 @@
 // โหมดเลือกช่อง (ไม่ได้เลือกแปรง): คลิก/ลากเลือกช่วง · Ctrl/⌘+C คัดลอก · Ctrl/⌘+V วาง · Delete ล้าง — เหมือนชีต (วางข้ามเดือน/วางจาก Google Sheets ได้)
 // ฉบับร่าง → เผยแพร่ (MC เห็นเมื่อเผยแพร่) · รอบที่มีการยกเลิก/ส่งต่อ/จอง/บันทึกผล หรือเริ่มไปแล้ว = ล็อก
 // แถวบนสุด = แคมเปญ / หมายเหตุ (supabase/021) + วันหยุดพิเศษ (supabase/019 · อ่านอย่างเดียว)
+import Link from "next/link";
+import { isAppScope, type PlanSourceConfig } from "@/lib/plan-source";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { backend, errorText, type ApiError, type PlanDraft } from "@/lib/backend";
 import { PLATFORMS, platformByCode, type PlatformCode, type Schedule } from "@/lib/types";
 import { addDays, addMonths, dayIndex, fmtMonthName, fmtTs, nowBangkokMinutes, sumRounds, todayBangkok } from "@/lib/time";
 import {
-  HOURS, cellKey, cellsToRows, checkPublish, clearCells, copyDays, copyFromMonth, fmtRow, hostTotals, hourLabel, isAppMonth, lockReason,
+  HOURS, cellKey, cellsToRows, checkPublish, clearCells, copyDays, copyFromMonth, fmtRow, hostTotals, hourLabel, lockReason,
   LOCK_LABEL, minutesLabel, monthDates, parseKey, planClashes, planDiff, planRowOf, rowsToCells, type LockReason, type PlanCells, type PlanRow,
 } from "@/lib/app-schedule";
 import { assignHostColors, hostIdOf, shopIdOf, titleCase } from "@/lib/published";
@@ -73,7 +75,8 @@ export function SchedulePlanner() {
   const canManage = can("schedule", "manage");   // supabase/034: ดูได้อย่างเดียว = เห็นตารางแต่แก้/เผยแพร่ไม่ได้
   const toast = useToast();
   const thisMonth = todayBangkok().slice(0, 7);
-  const [appFrom, setAppFrom] = useState<string | null>(null);
+  const [plan, setPlan] = useState<PlanSourceConfig>({ appFrom: null });   // เดือนไหนทำในแอป / ใช้ชีต (supabase/020 + 039)
+  const appFrom = plan.appFrom;
   const [ready, setReady] = useState<"loading" | "ok" | "not_ready" | "error">("loading");
   const [month, setMonth] = useState<string | null>(null);
   const [platform, setPlatform] = useState<PlatformCode>("SHOPEE");
@@ -113,7 +116,13 @@ export function SchedulePlanner() {
     let alive = true;
     void backend.planGet().then((r) => {
       if (!alive) return;
-      if (r.ok) { setAppFrom(r.appFrom); setReady("ok"); setMonth((m) => m ?? (r.appFrom > thisMonth ? r.appFrom : addMonths(thisMonth, 1))); }
+      if (r.ok) {
+        setPlan({ appFrom: r.appFrom, sources: r.sources }); setReady("ok");
+        // เริ่มที่เดือนแรกที่จัดในแอปได้ (อย่างน้อยหนึ่ง Platform)
+        const first = r.appFrom > thisMonth ? r.appFrom : addMonths(thisMonth, 1);
+        const open = Array.from({ length: 12 }, (_, i) => addMonths(first, i)).find((m) => PLATFORMS.some((p) => isAppScope(r, p.code, m)));
+        setMonth((m) => m ?? open ?? first);
+      }
       else { setReady(r.error === "NOT_READY" ? "not_ready" : "error"); setMonth((m) => m ?? addMonths(thisMonth, 1)); }
     });
     void backend.holidays().then((r) => {
@@ -135,7 +144,7 @@ export function SchedulePlanner() {
     return () => { alive = false; };
   }, [month]);
 
-  const editable = canManage && ready === "ok" && !!month && isAppMonth(month, appFrom);
+  const editable = canManage && ready === "ok" && !!month && isAppScope(plan, platform, month);
   const nowAbs = useMemo(() => nowAbsOf(), [cells, month, platform]); // eslint-disable-line react-hooks/exhaustive-deps
   const dates = useMemo(() => (month ? monthDates(month) : []), [month]);
 
@@ -171,13 +180,13 @@ export function SchedulePlanner() {
       setExtraHosts((d?.members ?? []).map((m) => ({ id: m.id, name: m.name, color: m.color })));
       setExtraShops((d?.shops ?? []).map((s) => ({ id: s.id, name: s.name, extra: true })));
     };
-    if (ready === "ok" && isAppMonth(month, appFrom)) {
+    if (ready === "ok" && isAppScope(plan, platform, month)) {
       void backend.planGet(platform, month).then((r) => apply(r.ok ? r.draft : null));
       void backend.planGet(otherPf(platform), month).then((r) => { if (alive) setOtherDraft(r.ok && r.draft ? r.draft.rows : null); });
     } else apply(null);
     return () => { alive = false; };
     // publishedCells/lockedSet เปลี่ยนเมื่อข้อมูลในระบบเปลี่ยน → โหลดใหม่ผ่าน loadKey เท่านั้น เพื่อไม่ทับงานที่กำลังแก้
-  }, [month, platform, ready, appFrom, loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [month, platform, ready, plan, loadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = useMemo(() => {
     const a = Object.keys(cells), b = Object.keys(base);
@@ -624,7 +633,7 @@ export function SchedulePlanner() {
   const appMonthNote = ready === "not_ready"
     ? <div className="ox-alert ox-alert--warning" role="status">ฐานข้อมูลยังไม่ได้ติดตั้งการจัดตารางในแอป — รันไฟล์ <code>supabase/020-app-schedule.sql</code> ใน Supabase ก่อน · ระหว่างนี้ดูและดาวน์โหลดตารางได้</div>
     : ready === "error" ? <div className="ox-alert ox-alert--danger" role="alert">โหลดการตั้งค่าไม่สำเร็จ ลองรีเฟรชหน้า</div>
-    : !editable ? <div className="ox-alert ox-alert--info" role="status">{fmtMonthName(month)} ใช้ตารางจาก Google Sheets (ดูอย่างเดียว) · ทำตารางในแอปได้ตั้งแต่{appFrom ? fmtMonthName(appFrom) : "—"} · เลือกช่องแล้วคัดลอกไปวางในเดือนที่ทำในแอปได้</div>
+    : !editable ? <div className="ox-alert ox-alert--info" role="status"><span>{platformByCode(platform).name} {fmtMonthName(month)} ใช้ตารางจาก Google Sheets (ดูอย่างเดียว) · ถ้าจะจัดเดือนนี้ในแอป เปลี่ยนได้ที่ <Link href="/admin/import?tab=sheet">นำเข้าข้อมูล</Link> · เลือกช่องแล้วคัดลอกไปวางในเดือนที่ทำในแอปได้</span></div>
     : null;
 
   const status = !editable ? null
@@ -649,7 +658,7 @@ export function SchedulePlanner() {
       <div className="ls-plan-bar">
         <div className="ls-plan-month">
           <Button variant="ghost" icon aria-label="เดือนก่อนหน้า" onClick={() => void goMonth(addMonths(month, -1))}><ChevronLeft size={18} /></Button>
-          <MonthPicker month={month} thisMonth={thisMonth} appFrom={editable || ready === "ok" ? appFrom : null} onPick={(m) => void goMonth(m)} />
+          <MonthPicker month={month} thisMonth={thisMonth} isApp={ready === "ok" ? (m) => isAppScope(plan, platform, m) : null} onPick={(m) => void goMonth(m)} />
           <Button variant="ghost" icon aria-label="เดือนถัดไป" onClick={() => void goMonth(addMonths(month, 1))}><ChevronRight size={18} /></Button>
         </div>
         <div className="ls-plan-pf" role="tablist" aria-label="Platform">
@@ -763,12 +772,12 @@ export function SchedulePlanner() {
         if (shopIds.has(id)) { setModal(null); toast("warning", `มีร้าน ${name} อยู่แล้ว`); return; }
         setExtraShops((x) => [...x, { id, name, extra: true }]); setModal(null);
       }} />}
-      {modal === "import" && <ScheduleImport open={{ platform, month }} appFrom={appFrom} hosts={hostList} loadScope={scopeNow} onSave={saveImport} onClose={() => setModal(null)}
+      {modal === "import" && <ScheduleImport open={{ platform, month }} plan={plan} hosts={hostList} loadScope={scopeNow} onSave={saveImport} onClose={() => setModal(null)}
         shops={[...db.shops.filter((s) => s.platform !== platform && !s.isDemo), ...shopList.map((s) => ({ ...s, platform }))]} />}
       {modal === "from" && appFrom && <FromModal current={appFrom} thisMonth={thisMonth} onClose={() => setModal(null)} onSave={async (m) => {
         const r = await backend.planSetFrom(m);
         if (!r.ok) { toast("danger", errorText(r)); return; }
-        setAppFrom(r.appFrom); setModal(null);
+        setPlan((p) => ({ ...p, appFrom: r.appFrom })); setModal(null);
         toast("success", `ทำตารางในแอปตั้งแต่${fmtMonthName(r.appFrom)} · เดือนก่อนหน้านั้นใช้ชีตตามเดิม`);
       }} />}
       {noteEdit && <NoteModal platform={platform} month={month} init={noteEdit} onClose={() => setNoteEdit(null)} confirmAsk={confirmAsk}
@@ -1134,7 +1143,7 @@ function FromModal({ current, thisMonth, onClose, onSave }: { current: string; t
             {options.map((x) => <option key={x} value={x}>{fmtMonthName(x)}</option>)}
           </select>
         </Field>
-        <p className="ox-xs ox-muted">ตั้งแต่เดือนนี้เป็นต้นไป ระบบไม่อ่านตารางจาก Google Sheets (แท็บของเดือนนั้นในชีตถูกข้าม) · รอบที่มีอยู่ในระบบแล้วคงไว้ แก้ต่อในหน้านี้ได้ · เดือนก่อนหน้ายังซิงก์จากชีตตามเดิม</p>
+        <p className="ox-xs ox-muted">ตั้งแต่เดือนนี้เป็นต้นไป ระบบไม่อ่านตารางจาก Google Sheets (แท็บของเดือนนั้นในชีตถูกข้าม) · รอบที่มีอยู่ในระบบแล้วคงไว้ แก้ต่อในหน้านี้ได้ · เดือนก่อนหน้ายังซิงก์จากชีตตามเดิม · เดือนที่เลือกแหล่งไว้เองในหน้านำเข้าข้อมูล ใช้ตามที่เลือกไว้</p>
       </div>
     </Modal>
   );
